@@ -101,13 +101,12 @@ export class Mass {
 
     // Rumpun baru menyembur dari dalam tubuh; saat berjalan hampir selalu dari bagian depan.
     _burst(c, v) {
-        const {rand} = this, p = this.veno.spine[2], front = v > 12 && rand() < .5;
-        c.front = front; c.slide = v > 12 && !front; // di samping dan belakang: ujungnya hanya menyentuh dan ikut terseret, sebagai penyeimbang
-        c.s = front ? 1.2 * rand() ** 1.3 : c.slide ? 1 + 3.8 * rand() : .2 + 4.6 * rand();
+        const {rand} = this, p = this.veno.spine[2], front = v > 12 && rand() < .7;
+        c.s = front ? 1.5 * rand() ** 1.3 : .2 + 4.6 * rand();
         c.w = front ? (rand() * 2 - 1) * .8 : (rand() < .5 ? -1 : 1) * (.45 + .4 * rand());
         const tail = Math.max(0, c.s - 2.2) / 2.6; // arah terhadap hadapan tubuh
-        c.a = front ? c.w * .6 + (rand() - .5) * .3 : c.slide ? Math.sign(c.w) * (1.35 + .4 * rand() + .7 * tail) : Math.sign(c.w) * (.75 + .5 * rand() + 1.2 * tail);
-        c.len = (26 + 38 * rand() ** 1.6) * (this.veno.curl > .5 ? Math.max(.7, this.spread) : this.spread) * (front ? 1.05 : c.slide ? .72 : 1) * (1 - .15 * this.veno.curl);
+        c.a = front ? c.w * 1.7 + (rand() - .5) * .5 : Math.sign(c.w) * (.75 + .5 * rand() + 1.2 * tail);
+        c.len = (26 + 38 * rand() ** 1.6) * (this.veno.curl > .5 ? Math.max(.7, this.spread) : this.spread) * (v > 12 ? .88 : 1) * (1 - .15 * this.veno.curl);
         c.bend = rand() < .5 ? -1 : 1; c.seed = rand() * TAU;
         c.time = clamp(34 / (v + 75), .1, .46) * (.8 + .5 * rand());
         const [x, y] = this.at(c.s, c.w), go = c.time * .9;
@@ -122,7 +121,7 @@ export class Mass {
     // Rumpun yang menjadi tentakel penarik: berpangkal di ujung kepala, dan lurus menegang selama menarik.
     _tow(c, m) {
         if (!c.tow) for (const f of c.fibres) f.set = false;
-        c.tow = true; c.front = true; c.slide = false; c.s = .1; c.w = Math.sign(m.home) * .28; c.a = m.home; c.state = 'tempel'; c.live = 1; c.was = 1;
+        c.tow = true; c.s = .1; c.w = Math.sign(m.home) * .28; c.a = m.home; c.state = 'tempel'; c.live = 1; c.was = 1;
         c.x = m.x; c.y = m.y;
         const [x, y] = this.at(c.s, c.w);
         c.len = Math.max(22, Math.hypot(m.x - x, m.y - y) * (m.grip ? .78 : 1));
@@ -166,7 +165,7 @@ export class Mass {
             if (c.state === 'tunggu') { if ((c.wait -= dt) > 0 || loose) { c.grow = 0; continue; } this._burst(c, v); }
             // Tubuh berguling melewatinya: seperti roda, pangkalnya mundur setengah laju tubuh, jadi ujungnya
             // yang menempel berpindah dari depan, ke samping, lalu tertinggal di belakang.
-            if (!loose && !c.tow) { c.s += ahead * dt / 19 * (c.slide ? .06 : c.state === 'sembur' ? .3 : .5); c.w += Math.sign(c.w) * Math.min(.06, Math.abs(ahead) * dt / 160) * (Math.abs(c.w) < .85 ? 1 : 0); }
+            if (!loose && !c.tow) { c.s += ahead * dt / 19 * (c.state === 'sembur' ? .3 : .5); c.w += Math.sign(c.w) * Math.min(.06, Math.abs(ahead) * dt / 160) * (Math.abs(c.w) < .85 ? 1 : 0); }
             const over = c.s > 4.7 || c.s < -.4;
             c.s = clamp(c.s, 0, 5);
             const [rx, ry] = this.at(c.s, c.w), ex = c.x - rx, ey = c.y - ry, d = Math.hypot(ex, ey) || 1;
@@ -184,14 +183,10 @@ export class Mass {
                 c.grow = u; c.lift = 12 * Math.sin(Math.PI * c.u);
                 if (c.u >= 1) { c.state = 'tempel'; c.x = c.tx; c.y = c.ty; }
             } else if (c.state === 'tempel') { // ujungnya diam di permukaan
-                if (v > 12) { // saat berjalan tidak ada ujung yang menancap lalu tersapu ke belakang
-                    const fore = ex * this.dx + ey * this.dy;
-                    if (!c.slide && (!c.front || c.s > 1.8 || fore < d * .35)) { if (c.front) { c.state = 'serap'; c.u = 0; c.time = .22; c.ox = d; c.was = 1; } else { c.slide = true; c.a = Math.atan2(ey * this.dx - ex * this.dy, fore); } }
-                    if (c.slide) { const ca = Math.cos(c.a), sa = Math.sin(c.a), l = Math.min(c.len, 44); c.x += (rx + (this.dx * ca - this.dy * sa) * l - c.x) * ease(7); c.y += (ry + (this.dy * ca + this.dx * sa) * l - c.y) * ease(7); }
-                }
                 c.grow += (1 - c.grow) * ease(8); c.lift *= .6; c.live -= dt * (v > 12 ? .4 : 1) * (veno.sleeping ? .15 : 1);
                 const under = veno.curl > .8 && Math.hypot(c.x - this.cx, c.y - this.cy) < Math.hypot(rx - this.cx, ry - this.cy) + 8; // tertindih tubuh yang meringkuk
-                if (c.state === 'serap') { /* sudah dilepas */ } else if (over || under || d > c.len * 1.75 + 14 || c.len > 78 * now.spread || c.live < 0 || rand() < dt * now.restless * .5) { c.state = 'serap'; c.u = 0; c.time = clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; }
+                if (over || under || d > (v > 12 ? c.len * 1.45 + 14 : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
+                    c.len > 78 * now.spread || c.live < 0 || rand() < dt * now.restless * .5) { c.state = 'serap'; c.u = 0; c.time = clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; }
             } else { // terserap: ditarik masuk, makin lama makin cepat
                 c.u = Math.min(1, c.u + dt / c.time);
                 const keep = (1 - c.u * c.u) * Math.min(1, c.ox / d);
@@ -199,7 +194,7 @@ export class Mass {
                 c.was = keep; c.grow = 1 - c.u ** 3; c.lift = 5 * c.u;
                 if (c.u >= 1) { c.state = 'tunggu'; c.wait = rand() * clamp(9 / (v + 20), .03, .45); c.grow = 0; c.was = 1; continue; }
             }
-            c.k = c.tow ? +veno.tows[i].grip : c.state === 'tempel' && !loose && (v <= 12 || c.front && c.s <= 1.8) ? 1 : 0;
+            c.k = c.tow ? +veno.tows[i].grip : c.state === 'tempel' && !loose ? 1 : 0;
             const live = c.k ? .12 : 1, len = c.len, qx0 = c.x - rx, qy0 = c.y - ry, qd = Math.hypot(qx0, qy0) || 1, ux = qx0 / qd, uy = qy0 / qd;
             for (const f of c.fibres) { // satu titik tengah yang tertinggal oleh kelembamannya
                 f.turn = (f.turn ?? f.seed) - dt * 9 * live; f.bend = (f.bend ?? 1) + ((c.k ? 1 : 1.7) - (f.bend ?? 1)) * ease(6);

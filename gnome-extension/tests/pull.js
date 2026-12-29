@@ -1,5 +1,5 @@
 // Jalankan: gjs -m gnome-extension/tests/pull.js
-// Yang memajukan badan hanya tentakel di depan; dan saat dipegang ia meronta tanpa mengada-adakan gaya.
+// Yang memajukan badan hanya tentakel di depan, yang lain menempel dan digilas; dan saat dipegang ia meronta tanpa mengada-adakan gaya.
 import System from 'system';
 import {Symbiote} from '../preview/symbiote.js';
 import {Mass} from '../preview/mass.js';
@@ -11,9 +11,9 @@ const seeded = s => () => (s = s * 48271 % 2147483647) / 2147483647;
 const DT = .04, bounds = {x: 0, y: 32, width: 1366, height: 736}, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Berjalan ke banyak arah.
-let grips = 0, side = 0, slid = 0, paddle = 0, moving = 0, held = 0, idle = 0, far = 0;
+let drag = 0, rolled = 0, stuck = 0, long = [], grips = 0, side = 0, slid = 0, moving = 0, held = 0, idle = 0, far = 0;
 for (let k = 1; k <= 12; k++) {
-    const rand = seeded(k * 7919), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand), was = v.tows.map(() => null);
+    const rand = seeded(k * 7919), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand), was = v.tows.map(() => null), spot = m.clumps.map(() => null);
     for (let i = 0; i < 500; i++) {
         if (i % 120 === 0) v.feed(80 + 1200 * rand(), 90 + 620 * rand());
         v.left = 60; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds}); r.step(DT, v); m.step(DT, r.drawn);
@@ -25,8 +25,11 @@ for (let k = 1; k <= 12; k++) {
         });
         if (free && v.pace > 20) { moving++; if (v.tug > .05) held++; else idle += v.pace; }
         const c = v.spine[2], speed = Math.hypot(c.vx, c.vy);
-        // Dayung: ujung di samping yang menancap diam sementara badannya melaju.
-        if (speed > 45 && free) for (const q of m.clumps) if (!q.tow && q.k && Math.abs(q.w) > .2 && Math.abs((q.x - c.x) * m.dy - (q.y - c.y) * m.dx) > 30 && (q.x - c.x) * m.dx + (q.y - c.y) * m.dy < 0) paddle++;
+        // Rumpun lain menempel dan digilas badan yang berguling; terlalu panjang atau teregang, ia tampak seperti dayung.
+m.clumps.forEach((q, j) => {
+            const w = spot[j], go = speed > 25 && free && !q.tow && q.state === 'tempel'; spot[j] = go ? [q.x, q.y, q.s] : null;
+            if (go && w) { const [x, y] = m.at(q.s, q.w); drag = Math.max(drag, Math.hypot(q.x - w[0], q.y - w[1])); rolled += q.s - w[2]; long.push(Math.hypot(q.x - x, q.y - y)); } else if (go) stuck++;
+        });
     }
 }
 ok(grips > 200, `tentakel depan bergantian menempel (${grips} kali)`);
@@ -34,7 +37,10 @@ ok(side / grips < .03, `selalu menempel di depan kepala (${side} dari ${grips} d
 ok(slid < .01, `ujung yang menempel tidak bergeser (${slid.toFixed(2)} px)`);
 ok(far < 160, `jangkauannya masuk akal (${far.toFixed(0)} px)`);
 ok(held / moving > .7, `sebagian besar jalan karena ditarik (${(100 * held / moving).toFixed(0)}%)`);
-ok(paddle / moving < .02, `tidak ada tentakel samping yang mendayung (${paddle} dari ${moving} langkah)`);
+long.sort((a, b) => a - b); const top = long[Math.floor(long.length * .95)];
+ok(drag < .01, `ujung samping menempel, tidak mengambang (${drag.toFixed(2)} px)`);
+ok(rolled / stuck > 1.1, `badannya menggulung melewati ujung yang menempel (${(rolled / stuck).toFixed(2)} ruas)`);
+ok(top < 75, `yang samping tetap pendek, bukan dayung (${top.toFixed(0)} px)`);
 
 // Dipegang diam lalu diayun.
 for (let k = 1; k <= 8; k++) {

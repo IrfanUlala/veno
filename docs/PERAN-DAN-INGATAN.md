@@ -513,7 +513,7 @@ Permintaan pengguna: gerak berpindah tempat yang lebih natural, tambahan ekspres
 - Uji: `apps/gnome/tests/proyek.js` dan bagian `proyek` di `ui.js`.
 
 **Gerak**
-- Tiga tentakel penarik (`_haul` di `symbiote.js`): menjulur ke depan kepala, menempel, lalu badan ditarik sampai kepalanya tiba. Tanpa pegangan di depan badannya hanya meluncur. Rumpun samping ikut terseret dan tidak pernah menancap saat berjalan. Belalai panjang dilempar hanya bila tujuannya sudah di depan kepala.
+- Tiga tentakel penarik (`_haul` di `symbiote.js`): menjulur ke depan kepala, menempel, lalu badan ditarik sampai kepalanya tiba. Tanpa pegangan di depan badannya hanya meluncur. Rumpun lain menempel di permukaan, digilas badan yang berguling, lalu terserap di belakang; ia dilepas sebelum meregang panjang, supaya tidak tampak mendayung. Belalai panjang dilempar hanya bila tujuannya sudah di depan kepala.
 - Berbalik arah: median 2,24 menjadi 0,92 detik. Laju di tikungan 51,7 dan lurus 54,7 px/dtk (dulu 51,4 dan 49,3, jadi dulu malah lebih cepat di tikungan).
 - Meronta (`_struggle`): sentakan bergantian, menyambar permukaan ke arah asalnya, makin lama makin lelah, dan melawan lagi saat diayun kencang. Dorongannya gaya dalam yang berjumlah nol.
 - Penutup teks: titik tempelnya tetap; ujungnya memanjang dan bertunas mengejar tulisan. Surutnya tunas dulu, baru induknya.
@@ -523,3 +523,5 @@ Permintaan pengguna: gerak berpindah tempat yang lebih natural, tambahan ekspres
 **Belum:** langkah kaki belum seirama dengan gelombang badan (0,28; satu berarti seirama), dan badannya belum condong di tikungan. Belum dicoba dengan otak sungguhan dan belum dinilai pengguna.
 
 **Cara menguji:** laptop pengguna 4 inti dan 7,6 GB, dan pernah hang saat enam simulasi berjalan bersamaan (sebabnya tidak tercatat di log). Paling banyak dua uji sekaligus, dengan prioritas rendah dan batas memori.
+
+**Catatan pengguna sesudah dipasang:** tarikannya sudah pas, tetapi tentakel samping tampak mengambang seperti rambut dan badannya tidak bergulung. Sebabnya: ujung samping sengaja dibuat tidak menancap supaya tidak mendayung (menempel hanya 16% waktu, gulungan 0,4 ruas per rumpun). Kini 100% dan 2,0 ruas; versi yang disukai pengguna 100% dan 2,3. Pelajarannya: gulungan lahir dari ujung yang diam saat badan melewatinya, jadi dayung dicegah lewat panjangnya, bukan dengan melepas tempelannya.

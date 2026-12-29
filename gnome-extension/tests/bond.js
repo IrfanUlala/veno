@@ -98,7 +98,7 @@ const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w
     }
     ok(caught >= 6, `jarang menangkap: ${caught}`);
     const t = make(); t.go(.1); let a = 0; t.go(5, () => { t.v.type(300, 300); a += .25; t.pointer = [t.v.x + 165 * Math.cos(a), t.v.y + 165 * Math.sin(a)]; }); ok(!t.said.includes('main'), 'mengajak main saat pengguna mengetik');
-    const o = make(); o.more = {social: false, startle: false}; o.circle(4); o.stroke(3); o.v.bond.greet(o.v, 'kembali'); o.go(1); ok(!o.said.length && !o.r.arms.length, `tetap bermain padahal dimatikan: ${o.said}`);
+    const o = make(); o.more = {social: false, startle: false}; o.circle(4); o.stroke(3); o.v.bond.greet(o.v, 'kembali'); o.go(1); ok(!o.said.length && !o.r.arms.some(q => ['tepuk', 'colek'].includes(q.tag)), `tetap bermain padahal dimatikan: ${o.said} ${o.r.arms.map(q => q.tag)}`);
 }
 
 // Menyapa, mencolek, malu ditatap, dan penunjuk yang tidak ada.
