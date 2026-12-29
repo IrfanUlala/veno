@@ -33,6 +33,7 @@ export class Background {
         try { text = await app.agent.send(chat, item.isi, {text() {}, note() {}, round() {}, approve: async r => { asked.push(r.title); return 'no'; }}, cancel, {quiet: true}); }
         catch (e) { tell('Jadwal terhenti', `${item.isi}: ${cancel.is_cancelled() ? 'dihentikan' : e.message}`.slice(0, 200)); return; }
         app.chats.save(chat);
+        app.telegram?.send(`Jadwal: ${item.isi}\n\n${text}${asked.length ? `\n\nMenunggu persetujuan di komputer: ${asked.join(' ')}` : ''}`).catch(e => console.warn(`Veno: ${e.message}`));
         tell(asked.length ? 'Jadwal selesai, ada yang menunggu persetujuan' : 'Jadwal selesai', (asked.length ? `Belum dijalankan: ${asked.join(' ')} ` : '') + plain(text).slice(0, 200));
     }
 

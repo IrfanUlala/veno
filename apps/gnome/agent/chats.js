@@ -25,10 +25,10 @@ export class Chats {
     save(c, touch = true) {
         if (c.gone) return; // sudah dihapus pengguna
         if (touch) c.at = Date.now();
-        c.title ||= (c.messages.find(m => m.role === 'user')?.text ?? '').replace(/\s+/g, ' ').slice(0, 60);
+        c.title ||= (c.messages.find(m => m.role === 'user')?.tampil ?? c.messages.find(m => m.role === 'user')?.text ?? '').replace(/\s+/g, ' ').slice(0, 60);
         if (!this.dir) { this.kept.set(c.id, c); return; }
         GLib.mkdir_with_parents(this.dir, 0o700);
-        Gio.File.new_for_path(this._path(c.id)).replace_contents(new TextEncoder().encode(JSON.stringify({...c, session: undefined, messages: c.messages.map(({raw: _r, image: _i, ...m}) => m)})), null, false, Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        Gio.File.new_for_path(this._path(c.id)).replace_contents(new TextEncoder().encode(JSON.stringify({...c, session: undefined, messages: c.messages.map(({raw: _r, image: _i, images: _j, ...m}) => m)})), null, false, Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
     }
     remove(id) { if (this.dir) GLib.unlink(this._path(id)); else this.kept.delete(id); }
 }

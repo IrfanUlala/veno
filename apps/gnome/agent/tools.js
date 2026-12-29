@@ -6,11 +6,13 @@ import {target} from './activity.js';
 import {N, S, T} from './def.js';
 import * as files from './files.js';
 import * as form from './form.js';
+import * as git from './git.js';
 import * as habit from './habit.js';
 import * as health from './health.js';
 import * as jobs from './jobs.js';
 import * as links from './links.js';
 import * as recall from './recall.js';
+import * as scout from './scout.js';
 import * as upload from './upload.js';
 import {write} from './backup.js';
 import {checkPlan, planText} from './loop.js';
@@ -32,8 +34,8 @@ const MAX = 40000;
 const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} huruf berikutnya dipotong` : t;
 
 // Kelompok alat di berkas lain. Masing-masing: tools(ctx), say (kalimat untuk pengguna), aim (sasaran untuk log), dan run.
-const MORE = [form, upload, recall, health, habit, links, files, jobs];
-const INSIDE = [files, jobs]; // bekerja di folder kerja
+const MORE = [form, upload, recall, health, habit, links, files, jobs, git, scout];
+const INSIDE = [files, jobs, git]; // bekerja di folder kerja
 // Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
 const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
 
@@ -83,6 +85,7 @@ export function toolsFor(ctx) {
         T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama dan hanya muncul sekali.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya')}),
         T('jalankan', 'Menjalankan perintah bash di folder kerja sampai selesai, tanpa masukan. Untuk server atau perintah yang terus berjalan pakai "jalankan_latar".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}, detik: N('Batas waktunya, bawaan 120, paling lama 600. Naikkan untuk build dan tes yang lama')}, ['perintah', 'alasan']));
     const all = [...list, ...MORE.flatMap(m => m.tools(ctx))];
+    if (ctx.scouting) return all.filter(t => scout.MAY.has(t.name));
     return ctx.quiet ? all.filter(t => !LOUD.has(t.name)) : all;
 }
 
@@ -387,7 +390,7 @@ async function perform(name, args, ctx) {
         }
         ctx.begin();
         const r = await shell(cmd, root, {cancel, inside: closed, net, secs: Math.max(1, Math.min(600, args.detik ?? 120))});
-        const hint = r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
+        const hint = /\bgit\s+(-\S+\s+)*push\b|(^|[\s;&|(])gh\s/.test(cmd) && r.code && closed ? '\n(Kunci GitHub sengaja tidak terlihat dari sini. Pakai "kirim_git", "buat_pr", atau "lihat_github".)' : r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
         return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}`};
     }
     if (name === 'cari_teks') {
@@ -417,6 +420,11 @@ async function perform(name, args, ctx) {
     if (inside(path, `${root}/.git`)) return no('Isi folder .git tidak boleh diubah langsung.');
     const exists = GLib.file_test(path, GLib.FileTest.EXISTS);
     let body = args.isi, shown = args.isi;
+    // Mengganti seluruh isi: yang diperlihatkan bedanya, bukan ribuan baris yang sama.
+    if (name === 'tulis_berkas' && exists && (!ctx.session.edits || SECRET.test(path))) {
+        const d = await run(['diff', '-U2', '--', path, '-'], {ok: [0, 1], input: body}).catch(() => '');
+        if (d) shown = d.split('\n').slice(2).join('\n').replace(/^-/gm, '− ').replace(/^\+/gm, '+ ');
+    }
     if (name === 'ubah_berkas') {
         if (!exists) return no('Berkasnya tidak ada.');
         const old = load(path), i = old.indexOf(args.lama);

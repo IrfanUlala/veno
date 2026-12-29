@@ -1,5 +1,5 @@
 // Penerjemah antara riwayat obrolan Veno dan API tiap penyedia.
-// Riwayat: {role: 'user', text} | {role: 'assistant', text, calls: [{id, name, args, extra?}], raw?} | {role: 'tool', id, name, text, error?}
+// Riwayat: {role: 'user', text, images?: [{type, data}]} | {role: 'assistant', text, calls: [{id, name, args, extra?}], raw?} | {role: 'tool', id, name, text, error?}
 import {HttpError, getJson, stream} from './http.js';
 
 const ANTHROPIC = '2026-10-21';
@@ -12,7 +12,7 @@ const parse = s => { try { const o = JSON.parse(s || '{}'); return o && typeof o
 export function toOpenAI(system, messages) {
     // Potret jendela dikirim sebagai pesan tersendiri, sesudah semua jawaban alat di giliran itu.
     const out = [], late = [], flush = () => { if (late.length) out.push({role: 'user', content: [{type: 'text', text: 'Potret jendela dari alat barusan.'}, ...late.splice(0)]}); };
-    const one = m => m.role === 'user' ? {role: 'user', content: m.text}
+    const one = m => m.role === 'user' ? {role: 'user', content: m.images?.length ? [{type: 'text', text: m.text}, ...m.images.map(i => ({type: 'image_url', image_url: {url: `data:${i.type};base64,${i.data}`}}))] : m.text}
         : m.role === 'tool' ? {role: 'tool', tool_call_id: m.id, content: m.text}
             : {role: 'assistant', content: m.text || (m.calls?.length ? null : '…'), ...m.calls?.length ? {tool_calls: m.calls.map(c => ({id: c.id, type: 'function', function: {name: c.name, arguments: JSON.stringify(c.args ?? {})}, ...c.extra ?? {}}))} : {}};
     for (const m of messages) { if (m.role !== 'tool') flush(); out.push(one(m)); if (m.image) late.push({type: 'image_url', image_url: {url: `data:${m.image.type};base64,${m.image.data}`}}); }
@@ -23,7 +23,7 @@ export function toOpenAI(system, messages) {
 export function toAnthropic(messages) {
     const out = [];
     for (const m of messages) {
-        const blocks = m.role === 'user' ? [{type: 'text', text: m.text}]
+        const blocks = m.role === 'user' ? [...(m.images ?? []).map(i => ({type: 'image', source: {type: 'base64', media_type: i.type, data: i.data}})), {type: 'text', text: m.text}]
             : m.role === 'tool' ? [{type: 'tool_result', tool_use_id: m.id, content: m.image ? [{type: 'text', text: m.text}, {type: 'image', source: {type: 'base64', media_type: m.image.type, data: m.image.data}}] : m.text || '(kosong)', ...m.error ? {is_error: true} : {}}]
                 : m.raw ?? [...m.text ? [{type: 'text', text: m.text}] : [], ...(m.calls ?? []).map(c => ({type: 'tool_use', id: c.id, name: c.name, input: c.args ?? {}}))];
         if (!blocks.length) blocks.push({type: 'text', text: '…'});
@@ -96,8 +96,8 @@ export async function ask(cfg, req) {
     try { return await run(cfg, req); } catch (e) {
         if (e instanceof HttpError && [400, 422].includes(e.status) && cfg.effort && /effort|reasoning|output_config|support think/i.test(e.message)) { cfg.effort = {max: 'xhigh', xhigh: 'high'}[cfg.effort] ?? ''; return ask(cfg, req); }
         if (e instanceof HttpError && [400, 422].includes(e.status) && !cfg.uncounted && /stream_options|include_usage/i.test(e.message)) { cfg.uncounted = true; return ask(cfg, req); } // penyedianya tidak bisa menghitung token
-        if (e instanceof HttpError && [400, 404, 415, 422, 500].includes(e.status) && req.messages.some(m => m.image) && /image|vision|multimodal|content/i.test(e.message))
-            return {...await ask(cfg, {...req, messages: req.messages.map(({image: _i, ...m}) => m)}), blind: true}; // modelnya tidak bisa melihat gambar
+        if (e instanceof HttpError && [400, 404, 415, 422, 500].includes(e.status) && req.messages.some(m => m.image || m.images) && /image|vision|multimodal|content/i.test(e.message))
+            return {...await ask(cfg, {...req, messages: req.messages.map(({image: _i, images: _j, ...m}) => m)}), blind: true}; // modelnya tidak bisa melihat gambar
         if (!(e instanceof HttpError) || ![400, 404, 422].includes(e.status) || !req.tools.length || !/tool|function/i.test(e.message)) throw e;
         return {...await run(cfg, {...req, tools: [], messages: req.messages.filter(m => m.role !== 'tool').map(({calls: _c, ...m}) => m)}), toolless: true}; // modelnya tidak mengenal alat
     }

@@ -64,8 +64,9 @@ export async function claudeUsage(program) {
 }
 
 // Hasil: {text, session, use, stop}. effort: '' berarti bawaan model. session: percakapan sebelumnya yang dilanjutkan, atau null.
+// images: gambar dari pengguna, [{type, data}].
 // idle: detik tanpa kabar sebelum dianggap macet. max: batas putaran; lewat dari itu prosesnya dihentikan dan stop berisi 'batas'. onSession dipanggil begitu nomor sesinya diketahui.
-export async function askClaude({program, model, effort = '', system, prompt, session, tools, runTool, onText, onRound = () => {}, onSession = () => {}, max = Infinity, idle = 180, cancel}) {
+export async function askClaude({program, model, effort = '', system, prompt, images = [], session, tools, runTool, onText, onRound = () => {}, onSession = () => {}, max = Infinity, idle = 180, cancel}) {
     // Diam terlalu lama padahal tidak sedang menunggu alat atau persetujuan: dianggap macet.
     let using = 0, beat = GLib.get_monotonic_time(), stuck = false, watch = 0;
     const tool = async (...a) => { using++; try { return await runTool(...a); } finally { using--; beat = GLib.get_monotonic_time(); } };
@@ -74,7 +75,7 @@ export async function askClaude({program, model, effort = '', system, prompt, se
         const l = launcher(program, homeDir());
         l.setenv('MCP_TOOL_TIMEOUT', '3600000', true);
         const mcp = JSON.stringify({mcpServers: {veno: {command: 'python3', args: ['-I', `${HERE}/pipe.py`, server.path]}}});
-        const p = l.spawnv([program, '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', model, ...effort ? ['--effort', effort] : [], '--tools', '', '--setting-sources', '',
+        const p = l.spawnv([program, '-p', ...images.length ? ['--input-format', 'stream-json'] : [], '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', model, ...effort ? ['--effort', effort] : [], '--tools', '', '--setting-sources', '',
             '--strict-mcp-config', '--mcp-config', mcp, '--allowedTools', 'mcp__veno', '--system-prompt', system, ...session ? ['--resume', session] : []]);
         const stop = cancel?.connect(() => p.send_signal(15));
         watch = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, Math.max(1, Math.round(idle / 10)), () => { if (!using && GLib.get_monotonic_time() - beat > idle * 1e6) { stuck = true; p.force_exit(); } return GLib.SOURCE_CONTINUE; });
@@ -88,7 +89,7 @@ export async function askClaude({program, model, effort = '', system, prompt, se
                 trouble = (trouble + line).slice(-400);
             }
         })().catch(() => {});
-        try { into.write_all(new TextEncoder().encode(prompt), null); into.close(null); } catch { /* prosesnya sudah mati; dijelaskan di bawah */ }
+        try { into.write_all(images.length ? enc({type: 'user', message: {role: 'user', content: [...images.map(i => ({type: 'image', source: {type: 'base64', media_type: i.type, data: i.data}})), {type: 'text', text: prompt}]}}) : new TextEncoder().encode(prompt), null); into.close(null); } catch { /* prosesnya sudah mati; dijelaskan di bawah */ }
         for (;;) {
             const [line] = await out.read_line_async(GLib.PRIORITY_DEFAULT, null);
             if (line === null) break;

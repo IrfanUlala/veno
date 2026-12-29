@@ -3,6 +3,7 @@
 // Kedua bagiannya tidak saling bergantung, jadi bisa dijalankan bersamaan. Tanpa nama bagian: keduanya.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 import Graphene from 'gi://Graphene';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
@@ -10,6 +11,7 @@ import {exit, programArgs} from 'system';
 import {VenoWindow, loadStyle} from '../window.js';
 import {loadSettings} from '../settings.js';
 import {importer} from '../importer.js';
+import {pair} from '../remote.js';
 import {demoChat, demoKeys, demoPrograms, demoStore} from '../demo.js';
 import {Activity} from '../agent/activity.js';
 import {Chats} from '../agent/chats.js';
@@ -186,6 +188,17 @@ async function run() {
     ok([...walk(w.work.list)].some(x => x instanceof Gtk.Button && x.label === 'Lanjutkan') && !labels(w.work.list).includes('rahasia dapur'), 'tombol lanjutkan');
     chats.remove('putus'); w._notify = tell;
 
+    // Kartu perubahan, kembalikan semua, dan lampiran
+    const jejak = {dari: 'a', ke: 'b'}, back2 = [], rewind = w.agent.rewind; told.length = 0; let sent = null;
+    w.agent.rewind = async (_c, s) => { back2.push(s); return {balik: ['src/a <b>.js'], sisa: ['c.js']}; };
+    w.agent.send = async (c, text, ui, _x, more) => { sent = {text, more}; c.messages.push({role: 'user', text, tampil: more.show}); c.jejak = [jejak]; ui.changes({...jejak, lebih: 2, berkas: [{nama: 'src/a <b>.js', jenis: 'ubah', tambah: 1, kurang: 1, beda: '@@ -1 +1 @@\n-lama <i>\n+baru & \u202e'}, {nama: 'z.txt', jenis: 'baru', tambah: 1, kurang: 0, beda: '@@ -0,0 +1 @@\n+z'}]}); return 'Beres.'; };
+    const pdir = GLib.dir_make_tmp('veno-lampir-XXXXXX'); GLib.file_set_contents(`${pdir}/catat.md`, 'isi rahasia panjang'); const px = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, 40, 40); px.fill(0xff0000ff); px.savev(`${pdir}/merah.png`, 'png', [], []);
+    w.work.clear(); await w.work.attach([`${pdir}/catat.md`, `${pdir}/merah.png`, `${pdir}/tidak-ada`]); ok(w.work.items.length === 2 && w.work.shelf.visible && w.work.go.sensitive && told[0].includes('tidak-ada'), 'dua lampiran, yang gagal diberitahukan'); await shot('15-lampiran');
+    w.work.text.buffer.text = 'lihat ini'; w.work.send(); await w.work.done; ok(!w.work.items.length && !w.work.shelf.visible && sent.more.images.length === 1 && sent.text.includes('isi rahasia panjang'), 'lampiran ikut terkirim'); ok(labels(w.work.list).some(l => l === 'lihat ini\n\nLampiran: catat.md, merah.png') && !labels(w.work.list).some(l => l.includes('isi rahasia panjang')), 'yang tampil hanya namanya');
+    ok(labels(w.work.list).includes('4 berkas berubah, +2 −1'), `kartu perubahan: ${labels(w.work.list).join(' | ')}`); const ex = [...walk(w.work.list)].find(x => x instanceof Gtk.Expander); ex.expanded = true; await shot('15-perubahan', 700); ok(labels(w.work.list).some(l => l.includes('−lama') || l.includes('-lama &lt;i&gt;')), 'isinya tampil apa adanya');
+    [...walk(w.work.list)].find(x => x instanceof Gtk.Button && x.label === 'Kembalikan semua').emit('clicked'); await wait(100); ok(back2.length === 1 && back2[0] === jejak && told.at(-1).includes('c.js'), 'dikembalikan, yang tertinggal disebut'); w.agent.rewind = rewind; for (const f of ['catat.md', 'merah.png']) GLib.unlink(`${pdir}/${f}`); GLib.rmdir(pdir);
+    w.work.text.buffer.text = '/model model-besar'; w.work.send(); await wait(50); ok(w.heavy(w.active.id) === 'model-besar' && w.models[w.active.id] !== 'model-besar' && w.work.brain.label.includes('model-besar') && !w.chat.brain.label.includes('model-besar'), 'model tugas terpisah'); settings.reset('work-models');
+
     // Tombol Urungkan: berhasil sekali, dan alasan kegagalannya diberitahukan
     const undone = []; told.length = 0;
     w.agent.send = async (c, text, ui) => { c.messages.push({role: 'user', text}); ui.note('Menulis a.txt', {ok: true, text: '', name: 'tulis_berkas', undo: () => undone.push(1)}); ui.note('Menulis b.txt', {ok: true, text: '', name: 'tulis_berkas', undo: () => { throw new Error('Berkasnya sudah berubah lagi'); }}); return ''; };
@@ -250,11 +263,15 @@ async function pages({w, settings, keyring, activity, shot}) {
     ok(w.schedule.items.length === 1 && labels(w.care.plans).includes('Cek cuaca'), 'jadwal tampil');
     await w.care.fix({alat: 'klik', kali: 3, sebab: 'lain', akhir: day(1), key: 'klik|lain'}); ok(!w.care.shop, 'tanpa folder kode tidak ada yang dimulai');
 
+    // Telegram
+    w.go('link'); ok(w.link.telegram.row.title === 'Sambungkan bot Telegram' && !w.link.telegram.on.visible, 'belum tersambung'); const tg = pair(w); tg.token.text = 'ngawur'; tg.ok.emit('clicked'); await tg.done; ok(tg.why.visible && tg.why.label.includes('BotFather'), 'token keliru ditolak'); await shot('16-telegram'); tg.close(); await wait(300);
+    settings.set_string('telegram', JSON.stringify({id: 5, name: 'Uji <b>', bot: 'veno_bot', on: false})); await wait(100); ok(w.link.telegram.row.title === '@veno_bot dengan Uji <b>' && w.link.telegram.may.visible && !w.link.telegram.may.active, 'terpasang; persetujuan dari ponsel mati sejak awal'); await shot('16-tersambung'); settings.reset('telegram');
+
     // Folder dokumen, otak cadangan, dan model hemat
     w.go('memory'); w.memory.addFolder(GLib.get_home_dir()); ok(!settings.get_strv('doc-folders').length, 'folder rumah tidak diindeks');
     const shelf = GLib.dir_make_tmp('veno-dok-XXXXXX'); w.memory.addFolder(shelf); await wait(300); ok(labels(w.memory.widget).includes(shelf), 'folder dokumen tampil'); settings.set_strv('doc-folders', []); GLib.rmdir(shelf);
     w.brain.spare.selected = w.brain.spareIds.indexOf('gemini'); ok(settings.get_string('backup-brain') === 'gemini', 'cadangan dipilih'); w.refresh(); ok(settings.get_string('backup-brain') === 'gemini' && w.brain.spare.selected === w.brain.spareIds.indexOf('gemini'), 'dan tidak terhapus saat halaman disegarkan');
-    const lm = w.brain.pickModel(w.active, true); await lm.ready; await wait(300); lm.list.get_row_at_index(1).emit('activated'); ok(w.light('claude') === 'opus' && w.models.claude === 'claude-opus-5-6', 'model hemat terpisah dari model utama'); w.setLight('claude', ''); ok(w.light('claude') === '', 'dikembalikan');
+    const lm = w.brain.pickModel(w.active, 'light'); await lm.ready; await wait(300); lm.list.get_row_at_index(1).emit('activated'); ok(w.light('claude') === 'opus' && w.models.claude === 'claude-opus-5-6', 'model hemat terpisah dari model utama'); w.setLight('claude', ''); ok(w.light('claude') === '', 'dikembalikan');
     w.go('brain'); await shot('12-otak', 700);
 }
 app.run([]);

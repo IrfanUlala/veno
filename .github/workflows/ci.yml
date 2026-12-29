@@ -31,6 +31,7 @@ jobs:
       - run: gjs -m apps/gnome/tests/needs.js
       - run: gjs -m apps/gnome/tests/upload.js
       - run: gjs -m apps/gnome/tests/koding.js
+      - run: gjs -m apps/gnome/tests/setara.js
   desktop:
     strategy:
       fail-fast: false

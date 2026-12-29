@@ -402,8 +402,30 @@ Batas yang masih ada:
 
 **Belum**
 - Unggahan dengan alur baru belum diulang di YouTube Studio asli.
-- `git push`, `gh`, dan paket privat tidak bisa dari dalam pengurung karena kuncinya disembunyikan. Membukanya butuh rancangan sendiri: hook dan pengaturan git di dalam repo bisa memakai kunci itu.
-- Penyimpanan paket sementara, jadi paket diunduh ulang tiap kali. Cargo dan Go belum ditangani.
-- Satu model untuk obrolan dan tugas. Belum ada tampilan perbedaan kode per berkas, dan gambar belum bisa dilampirkan ke pesan.
+- Paket privat tidak bisa dipasang dari dalam pengurung karena kuncinya disembunyikan. Yang lain di daftar ini sudah dikerjakan di bagian 18.
 - Bengkel tidak bisa mengubah gerbang izin dan tes lama, dan tidak memasang ekstensi tubuh. Itu disengaja; yang seperti itu tetap dikerjakan di luar Veno.
 - Penyaring rahasia saat impor mencocokkan pola umum, jadi bisa ada yang terlewat.
+
+## 18. Menyamai Claude Code dan Hermes Agent (2026-12-30)
+
+**Permintaan pengguna:** kerjakan semua yang masih kurang, sampai Veno bisa menggantikan Claude Code atau Hermes Agent.
+
+**Yang dibangun**
+- `agent/git.js`: `kirim_git`, `buat_pr`, `lihat_github` (PR, isu, log CI yang gagal). Kunci GitHub tidak pernah masuk ke pengurung. Push berjalan dari repo kosong yang baru dibuat dengan objek repo asli sebagai sumber baca, jadi hook dan pengaturan git di repo tidak ikut dijalankan. Hanya https dan ssh, tidak pernah memaksa. Cabang utama selalu ditanyakan; cabang lain bisa diizinkan per tugas. Commit yang tampak memuat rahasia ditandai dan selalu ditanyakan.
+- `agent/snap.js`, `snap.py`, `changes.js`: folder kerja dipotret sebelum aksi pertama dan setelah tugas, di repo milik Veno di luar folder itu. Kartu perubahan per berkas, "Kembalikan semua", `/diff`, `/undo`. Termasuk perubahan lewat perintah terminal. Tidak termasuk yang diabaikan .gitignore, berkas rahasia, berkas di atas 5 MB, dan folder di atas 300 MB atau 30.000 berkas.
+- `agent/scout.js`: `selidiki`, sampai 4 penyelidik bersamaan dengan alat baca saja. Memakai model hemat bila dipilih.
+- `agent/attach.js`: gambar dan dokumen lewat tombol, seret, atau Ctrl+V. Gambar tidak disimpan di riwayat.
+- Model khusus untuk halaman Tugas (`work-models`); `/model` di halaman Tugas hanya mengubah yang itu.
+- `agent/telegram.js`, `remote.js`: satu bot milik pengguna, dipasangkan dengan kode di layar. Tokennya di keyring. Persetujuan dari ponsel mati sejak awal. Hasil jadwal juga dikirim ke sana.
+- Paket unduhan disimpan per folder kerja di `~/.cache/veno-paket`, termasuk Cargo dan Go. Dibuang setelah sebulan tidak dipakai.
+
+**Bug lama yang ditemukan:** jawaban HTTP ditutup dengan `close_async`, yang bekerja di thread lain, dan libsoup mogok bila saat itu ada permintaan baru atau pembatalan. Seluruh aplikasinya ikut mati. Terulang di kode lama dengan uji beban, tidak di kode baru.
+
+**Hasil uji**
+- Otak sungguhan: Haiku 4 dari 4 (penyelidik, gambar, commit dan push, perbaikan), Sonnet 2 dari 2. Masing-masing satu kali, tugasnya kecil.
+
+**Belum**
+- Telegram baru diuji dengan server tiruan, belum dengan bot asli. Foto dan pesan suara dari Telegram belum dibaca.
+- Satu tugas sekaligus di halaman Tugas. Penyelidik tidak bisa mengubah berkas.
+- Tidak ada versi terminal, sambungan ke editor, atau hook seperti di Claude Code.
+- Veno harus berjalan di komputer ini; Hermes bisa tinggal di server.

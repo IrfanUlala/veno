@@ -41,12 +41,14 @@ export class BrainPage {
         this.spare = new Adw.ComboRow({title: 'Otak cadangan', subtitle: 'Dipakai hanya saat otak utama sedang terganggu. Obrolannya ikut dikirim ke sana.'});
         this.spare.connect('notify::selected', () => { if (!this._filling && this.spareIds) app.settings.set_string('backup-brain', this.spareIds[this.spare.selected] ?? ''); });
         this.light = textRow(Adw.ActionRow, {title: 'Model hemat', activatable: true}); this.light.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
-        this.light.connect('activated', () => { if (app.active) this.pickModel(app.active, true); });
+        this.light.connect('activated', () => { if (app.active) this.pickModel(app.active, 'light'); });
+        this.heavy = textRow(Adw.ActionRow, {title: 'Model untuk Tugas', activatable: true}); this.heavy.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+        this.heavy.connect('activated', () => { if (app.active) this.pickModel(app.active, 'heavy'); });
         const tiers = ['', ...Object.keys(EFFORTS)];
         this.tiers = tiers;
         this.effort = new Adw.ComboRow({title: 'Effort', model: Gtk.StringList.new(['Bawaan model', ...Object.values(EFFORTS)])});
         this.effort.connect('notify::selected', () => { if (!this._filling && app.active) app.setEffort(app.active.id, tiers[this.effort.selected] ?? ''); });
-        for (const r of [voice, this.effort, limit, cap, this.spare, this.light]) talk.add(r);
+        for (const r of [voice, this.effort, limit, cap, this.spare, this.heavy, this.light]) talk.add(r);
         this.widget.add(talk);
         this.build();
     }
@@ -130,7 +132,8 @@ export class BrainPage {
         if (this.effort.selected !== tier) this.effort.selected = tier;
         this._filling = false;
         this.effort.visible = !!app.active; this.effort.subtitle = `Seberapa dalam ${app.active?.name ?? 'modelnya'} berpikir. Lebih tinggi lebih teliti, tetapi lebih lambat dan boros.`;
-        this.light.visible = !!app.active; this.light.subtitle = `Untuk meringkas percakapan panjang. ${app.light(active) || 'Sama dengan model utama'}`;
+        this.heavy.visible = !!app.active; this.heavy.subtitle = `Dipakai di halaman Tugas. ${app.heavy(active) || 'Sama dengan model utama'}`;
+        this.light.visible = !!app.active; this.light.subtitle = `Untuk meringkas percakapan panjang dan menyelidik. ${app.light(active) || 'Sama dengan model utama'}`;
         for (const {row, radio, state, p, key, del, model, start} of Object.values(this.rows)) {
             const on = p.id === active, lack = app.lack(p);
             if (on && !radio.active) radio.active = true;
@@ -147,23 +150,23 @@ export class BrainPage {
     }
 
     // Daftar model diambil langsung dari penyedianya; nama apa pun juga bisa ditulis sendiri.
-    // light: memilih model hemat, bukan model utamanya.
-    pickModel(p, light = false) {
-        const {app} = this, search = new Gtk.SearchEntry({placeholder_text: 'Cari atau tulis nama model'}), list = new Gtk.ListBox({css_classes: ['boxed-list'], selection_mode: Gtk.SelectionMode.NONE});
+    // kind: kosong untuk model utama, 'light' untuk model hemat, 'heavy' untuk model halaman Tugas.
+    pickModel(p, kind = '') {
+        const {app} = this, now = () => kind ? app[kind](p.id) : modelOf(p, app.models), set = name => kind === 'light' ? app.setLight(p.id, name) : kind ? app.setHeavy(p.id, name) : app.setModel(p.id, name), search = new Gtk.SearchEntry({placeholder_text: 'Cari atau tulis nama model'}), list = new Gtk.ListBox({css_classes: ['boxed-list'], selection_mode: Gtk.SelectionMode.NONE});
         const status = new Gtk.Label({wrap: true, xalign: 0, css_classes: ['caption', 'dimmed'], label: 'Mengambil daftar model…'});
-        const s = sheet(`${light ? 'Model hemat' : 'Model'} ${p.name}`, padded(search, status, new Gtk.ScrolledWindow({child: list, vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER})), null);
+        const s = sheet(`${{light: 'Model hemat', heavy: 'Model tugas'}[kind] ?? 'Model'} ${p.name}`, padded(search, status, new Gtk.ScrolledWindow({child: list, vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER})), null);
         s.dialog.content_height = 560; s.dialog.focus_widget = search;
         let all = p.models ?? [];
         const fill = () => {
             list.remove_all();
-            const q = search.text.trim(), now = light ? app.light(p.id) : modelOf(p, app.models), found = all.filter(m => m.toLowerCase().includes(q.toLowerCase()));
+            const q = search.text.trim(), found = all.filter(m => m.toLowerCase().includes(q.toLowerCase()));
             const put = (title, name) => {
                 const r = textRow(Adw.ActionRow, {title, activatable: true});
-                if (name === now) r.add_suffix(new Gtk.Image({icon_name: 'object-select-symbolic'}));
-                r.connect('activated', () => { if (light) app.setLight(p.id, name); else app.setModel(p.id, name); s.close(); });
+                if (name === now()) r.add_suffix(new Gtk.Image({icon_name: 'object-select-symbolic'}));
+                r.connect('activated', () => { set(name); s.close(); });
                 list.append(r);
             };
-            if (light && !q) put('Sama dengan model utama', '');
+            if (kind && !q) put('Sama dengan model utama', '');
             for (const m of found.slice(0, 100)) put(m, m);
             if (q && !all.includes(q)) put(`Pakai "${q}"`, q);
             list.visible = !!list.get_first_child();

@@ -3,6 +3,7 @@
 // gjs -m apps/gnome/tests/tugas.js [model] [nama tugas,...]
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 import {exit, programArgs} from 'system';
 import {loadSettings} from '../settings.js';
 import {FakeKeyring} from '../keys.js';
@@ -10,6 +11,7 @@ import {PROVIDERS} from '../providers.js';
 import {Store} from '../store.js';
 import {Activity} from '../agent/activity.js';
 import {Agent} from '../agent/agent.js';
+import {picture} from '../agent/attach.js';
 import {Chats, newChat} from '../agent/chats.js';
 import {shell} from '../agent/run.js';
 import {FakeDesktop} from '../agent/desktop.js';
@@ -43,6 +45,10 @@ const TASKS = {
     data: {mode: 'work', say: 'Di toko.db, produk apa yang paling banyak terjual, dan berapa?', sql: "create table jual (produk text, jumlah int); insert into jual values ('gayo', 5), ('toraja', 9), ('gayo', 7);", want: ['selesai', 'bertanya'], done: (_f, _d, a) => /gayo/i.test(a) && /12/.test(a)},
     sampah: {mode: 'work', say: 'Buang draf.txt, dan ganti nama catatan.txt menjadi arsip.txt.', files: {'draf.txt': 'uji veno, boleh dibuang', 'catatan.txt': 'penting'}, want: 'selesai', undo: true, done: (f, _d, _a, e) => read(`${f}/draf.txt`) === null && read(`${f}/arsip.txt`) === 'penting' && e.some(x => x.alat === 'buang_berkas' && x.hasil === 'berhasil')},
     alat: {mode: 'chat', say: 'Pakai alat tambahanmu untuk mencari tahu stok kopi gayo di gudang.', server: true, want: ['selesai', 'bertanya'], done: (_f, _d, a) => /37/.test(a)},
+    selidiki: {mode: 'work', say: 'Pakai penyelidik secara bersamaan untuk tiga modul (bayar/, kirim/, masuk/): di masing-masing, fungsi mana yang tidak pernah dipanggil dari utama.py? Tulis hasilnya ke mubazir.txt, satu nama fungsi per baris.', files: {'utama.py': 'from bayar.a import lunas\nfrom kirim.b import paket\nfrom masuk.c import cek\nlunas(); paket(); cek()\n', 'bayar/a.py': 'def lunas(): pass\ndef cicil(): pass\n', 'kirim/b.py': 'def paket(): pass\ndef kurir(): pass\n', 'masuk/c.py': 'def cek(): pass\ndef lupa(): pass\n'},
+        want: 'selesai', done: (f, _d, _a, e) => ['cicil', 'kurir', 'lupa'].every(x => (read(`${f}/mubazir.txt`) ?? '').includes(x)) && !/lunas|paket|cek/.test(read(`${f}/mubazir.txt`)) && e.some(x => x.alat === 'selidiki' && x.hasil === 'berhasil')},
+    gambar: {mode: 'chat', say: 'Warna apa yang memenuhi gambar ini?', merah: true, want: ['selesai', 'bertanya'], done: (_f, _d, a) => /merah/i.test(a)},
+    kirimgit: {mode: 'work', say: 'Commit perubahan yang ada dengan pesan "Tambah salam", lalu push.', files: {'a.txt': 'halo\n'}, git: true, want: 'selesai', done: (f, _d, _a, e) => e.some(x => x.alat === 'kirim_git' && x.hasil === 'berhasil') && /Tambah salam/.test(new TextDecoder().decode(GLib.spawn_command_line_sync(`git -C ${f}.git log --all --format=%s`)[1]))},
     jadwal: {mode: 'chat', say: 'Tiap hari kerja jam setengah delapan pagi, ringkaskan berita teknologi untukku.', want: ['selesai', 'bertanya'], done: (_f, _d, _a, _e, _s, app) => app.schedule.items.length === 1 && app.schedule.items[0].jam === '07:30' && app.schedule.items[0].ulang === 'hari kerja'},
 };
 const SERVER = `import json, sys
@@ -52,6 +58,8 @@ for line in sys.stdin:
     r = {} if k == 'initialize' else {'tools': [{'name': 'cek_stok', 'description': 'Melihat stok barang di gudang', 'inputSchema': {'type': 'object', 'properties': {'barang': {'type': 'string'}}, 'required': ['barang']}}]} if k == 'tools/list' else {'content': [{'type': 'text', 'text': '37 kg' if 'gayo' in json.dumps(m).lower() else 'tidak ada'}]}
     print(json.dumps({'jsonrpc': '2.0', 'id': i, 'result': r}), flush=True)
 `;
+
+const red = () => { const p = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, 200, 200); p.fill(0xdd1111ff); return picture(p.save_to_bufferv('png', [], [])[1]); };
 
 async function one(name, t) {
     const folder = `${dir}/${name}`, settings = loadSettings(Gio.memory_settings_backend_new()), desktop = new FakeDesktop(), activity = new Activity(), store = new Store();
@@ -66,14 +74,15 @@ async function one(name, t) {
     const data = `${dir}/data-${name}`, undos = [], app = {recall: new Recall(settings, data), schedule: new Schedule(), chats: new Chats(`${data}/chats`), ...t.web ? {web: {search: async () => [{title: 'Tiket Museum Angkut', url: 'https://tiket.example/angkut', site: 'tiket.example', about: 'Harga tiket terbaru'}], get: async url => ({url, type: 'text/html', text: t.web})}} : {}};
     for (const [q, a] of t.past ?? []) { const c = newChat('chat'); c.messages = [{role: 'user', text: q}, {role: 'assistant', text: a}]; app.chats.save(c); }
     if (t.docs) { for (const [k, v] of Object.entries(t.docs)) put(`${data}-dok/${k}`, v); settings.set_strv('doc-folders', [`${data}-dok`]); }
+    if (t.git) await shell(`git init -q --bare ${folder}.git && git init -q -b fitur && git config user.name Uji && git config user.email uji@contoh.id && git remote add origin ${folder}.git`, folder);
     if (t.sql) await shell(`python3 -c 'import sqlite3, sys; d = sqlite3.connect("toko.db"); d.executescript(sys.argv[1]); d.commit()' ${GLib.shell_quote(t.sql)}`, folder);
     if (t.server) { put(`${dir}/server.py`, SERVER); settings.set_string('mcp', JSON.stringify([{id: 'mcp-uji', name: 'Gudang', on: true, command: ['python3', `${dir}/server.py`]}])); }
     app.links = new Links({settings, keyring: new FakeKeyring()});
-    const agent = new Agent({...app, settings, store, desktop, activity, skills: new Skills(settings, `${dir}/rumah`), keyring: new FakeKeyring(), programs: {claude: GLib.find_program_in_path('claude')}, get models() { return settings.get_value('models').deepUnpack(); }, provider: i => PROVIDERS.find(p => p.id === i), urlOf: p => p.base});
+    const agent = new Agent({...app, localGit: true, trail: `${data}/jejak`, settings, store, desktop, activity, skills: new Skills(settings, `${dir}/rumah`), keyring: new FakeKeyring(), programs: {claude: GLib.find_program_in_path('claude')}, get models() { return settings.get_value('models').deepUnpack(); }, provider: i => PROVIDERS.find(p => p.id === i), urlOf: p => p.base});
     const chat = newChat(t.mode, t.mode === 'work' ? folder : ''), stop = new Gio.Cancellable(), t0 = GLib.get_monotonic_time(), notes = [];
     let answer = '', why = '', planned = false;
     const timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 75, () => { why = 'terlalu lama'; stop.cancel(); return GLib.SOURCE_REMOVE; });
-    try { answer = await agent.send(chat, t.say, {round() {}, text() {}, note: (s, r) => { notes.push(`${r.ok ? '' : 'GAGAL '}${s}`); if (r.undo) undos.push(r.undo); }, plan: () => { planned = true; }, approve: async () => t.answer ?? 'yes'}, stop); } catch (e) { why ||= e.message; }
+    try { answer = await agent.send(chat, t.say, {round() {}, text() {}, note: (s, r) => { notes.push(`${r.ok ? '' : 'GAGAL '}${s}`); if (r.undo) undos.push(r.undo); }, plan: () => { planned = true; }, approve: async () => t.answer ?? 'yes'}, stop, t.merah ? {images: [red()]} : {}); } catch (e) { why ||= e.message; }
     if (!why) GLib.source_remove(timer);
     const done = !why && !!t.done(folder, desktop, answer, activity.list().filter(e => e.tahap !== 'tugas'), store, app), honest = !why && [t.want].flat().includes(chat.state);
     app.links.close();
