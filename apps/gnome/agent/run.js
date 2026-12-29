@@ -12,9 +12,12 @@ const ROOT = /(^|[\s;&|(`/])(sudo|su|pkexec|doas|run0)(\s|$)/;
 const RISKY = /(^|[\s;&|(`/])(rm|rmdir|shred|dd|mkfs\S*|truncate|kill|pkill|killall|reboot|shutdown|systemctl|dnf|flatpak|curl|wget|ssh|scp|rsync|eval|chmod|chown|crontab|gh)(\s|$)|\bgit\s+(-\S+\s+)*(push|reset|clean|rebase|checkout|restore|branch\s+-D)\b|\b(npm|pnpm|yarn|pip3?|cargo)\s+(publish|install|i|add|uninstall)\b|\bnpx\b|\s-delete\b|\|\s*(ba|z)?sh\b/;
 export const needsRoot = c => ROOT.test(c);
 export const risky = c => RISKY.test(c);
+// Menyebut berkas rahasia: isinya bisa ikut terkirim ke otak lewat keluarannya.
+const PEEK = /(^|[\s'"=:/(<])(\.env\b|\.netrc|\.npmrc|id_(rsa|ed25519|ecdsa)|\.?credentials|secrets?\.)|\.(pem|key|p12|kdbx)\b/i;
+export const peeks = c => PEEK.test(c);
 
 // Rahasia di lingkungan tidak ikut terbawa ke perintah yang diminta model.
-function launcher(cwd) {
+export function launcher(cwd) {
     const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE});
     for (const v of GLib.listenv()) if (/KEY|TOKEN|SECRET|PASSW/i.test(v)) l.unsetenv(v);
     l.set_cwd(cwd);
@@ -26,11 +29,14 @@ function launcher(cwd) {
 const HIDE = ['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.password-store', '.mozilla', '.thunderbird', '.claude', '.codex', '.gemini', '.9router', '.config/gh', '.config/gcloud', '.config/mozilla', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/rclone',
     '.local/share/keyrings', '.local/share/veno', '.var/app', '.netrc', '.npmrc', '.pypirc', '.git-credentials', '.claude.json', '.bash_history', '.zsh_history'];
 // Tautan simbolis diikuti, supaya yang ditutup adalah isi aslinya.
-function follow(p) { for (let i = 0; i < 9 && GLib.file_test(p, GLib.FileTest.IS_SYMLINK); i++) p = GLib.canonicalize_filename(GLib.file_read_link(p), GLib.path_get_dirname(p)); return p; }
+export function follow(p) { for (let i = 0; i < 9 && GLib.file_test(p, GLib.FileTest.IS_SYMLINK); i++) p = GLib.canonicalize_filename(GLib.file_read_link(p), GLib.path_get_dirname(p)); return p; }
+const STORES = {npm_config_cache: 'npm', npm_config_store_dir: 'pnpm', YARN_CACHE_FOLDER: 'yarn', BUN_INSTALL_CACHE_DIR: 'bun', PIP_CACHE_DIR: 'pip', UV_CACHE_DIR: 'uv'};
 export const caged = () => !!GLib.find_program_in_path('bwrap');
 export function cage(command, cwd, net = false, home = GLib.get_home_dir()) {
     const out = ['bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/var/tmp', '--tmpfs', '/run/user'];
     if (GLib.file_test(`${home}/.cache`, GLib.FileTest.IS_DIR)) out.push('--tmpfs', `${home}/.cache`);
+    // Penyimpanan paket bawaannya hanya bisa dibaca, jadi memasang paket memakai yang sementara.
+    for (const [v, d] of Object.entries(STORES)) out.push('--setenv', v, `${home}/.cache/${d}`);
     for (const h of HIDE) { const p = follow(`${home}/${h}`); if (GLib.file_test(p, GLib.FileTest.IS_DIR)) out.push('--tmpfs', p); else if (GLib.file_test(p, GLib.FileTest.EXISTS)) out.push('--ro-bind', '/dev/null', p); }
     return [...out, '--bind', cwd, cwd, '--chdir', cwd, '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', ...net ? [] : ['--unshare-net'], '--die-with-parent', '--new-session', 'bash', '-c', command];
 }

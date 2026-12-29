@@ -113,7 +113,7 @@ export function accessPage(settings) {
             toggle(settings, 'allow-settings', 'Mengubah pengaturan tubuh dan interaksi', 'Kunci, otak, dan izin hanya bisa Anda ubah sendiri')),
         group('Memakai aplikasi lain', 'Melihat isi jendela, mengklik, mengetik, dan menekan tombol. Isi jendela yang dilihat dikirim ke otak yang aktif. Super+Alt+Esc menghentikannya kapan saja.',
             choice(settings, 'control', 'Memakai komputer', CONTROL, 'Izin di layar berlaku sampai 30 menit tidak dipakai')),
-        group('Mode tugas', 'Mati sejak awal. Setiap perintah dan perubahan tetap meminta persetujuan.',
+        group('Mode tugas', 'Mati sejak awal. Perintah dan perubahan meminta persetujuan, sampai Anda mengizinkan semuanya untuk satu tugas.',
             toggle(settings, 'allow-work', 'Mode tugas', 'Berkas dan perintah terminal di satu folder pilihan Anda'),
             toggle(settings, 'sandbox', 'Kurung perintah terminal', 'Perintah hanya bisa mengubah folder kerja, tidak melihat kunci dan profil peramban, dan tanpa internet kecuali Anda setujui')),
         always,

@@ -5,7 +5,7 @@ import {sleep} from './run.js';
 export const STATUS = ['belum', 'jalan', 'selesai', 'batal'];
 const REFUSED = /^Pengguna menolak/;
 // Alat yang hanya melihat. Keberhasilannya tidak mengubah keadaan, jadi tidak membuat langkah yang gagal layak diulang.
-const READ = /^(rencana|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan)$/;
+const READ = /^(rencana|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar)$/;
 
 export const open = plan => (plan ?? []).filter(s => s.status === 'belum' || s.status === 'jalan');
 export const planText = plan => plan.map((s, i) => `${i + 1}. [${s.status}] ${s.isi}${s.bukti ? ` (${s.status === 'batal' ? 'alasan' : 'bukti'}: ${s.bukti})` : ''}`).join('\n');

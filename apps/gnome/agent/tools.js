@@ -8,13 +8,14 @@ import * as files from './files.js';
 import * as form from './form.js';
 import * as habit from './habit.js';
 import * as health from './health.js';
+import * as jobs from './jobs.js';
 import * as links from './links.js';
 import * as recall from './recall.js';
 import * as upload from './upload.js';
 import {write} from './backup.js';
 import {checkPlan, planText} from './loop.js';
 import {keying, needsFocus, pointing, pressing} from './gate.js';
-import {caged, needsRoot, risky, run, shell, sleep} from './run.js';
+import {caged, needsRoot, peeks, risky, run, shell, sleep} from './run.js';
 import {list} from './screen.js';
 import * as web from './web.js';
 
@@ -31,7 +32,8 @@ const MAX = 40000;
 const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} huruf berikutnya dipotong` : t;
 
 // Kelompok alat di berkas lain. Masing-masing: tools(ctx), say (kalimat untuk pengguna), aim (sasaran untuk log), dan run.
-const MORE = [form, upload, recall, health, habit, links, files];
+const MORE = [form, upload, recall, health, habit, links, files, jobs];
+const INSIDE = [files, jobs]; // bekerja di folder kerja
 // Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
 const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
 
@@ -79,7 +81,7 @@ export function toolsFor(ctx) {
         T('baca_berkas', 'Membaca berkas teks.', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
         T('tulis_berkas', 'Membuat berkas baru atau mengganti seluruh isinya.', {letak: S('Letak berkas'), isi: S('Isi lengkapnya')}),
         T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama dan hanya muncul sekali.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya')}),
-        T('jalankan', 'Menjalankan perintah bash di folder kerja, paling lama 120 detik dan tanpa masukan. Pengguna menyetujuinya dulu.', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}}, ['perintah', 'alasan']));
+        T('jalankan', 'Menjalankan perintah bash di folder kerja sampai selesai, tanpa masukan. Untuk server atau perintah yang terus berjalan pakai "jalankan_latar".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}, detik: N('Batas waktunya, bawaan 120, paling lama 600. Naikkan untuk build dan tes yang lama')}, ['perintah', 'alasan']));
     const all = [...list, ...MORE.flatMap(m => m.tools(ctx))];
     return ctx.quiet ? all.filter(t => !LOUD.has(t.name)) : all;
 }
@@ -286,8 +288,12 @@ async function perform(name, args, ctx) {
         if (!url) return no('Alamatnya harus halaman web http atau https.');
         // Alamat yang dikarang di tengah jalan bisa membawa data keluar, jadi hanya yang berasal dari pengguna, hasil pencarian, atau tautan halaman yang langsung dibuka.
         const host = web.hostOf(url).replace(/^www\./, ''), plain = !/[?#]/.test(url) && url.length < 120;
-        const trusted = hit || known.includes(url) || (ctx.asked ?? '').toLowerCase().includes(host) || plain && known.some(k => web.hostOf(k).replace(/^www\./, '') === host);
-        if (!settings.get_boolean('allow-web') || !trusted) if (await ctx.approve({title: 'Buka alamat ini?', detail: url}) === 'no') return refused;
+        const trusted = hit || known.includes(url) || (ctx.asked ?? '').toLowerCase().includes(host) || web.named(host, ctx.asked ?? '') || ctx.session.hosts?.includes(host) || name === 'buka_web' && /^(localhost|127\.0\.0\.1)$/.test(host) && jobs.running() || plain && known.some(k => web.hostOf(k).replace(/^www\./, '') === host);
+        if (!settings.get_boolean('allow-web') || !trusted) {
+            const said = await ctx.approve({title: 'Buka alamat ini?', detail: url, always: settings.get_boolean('allow-web') ? 'Izinkan situs ini di obrolan ini' : null});
+            if (said === 'no') return refused;
+            if (said === 'always') (ctx.session.hosts ??= []).push(host);
+        }
         if (name === 'buka_web') { if (hit) url = await web.target(url, cancel); await desktop.openUrl(url); return yes(`${url} dibuka di peramban.`); }
         const page = await (ctx.web?.get ?? web.get)(url, cancel);
         if (!/html/.test(page.type)) return yes(clip(page.text));
@@ -354,7 +360,7 @@ async function perform(name, args, ctx) {
     case 'pakai_skill': { const s = skills.open(args.nama); return s ? yes(`Folder skill: ${s.path}\n\n${s.text}`) : no('Skill itu tidak ada atau tidak aktif.'); }
     }
 
-    const other = MORE.find(m => m !== files && Object.hasOwn(m.run, name));
+    const other = MORE.find(m => !INSIDE.includes(m) && Object.hasOwn(m.run, name));
     if (other) return other.run[name](args, ctx, {yes, no, refused, act, may, clip, pick, settled});
 
     // Sisanya bekerja di dalam folder kerja.
@@ -363,21 +369,24 @@ async function perform(name, args, ctx) {
     const at = async p => real(GLib.path_is_absolute(p) ? p : `${root}/${p}`), short = p => inside(p, root) ? p.slice(root.length + 1) || '.' : p;
     // Untuk memindah dan membuang: tautan simbolisnya sendiri yang dipakai, bukan yang ditunjuknya.
     const spot = async p => { const full = GLib.canonicalize_filename(p, root); return full === root ? root : `${await real(GLib.path_get_dirname(full))}/${GLib.path_get_basename(full)}`; };
-    if (Object.hasOwn(files.run, name)) return files.run[name](args, ctx, {yes, no, refused, clip, root, at, spot, short, inside});
+    const local = INSIDE.find(m => Object.hasOwn(m.run, name));
+    if (local) return local.run[name](args, ctx, {yes, no, refused, clip, root, at, spot, short, inside});
     if (name === 'jalankan') {
         const cmd = args.perintah.trim();
         if (!cmd || cmd.includes('\0')) return no('Perintahnya kosong.');
         if (needsRoot(cmd)) return no('Perintah administrator (sudo dan sejenisnya) tidak pernah dijalankan. Minta pengguna menjalankannya sendiri.');
-        const closed = settings.get_boolean('sandbox') && caged(), net = !closed || args.internet === true, entry = `${root}\t${cmd}`, hot = risky(cmd) || closed && net;
+        const closed = settings.get_boolean('sandbox') && caged(), net = !closed || args.internet === true, entry = `${root}\t${cmd}`, hot = risky(cmd) || peeks(cmd) || closed && net;
         const walls = closed ? ` Terkurung: hanya folder itu yang bisa diubah, ${net ? 'dengan internet' : 'tanpa internet'}.` : ' Tanpa pengurung: perintahnya berjalan dengan semua hak Anda.';
-        if (hot || !settings.get_strv('always-run').includes(entry)) {
-            const note = `${args.alasan ? `${args.alasan} ` : ''}Di ${root}.${walls}${hot ? ' Perintah ini bisa menghapus, mengirim, atau memasang sesuatu.' : ''}`;
-            const said = await ctx.approve({title: 'Jalankan perintah ini?', detail: cmd, note, always: hot ? null : 'Selalu izinkan'});
+        // Izin seluruh tugas hanya untuk perintah yang terkurung, tanpa internet, dan tidak berisiko.
+        if (hot || !(closed && ctx.session.runs) && !settings.get_strv('always-run').includes(entry)) {
+            const note = `${args.alasan ? `${args.alasan} ` : ''}Di ${root}.${walls}${hot ? peeks(cmd) ? ' Perintah ini menyebut berkas rahasia, dan keluarannya dikirim ke otak yang aktif.' : ' Perintah ini bisa menghapus, mengirim, atau memasang sesuatu.' : ''}`;
+            const said = await ctx.approve({title: 'Jalankan perintah ini?', detail: cmd, note, always: hot ? null : closed ? 'Izinkan semua yang terkurung di tugas ini' : 'Selalu izinkan'});
             if (said === 'no') return refused;
-            if (said === 'always' && !hot) settings.set_strv('always-run', [...settings.get_strv('always-run'), entry]);
+            if (said === 'always' && !hot && closed) ctx.session.runs = true;
+            else if (said === 'always' && !hot) settings.set_strv('always-run', [...settings.get_strv('always-run'), entry]);
         }
         ctx.begin();
-        const r = await shell(cmd, root, {cancel, inside: closed, net});
+        const r = await shell(cmd, root, {cancel, inside: closed, net, secs: Math.max(1, Math.min(600, args.detik ?? 120))});
         const hint = r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
         return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}`};
     }

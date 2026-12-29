@@ -37,3 +37,7 @@
 - White body colour
 - Movement follows physics: free fall and throws keep their momentum, grips take hold gradually, climbing is slower than descending, and swings conserve angular momentum
 - Veno's language, typing reactions, visits and avoided apps are configurable
+- Fewer interruptions: one approval covers a whole video package, sites you name open directly, date and time fields no longer ask, and open questions are collected into one message before work starts
+- Coding: one approval can cover every sandboxed, offline, low-risk command in a task; AGENTS.md and CLAUDE.md are followed; package installs work inside the sandbox; long-running commands such as dev servers; longer time and step limits
+- Import Claude Code conversations with `/import`: only the conversation itself, with likely secrets removed, searchable and ready to continue
+- `/perbaiki` reports a problem in your own words and lets Veno repair a copy of its code

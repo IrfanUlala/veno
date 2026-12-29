@@ -7,7 +7,7 @@ import {run, shell} from './run.js';
 // Pagar keamanannya sendiri dan semua tes yang sudah ada tidak boleh diubah lewat bengkel.
 const FENCE = ['apps/gnome/agent/gate.js', 'apps/gnome/agent/activity.js', 'apps/gnome/agent/backup.js', 'apps/gnome/agent/run.js', 'apps/gnome/agent/repair.js', 'apps/gnome/install.sh', 'gnome-extension/symbiote@venoslime/bridge.js', 'gnome-extension/symbiote@venoslime/lock.js'];
 const PARTS = ['apps/gnome', 'gnome-extension', 'apps/desktop/src-tauri/icons'];
-export const TESTS = ['test', 'agent', 'gate', 'loop', 'screen', 'recall', 'habit', 'form', 'needs', 'upload'];
+export const TESTS = ['test', 'agent', 'gate', 'loop', 'screen', 'recall', 'habit', 'form', 'needs', 'upload', 'koding'];
 export const isSource = dir => !!dir && ['apps/gnome/agent/agent.js', 'apps/gnome/tests/gate.js', 'gnome-extension/preview'].every(p => GLib.file_test(`${dir}/${p}`, GLib.FileTest.EXISTS));
 
 export async function open(source, base = `${GLib.get_user_cache_dir()}/veno-bengkel`) {
@@ -23,9 +23,10 @@ export async function open(source, base = `${GLib.get_user_cache_dir()}/veno-ben
     return {dir, work: `${dir}/kerja`, before: `${dir}/asal`, source};
 }
 
+// p: masalah dari log, atau {keluhan, jejak} yang ditulis pengguna sendiri. jejak: kegagalan terakhir di log.
 export const prompt = p => `Perbaiki satu masalah pada kode Veno di folder ini. Ini salinan; Veno yang sedang berjalan tidak tersentuh.
 
-Masalah dari log: alat "${p.alat}" gagal ${p.kali} kali dalam seminggu terakhir. Jenis: ${p.sebab}. Terakhir: ${p.akhir}.
+${p.keluhan ? `Masalah menurut pengguna: ${p.keluhan}${p.jejak?.length ? `\n\nKegagalan terakhir di log, mungkin berkaitan mungkin tidak:\n${p.jejak.map(l => `- ${l}`).join('\n')}` : ''}` : `Masalah dari log: alat "${p.alat}" gagal ${p.kali} kali dalam seminggu terakhir. Jenis: ${p.sebab}. Terakhir: ${p.akhir}.`}
 
 1. Cari penyebabnya di apps/gnome (agentnya di apps/gnome/agent). Bila ternyata bukan bug, misalnya karena programnya memang tidak terpasang, berhenti dan jelaskan saja.
 2. Buat berkas tes baru yang mereproduksinya di apps/gnome/tests. Tes yang sudah ada tidak boleh diubah.

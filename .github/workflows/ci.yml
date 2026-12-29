@@ -30,6 +30,7 @@ jobs:
       - run: gjs -m apps/gnome/tests/form.js
       - run: gjs -m apps/gnome/tests/needs.js
       - run: gjs -m apps/gnome/tests/upload.js
+      - run: gjs -m apps/gnome/tests/koding.js
   desktop:
     strategy:
       fail-fast: false

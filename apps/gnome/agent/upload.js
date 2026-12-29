@@ -70,14 +70,15 @@ export async function search(name, roots) {
 }
 
 const STEPS = `Langkah di YouTube Studio (https://studio.youtube.com). Periksa layarnya setelah tiap langkah, karena susunannya bisa berubah:
+0. Sebelum membuka apa pun, kumpulkan yang belum disebut pengguna ke dalam SATU pesan: video yang mana, jadwal lengkap dengan bulannya, dibuat untuk anak atau bukan, ada promosi berbayar atau tidak, dan memakai konten AI yang harus diumumkan atau tidak. Lewati yang sudah dijawab atau sudah ada di ingatanmu; jangan meminta pengulangan. Jawaban tentang audiens dan promosi yang berlaku untuk seluruh kanalnya disimpan dengan "ingat" (jenis kebiasaan). Setelah semuanya terjawab, kerjakan sampai terjadwal tanpa bertanya lagi, dan sebutkan pilihan yang dipakai di laporan akhir.
 1. Buka halamannya di peramban, tekan "Buat"/"Create", lalu "Upload video". Bila belum masuk akun, minta pengguna masuk sendiri.
 2. "pilih_berkas" dengan "@video" pada tombol "Pilih file"/"Select files", lalu tunggu kotak rinciannya muncul.
 3. "baca_formulir", lalu "isi_formulir": judul "@judul", deskripsi "@deskripsi". Tanda @ diganti sistem dengan teks lengkap dari meta.txt; jangan menyalin teksnya sendiri. Judul bawaan dari nama berkas ikut tertimpa.
-4. Bila ada thumbnail: "pilih_berkas" dengan "@thumbnail" pada tombol "Upload file" di bagian Thumbnail.
-5. Audiens (dibuat untuk anak atau bukan) adalah pernyataan pengguna. Pakai jawabannya; bila belum disebut, tanyakan dulu.
+4. Bila ada thumbnail: "pilih_berkas" dengan "@thumbnail" pada tombol "Upload file" di bagian Thumbnail. Short sering tidak punya tombol itu; bila tidak terlihat, lewati dan sebutkan di laporan.
+5. Audiens, promosi berbayar, dan konten AI adalah pernyataan pengguna. Pakai jawabannya dari langkah 0; jangan menebak.
 6. Tekan "Tampilkan lainnya"/"Show more", "baca_formulir" lagi, lalu isi kolom Tag dengan "@tag".
 7. Tekan "Berikutnya"/"Next" sampai halaman "Visibilitas"/"Visibility". Sebelum itu, lihat dengan "lihat_jendela" bahwa tag dan thumbnailnya benar-benar tampil. Peringatan hak cipta atau pemeriksaan dilaporkan ke pengguna.
-8. Buka "Jadwalkan"/"Schedule", isi tanggal dan jam dengan bentuk penulisan yang sama seperti yang sudah tertulis di kolomnya (misalnya "Dec 30, 2026" dan "7:00 PM"), lalu lihat lagi dan pastikan keduanya benar beserta zona waktunya. Bila pengguna belum menyebut waktunya, tanyakan dulu.
+8. Buka "Jadwalkan"/"Schedule", isi tanggal dan jam dengan bentuk penulisan yang sama seperti yang sudah tertulis di kolomnya (misalnya "Dec 30, 2026" dan "7:00 PM"), lalu lihat lagi dan pastikan keduanya benar beserta zona waktunya.
 9. Tekan tombol "Jadwalkan" yang terakhir. Pengguna menyetujuinya di layar. Laporkan selesai hanya setelah pemberitahuannya terlihat, dan sebutkan bila unggahannya masih berjalan sehingga peramban tidak boleh ditutup.`;
 
 export function text(p) {
@@ -104,14 +105,16 @@ export const run = {
         if (dir && !isDir(dir)) dir = GLib.path_get_dirname(dir);
         const mine = dir && ctx.folder && `${dir}/`.startsWith(`${await real(ctx.folder)}/`), told = dir && (ctx.asked ?? '').includes(folder.trim()), asked = ctx.session.packs;
         if (dir && PRIVATE.test(`${dir}/`)) return no('Folder itu pribadi dan tidak dibaca.');
-        if (!mine && !told && !asked) {
+        // Pengguna sendiri yang meminta mengunggah: membaca paketnya adalah bagian dari permintaan itu.
+        const wanted = /unggah|upload/i.test(ctx.asked ?? '');
+        if (!mine && !told && !asked && !wanted) {
             if (await ctx.approve({title: 'Baca paket video ini?', detail: dir ?? `Folder bernama "${folder}" di Dokumen dan Video`, note: 'Isi meta.txt dan nama berkas di foldernya dikirim ke otak yang aktif.'}) === 'no') return refused;
             ctx.session.packs = true;
         }
         if (!dir) {
             const found = await search(folder, [ctx.folder, special(GLib.UserDirectory.DIRECTORY_DOCUMENTS), special(GLib.UserDirectory.DIRECTORY_VIDEOS)]);
             if (!found.length) return no(`Tidak ada folder bernama "${folder}" yang memuat meta.txt di Dokumen dan Video. Minta letak lengkapnya.`);
-            if (found.length > 1) return yes(`Ada ${found.length} yang cocok. Tanyakan yang mana:\n${found.slice(0, 30).map(d => `- ${d}`).join('\n')}`);
+            if (found.length > 1) return yes(`Ada ${found.length} yang cocok. Tanyakan yang mana, sekaligus hal lain yang belum disebut dalam pesan yang sama: jadwal lengkap dengan bulannya, untuk anak atau bukan, promosi berbayar, dan konten AI. Lewati yang sudah ada di ingatanmu.\n${found.slice(0, 30).map(d => `- ${d}`).join('\n')}`);
             [dir] = found;
         }
         if (!isDir(dir)) return no('Foldernya tidak ada.');
@@ -136,7 +139,13 @@ export const run = {
         if (!GLib.file_test(path, GLib.FileTest.IS_REGULAR)) return no(`Berkasnya tidak ada: ${path}`);
         const bytes = file(path).query_info('standard::size', 0, null).get_size();
         if (!bytes) return no('Berkasnya kosong.');
-        if (await ctx.approve({title: `Unggah "${name}"?`, detail: `${path}\n${size(bytes)}`, note: `Ke "${view.title}". Situsnya langsung menerima berkas ini.`}) === 'no') return refused;
+        // Satu persetujuan untuk seluruh paket di jendela itu. Tiap berkas hanya sekali; mengunggahnya lagi ditanyakan lagi.
+        const agreed = session.handed?.window === view.id ? session.handed.files : [];
+        if (!agreed.includes(path)) {
+            const pack = session.pack, thumb = key === 'video' && pack.thumbnail && !PRIVATE.test(await real(pack.thumbnail)) ? await real(pack.thumbnail) : null, all = [path, ...thumb ? [thumb] : []];
+            if (await ctx.approve({title: thumb ? `Unggah "${name}" beserta thumbnailnya?` : `Unggah "${name}"?`, detail: all.map(p => `${p}\n${size(file(p).query_info('standard::size', 0, null).get_size())}`).join('\n'), note: `Ke "${view.title}". Situsnya langsung menerima berkas ini.`}) === 'no') return refused;
+            session.handed = {window: view.id, files: all};
+        }
 
         const parent = w => w.induk === undefined || w.induk === null ? null : `#${w.induk}`;
         const before = await desktop.windows(), old = new Set(before.map(w => w.id)), opened = l => l.find(w => parent(w) === view.id) ?? l.find(w => w.induk === undefined && !old.has(w.id));
@@ -161,6 +170,7 @@ export const run = {
             for (let i = 0; i < 2 && await open(); i++) { await act({type: 'key', query: at, keys: 'esc'}); await nap(400); }
             return no(`"${name}" tidak diterima dialognya, jadi dialognya ditutup lagi. Mungkin jenis berkasnya tidak cocok dengan yang diminta situsnya.`);
         }
+        session.handed.files = session.handed.files.filter(p => p !== path);
         return settled(ctx, view.id, view, `"${name}" sudah dipilih dan dialognya tertutup. Periksa di bawah bahwa situsnya menerimanya. Isinya sekarang:\n`);
     },
 };
