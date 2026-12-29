@@ -1,0 +1,172 @@
+// Menggambar massa serat menjadi piksel RGBA (premultiplied). Setiap serat adalah tabung bulat mengilap
+// dengan ketinggian sendiri, jadi serat saling menindih dan meninggalkan celah gelap di antaranya.
+import {NEST} from './nest.js';
+import {NODES} from './reach.js';
+
+let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+// Arah cahaya dari kiri atas, dan arah pantulannya ke mata.
+const LX = -.46, LY = -.62, LZ = .635, HX = -.255, HY = -.343, HZ = .904;
+
+function begin(x, y, w, h) {
+    X0 = x; Y0 = y; W = w; H = h;
+    if (depth.length < w * h) { depth = new Float32Array(w * h); out = new Uint8ClampedArray(w * h * 4); }
+    depth.fill(-1e3, 0, w * h); out.fill(0, 0, w * h * 4);
+}
+
+// lit: terang dasar, wet: kuat kilap. Kilap dipecah oleh pemanggil supaya tampak basah, bukan plastik.
+function tube(ax, ay, az, ra, bx, by, bz, rb, lit, wet, wet0 = wet) {
+    ax -= X0; bx -= X0; ay -= Y0; by -= Y0;
+    const pad = Math.max(ra, rb) + 1;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - pad)), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + pad));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - pad)), y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by) + pad));
+    if (x0 > x1 || y0 > y1) return;
+    const dx = bx - ax, dy = by - ay, inv = 1 / (dx * dx + dy * dy + 1e-6), dr = rb - ra, dz = bz - az, dw = wet - wet0;
+    const slope = Math.abs(dy) > .01 ? dx / dy : 0, half = slope || Math.abs(dy) > .01 ? pad * Math.sqrt(1 + slope * slope) : 1e9;
+    for (let j = y0; j <= y1; j++) {
+        const py = j - ay, mid = ax + py * slope; // hanya piksel di sekitar garisnya
+        const i0 = Math.max(x0, Math.floor(mid - half)), i1 = Math.min(x1, Math.ceil(mid + half));
+        for (let i = i0, n = j * W + i0; i <= i1; i++, n++) {
+            const px = i - ax;
+            const run = (px * dx + py * dy) * inv; // tidak dijepit: tinggi ruas menyambung mulus ke ruas berikutnya
+            let t = run;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const ex = px - dx * t, ey = py - dy * t, r = ra + dr * t, e2 = ex * ex + ey * ey, lim = r + .5;
+            if (e2 >= lim * lim) continue;
+            const e = Math.sqrt(e2), v = Math.min(1, e / (r + .3)), nz = Math.sqrt(1 - v * v), z = az + dz * (run < -4 ? -4 : run > 5 ? 5 : run) + r * nz;
+            if (z <= depth[n]) continue;
+            const k = e > 0 ? v / e : 0, nx = ex * k, ny = ey * k;
+            let s = nx * HX + ny * HY + nz * HZ; s = s > 0 ? s : 0; s *= s; s *= s; s *= s; s *= s;
+            const spec = Math.min(.68, s * (wet0 + dw * t)), dif = nx * LX + ny * LY + nz * LZ, l = (dif > 0 ? dif : 0) * lit + .05;
+            const cov = Math.min(1, lim - e), old = 1 - cov, m = n * 4;
+            out[m] = (4 + 23 * l + 176 * spec) * cov + out[m] * old;
+            out[m + 1] = (5 + 35 * l + 202 * spec) * cov + out[m + 1] * old;
+            out[m + 2] = (10 + 72 * l + 232 * spec) * cov + out[m + 2] * old;
+            out[m + 3] = 255 * cov + out[m + 3] * old;
+            if (cov > .6) depth[n] = z;
+        }
+    }
+}
+
+const glint = (s, seed) => { const q = Math.sin(s * .13 + seed) * Math.sin(s * .047 + seed * 2.3); return q > .15 ? q * 1.35 : .06; };
+
+function trunk(q, mass, t) {
+    const {p, long, f} = q;
+    if (!p || long < 6) return;
+    const thin = Math.sqrt(130 / (long + 90)), base = 15 * q.fat * clamp(thin, .5, 1.05), grow = Math.min(1, long / 60), last = NODES - 1;
+    const nx = [], ny = [], rad = [];
+    for (let i = 0; i <= last; i++) {
+        const a = p[Math.max(0, i - 1)], b = p[Math.min(last, i + 1)], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = i / last;
+        nx.push(-(b.y - a.y) / d); ny.push((b.x - a.x) / d);
+        // Pangkal melebur ke massa; benjolan bergerak ke ujung: isi tubuh yang sedang mengalir.
+        const bulge = 1 + .13 * Math.sin(u * long * .05 - t * 7 + q.seed);
+        rad.push((base * (1 - u) ** .62 * bulge + 1.6 + 13 * q.fat * mass.size * Math.exp(-u * long / 30)) * grow);
+    }
+    const z = i => 9 + 12 * Math.exp(-i / last * long / 45);
+    for (let i = 0; i < last; i++) tube(p[i].x, p[i].y, z(i) - rad[i], rad[i] * .86, p[i + 1].x, p[i + 1].y, z(i + 1) - rad[i + 1], rad[i + 1] * .86, .22, 0);
+    const bx = -ny[0], by = nx[0], tip = p[last];
+    for (const s of q.strands) {
+        let lx = 0, ly = 0, lz = 0, lr = 0, lg = 0, has = false, along = 0;
+        // Serat ini berasal dari permukaan tubuh, lalu tertarik masuk ke belalai.
+        const w = s.wide * 21 * mass.size, from = [p[0].x + bx * s.back + nx[0] * w, p[0].y + by * s.back + ny[0] * w];
+        const go = (x, y, zz, r, lit) => {
+            if (has) along += Math.hypot(x - lx, y - ly);
+            const g = glint(along - t * 34, s.seed);
+            if (has) tube(lx, ly, lz, lr, x, y, zz, r, lit, g, lg);
+            lg = g; lx = x; ly = y; lz = zz; lr = r; has = true;
+        };
+        go(from[0], from[1], 14, .6, .8);
+        const end = Math.round(last * s.end);
+        for (let i = 1; i <= end; i++) {
+            const u = i / last, join = Math.min(1, u * long / 34), a = s.a + u * long * .011 + .35 * Math.sin(u * 5 + s.seed);
+            const c = Math.sin(a) * rad[i] * .88, up = Math.cos(a) * rad[i] * .8;
+            if (up < -rad[i] * .45 && join >= 1) { has = false; continue; } // sisi bawah tidak terlihat
+            const x = p[i].x + nx[i] * c, y = p[i].y + ny[i] * c, r = s.r * grow * clamp(rad[i] / 7, .45, 1.25);
+            go(from[0] + (x - from[0]) * join, from[1] + (y - from[1]) * join, z(i) + up - r, r, .95);
+        }
+        if (q.open > .03 && q.splay) { // ujung terurai dan mencengkeram permukaan
+            lx = tip.x; ly = tip.y; lz = 7; lr = 1.9; has = true;
+            const wide = q.splay < 0, n = 7;
+            const row = wide ? (s.fan / 6.3 - .5) * 17 : 0, side = Math.sin(s.seed * 7) < 0 ? -1 : 1, l = Math.abs(q.splay) * s.far * q.open;
+            for (let i = 1; i <= n; i++) {
+                const u = i / n, r = (wide ? 3.6 : 2) * (1 - u) ** .6 + .35;
+                if (wide) go(tip.x + side * l * u * 1.15, tip.y + row * Math.min(1, u * 3.5) + 1.8 * Math.sin(u * 8 + s.seed), 7 - 4 * u, r, .9);
+                else { const a = s.fan + .5 * Math.sin(u * 3 + s.seed); go(tip.x + Math.cos(a) * l * u, tip.y + Math.sin(a) * l * u, 7 - 5 * u, r, .9); }
+            }
+        }
+    }
+}
+
+function body(mass) {
+    const {veno} = mass, t = veno.t, now = veno.mood.now, buzz = now.shake;
+    // Isi yang gelap di bawah serat, supaya tidak ada lubang di tengah tubuh.
+    for (let i = 0; i < 10; i++) {
+        const s = i / 2, a = mass.at(s, 0), b = mass.at(s + .5, 0), ra = mass.half(s) * (.6 + .24 * Math.sin(Math.PI * s / 5)), rb = mass.half(s + .5) * (.6 + .24 * Math.sin(Math.PI * (s + .5) / 5));
+        tube(a[0], a[1], -ra - 4, ra, b[0], b[1], -rb - 4, rb, .12, 0);
+    }
+    for (const c of mass.clumps) for (const f of c.fibres) {
+        let lx = f.x0, ly = f.y0, lz = f.z0, lr = f.r * 1.3, lg = 0;
+        const ex = f.x1 - f.x0, ey = f.y1 - f.y0, el = Math.hypot(ex, ey) || 1;
+        const j = buzz ? buzz * 2.2 * Math.sin(t * 47 + f.seed) : 0;
+        for (let i = 1; i <= 8; i++) {
+            const u = i / 8, v = 1 - u, q = f.wave * Math.sin(u * 7.5 + f.seed) * Math.min(1, u * 2) + j * u; // keriting basah, bentuknya tetap
+            const x = v * v * f.x0 + 2 * v * u * f.mx + u * u * f.x1 - ey / el * q, y = v * v * f.y0 + 2 * v * u * f.my + u * u * f.y1 + ex / el * q;
+            const z = f.z0 * v * v + 1.5 + c.lift * u * (1.4 - u), r = f.r * (1.3 - 1.15 * u ** 1.5) + .15;
+            const g = glint(u * 60 - mass.travel * .3, f.seed) * .8;
+            tube(lx, ly, lz, lr, x, y, z, r, .5 + .4 * v, g, lg);
+            lg = g; lx = x; ly = y; lz = z; lr = r;
+        }
+    }
+    // Serat punggung tersisir searah gerak dan bergulung ke depan sejauh tubuh berpindah.
+    for (const m of mass.mats) {
+        const span = 6.4 + m.len, ph = (((m.phase + mass.travel / 330) % 1) + 1) % 1, s0 = 5.7 - ph * span;
+        let has = false, lx, ly, lz, lr, lg;
+        for (let i = 0; i <= 13; i++) {
+            const u = i / 13, s = s0 + u * m.len;
+            if (s < -.75 || s > 5.75) { has = false; continue; }
+            const w = clamp(m.w + m.drift * Math.sin(s * 1.5 + m.seed + t * .45) + .12 * Math.sin(s * 3.1 + m.seed * 3 - t * .3), -.99, .99);
+            const [x, y] = mass.at(s, w), lift = 3.5 * Math.sin(s * 2.3 + m.seed * 5);
+            const z = mass.dome(s, w) + lift, r = m.r * Math.sin(Math.PI * clamp(.06 + .9 * u, 0, 1)) ** .6;
+            const jx = buzz ? buzz * 1.6 * Math.sin(t * 51 + m.seed + s) : 0;
+            const g = glint(s * 17 + m.seed * 9, m.seed);
+            if (has) tube(lx, ly, lz, lr, x + jx, y, z, r, .45 + .55 * clamp(z / 26, 0, 1), g, lg);
+            lg = g; lx = x + jx; ly = y; lz = z; lr = r; has = true;
+        }
+    }
+}
+
+// Menggambar tubuh beserta semua tentakelnya. Hasil: {x, y, width, height, px}, dibatasi di dalam `view`.
+export function draw(mass, reach, view) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (x, y, m) => { x0 = Math.min(x0, x - m); y0 = Math.min(y0, y - m); x1 = Math.max(x1, x + m); y1 = Math.max(y1, y + m); };
+    for (const p of mass.veno.spine) add(p.x, p.y, 54);
+    for (const c of mass.clumps) add(c.x, c.y, 16);
+    for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.2 * q.open + 14); }
+    x0 = Math.floor(clamp(x0, view.x, view.x + view.width - 1)); y0 = Math.floor(clamp(y0, view.y, view.y + view.height - 1));
+    x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
+    begin(x0, y0, x1 - x0, y1 - y0);
+    body(mass);
+    for (const q of reach.arms) trunk(q, mass, mass.veno.t);
+    return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4)};
+}
+
+// Sarang dianyam dari serat yang sama. Hanya digambar saat tumbuh; setelah jadi teksturnya dipakai ulang.
+export function drawNest(nest, front) {
+    begin(0, 0, NEST, NEST);
+    const {sx, sy} = nest.place({x: 0, y: 0, width: 0, height: 0});
+    const X = u => sx > 0 ? u : NEST - 1 - u, Y = v => sy > 0 ? v : NEST - 1 - v;
+    nest.segs.forEach((s, id) => {
+        const q = Math.min(1, (nest.grow * 1.06 - s.at) / .06);
+        if (s.front !== front || q <= 0) return;
+        const ax = X(s.x0), ay = Y(s.y0), bx = X(s.x0 + (s.x1 - s.x0) * q), by = Y(s.y0 + (s.y1 - s.y0) * q), r = Math.max(s.r0, s.r1);
+        if (r < 4) { tube(ax, ay, r, s.r0, bx, by, r, s.r0 + (s.r1 - s.r0) * q, .8, glint(id * 9, s.at * 40)); return; }
+        const d = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / d, ny = (bx - ax) / d, n = Math.ceil(r / 1.5);
+        tube(ax, ay, -r, r * .9, bx, by, -r, r * .9, .12, 0);
+        for (let i = 0; i < n; i++) { // kerak tebal: berkas serat, bukan satu batang
+            const w = k => Math.sin(i * 2.4 + k * .9) * r * .92, a = w(Math.round((s.x0 + s.y0) / 14)), b = w(Math.round((s.x0 + s.y0) / 14) + 1);
+            const z = Math.sqrt(Math.max(0, r * r - a * a)) * .8, g = 1.5 + 1.1 * Math.abs(Math.sin(i * 5.3));
+            tube(ax + nx * a, ay + ny * a, z, g, bx + nx * b, by + ny * b, z, g, .8, glint(id * 7 + i * 31, i));
+        }
+    });
+    return {width: NEST, height: NEST, px: out.subarray(0, NEST * NEST * 4)};
+}
