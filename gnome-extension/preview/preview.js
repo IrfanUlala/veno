@@ -68,7 +68,7 @@ const Stage = GObject.registerClass(class Stage extends Gtk.Widget {
 const Skin = GObject.registerClass(class Skin extends Gtk.Widget {
     vfunc_snapshot(s) {
         const t0 = GLib.get_monotonic_time();
-        const at = veno.nest?.place({x: 0, y: 0, width: this.get_width(), height: this.get_height()});
+        const at = (veno.ruin ?? veno.nest)?.place({x: 0, y: 0, width: this.get_width(), height: this.get_height()});
         if (back) s.append_texture(back, rect(at.left, at.top, NEST, NEST));
         if (texture) s.append_texture(texture, rect(spot.x, spot.y, spot.width, spot.height)); // badan dan tentakel satu gambar
         if (front) s.append_texture(front, rect(at.left, at.top, NEST, NEST));
@@ -95,7 +95,21 @@ app.connect('activate', () => {
     for (const w of [layers, order, info]) box.append(w);
     win.set_child(box);
 
-    let mute = 0, shown = 0;
+    // Kabar tentang sarangnya.
+    const NEWS = {
+        robek: ['Lepaskan sarang kita!', 'Jangan sentuh itu!'], runtuh: ['Rumah kita!', 'Kita akan ingat ini.'], tambal: ['Utuh lagi.'],
+        hilang: ['Siapa yang merusak rumah kita?', 'Sarang kita... hilang?'], rusak: ['Ada yang menyentuh sarang kita.']};
+    let hush = 0, stirred = false, tearing = null, swipe = 0;
+    const room = () => ({x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT});
+    const tear = (x, y) => { // Ctrl + gesek di sarang
+        const n = veno.tear(tearing.x, tearing.y, x, y, room());
+        tearing.moved += Math.hypot(x - tearing.x, y - tearing.y); tearing.x = x; tearing.y = y;
+        if (n && veno.rage > 0 && veno.t > swipe && reach.arms.length < 2) { // menggertak: sambarannya berhenti sebelum kursor
+            swipe = veno.t + .8;
+            reach.strike(veno.x + (x - veno.x) * .72, veno.y + (y - veno.y) * .72);
+        }
+    };
+    let mute = 0, shown = 0, was = veno.mode;
     const say = text => { bubble.label = text; bubble.visible = true; mute = veno.t + 3; };
     const work = () => { veno.sleeping = false; veno.work = veno.t + 1.4; };
     const hit = (x, y) => { // apa yang ada di titik ini?
@@ -176,28 +190,32 @@ app.connect('activate', () => {
     });
 
     const motion = new Gtk.EventControllerMotion({propagation_phase: Gtk.PropagationPhase.CAPTURE});
-    motion.connect('motion', (_c, x, y) => { pointer = [x, y]; if (veno.grab) { veno.grab.x = x; veno.grab.y = y; } });
+    motion.connect('motion', (_c, x, y) => { pointer = [x, y]; if (tearing) tear(x, y); if (veno.grab) { veno.grab.x = x; veno.grab.y = y; } });
     layers.add_controller(motion);
     const click = new Gtk.GestureClick({button: 0});
     click.connect('pressed', (c, _n, x, y) => {
         stage.grab_focus();
         if (c.get_current_button() !== 1) { veno.feed(x, y); return; }
         const act = () => { const {w, b, close: shut} = hit(x, y); if (shut) confirmClose(w); else if (b) press(b); };
-        if (c.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK) { work(); reach.strike(x, y, act); return; } // perintah: kerjakan di sini
+        if (c.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK) { // perintah: kerjakan di sini; digesek di sarang: merobek
+            const order = () => { work(); reach.strike(x, y, act); };
+            if (veno.nest && veno.nest.near(x, y, room()) < 14) tearing = {x, y, moved: 0, order}; else order();
+            return;
+        }
         if (veno.grabAt(x, y)) return;
         act();
         const {w} = hit(x, y);
         if (w) raise(w);
         if (!veno.sleeping && !reach.busy && Math.random() < .2) reach.strike(x, y); // sesekali iseng
     });
-    const drop = () => { if (veno.grab) veno.release(); };
-    click.connect('released', drop); click.connect('cancel', drop);
+    const drop = () => { if (veno.grab) veno.release(); tearing = null; };
+    click.connect('released', () => { if (tearing && tearing.moved < 6) tearing.order(); drop(); }); click.connect('cancel', drop);
     layers.add_controller(click);
     const keys = new Gtk.EventControllerKey();
     keys.connect('key-pressed', (_c, k) => {
         if (k === Gdk.KEY_space) veno.sleeping = !veno.sleeping;
         else if (k === Gdk.KEY_b) { veno.lash(); reach.thrash(veno, 2, 230); }
-        else if (k === Gdk.KEY_n) veno.goHome();
+        else if (k === Gdk.KEY_n) { if (veno.mode === 'nest') veno.eat(); else veno.goHome(); }
         else if (k === Gdk.KEY_e) { const all = Object.keys(BODY); veno.mood.feel(all[shown = (shown + 1) % all.length], 4); }
         else if (k === Gdk.KEY_Escape) win.close();
         else return false;
@@ -221,15 +239,21 @@ app.connect('activate', () => {
         veno.step(.04, {pointer, rects: windows.map(w => ({id: w.id, ...area(w)})), bounds: {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}});
         reach.step(.04, veno);
         mass.step(.04, reach.drawn);
-        const calm = (veno.sleeping || veno.mode === 'nest' && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length;
-        if (!calm || frame % 3 === 0) { // mendekam atau tidur: cukup digambar sepertiga waktu
+        const calm = (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length;
+        const core = veno.spine[2], still = !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && Math.hypot(core.vx, core.vy) < 6;
+        if (frame % (calm ? 3 : still ? 2 : 1) === 0) { // mendekam atau tidur: digambar sepertiga waktu; berhenti sejenak: separuh
         spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT});
         texture = upload(spot);
         }
-        if (veno.nest && grown !== Math.floor(veno.nest.grow * 70)) {
-            grown = Math.floor(veno.nest.grow * 70);
-            back = upload(drawNest(veno.nest, false)); front = upload(drawNest(veno.nest, true));
+        const nest = veno.ruin ?? veno.nest, stage70 = nest ? Math.floor(nest.grow * 70 + nest.eaten * 90) : -1, stir = !!nest?.busy;
+        if (!nest) { back = front = null; grown = -1; }
+        else if (grown !== stage70 || stir || stirred) { // stirred: satu gambar terakhir setelah tenang
+            grown = stage70;
+            back = upload(drawNest(nest, false)); front = upload(drawNest(nest, true));
         }
+        stirred = stir;
+        if (veno.news) { const said = NEWS[veno.news]; veno.news = null; if (veno.t > hush) { hush = veno.t + 2.5; say(pick(said)); } }
+        if (veno.mode !== was) { if (veno.mode === 'eat') say('Kita telan sarang ini.'); else if (was === 'eat' && !veno.nest) say('Kita pindah.'); was = veno.mode; }
         if (bubble.visible) {
             const bw = bubble.get_preferred_size()[1].width; // lebar teks yang baru, bukan sisa ucapan sebelumnya
             air.move(bubble, Math.max(6, Math.min(stage.get_width() - bw - 6, veno.x - bw / 2)), veno.y > 110 ? veno.y - 100 : veno.y + 75);
@@ -237,7 +261,7 @@ app.connect('activate', () => {
         }
         cost += ((GLib.get_monotonic_time() - t0) / 1000 - cost) * .1;
         if (frame++ % 12 === 0)
-            info.label = `Ctrl+klik: suruh kerjakan di sini  ·  klik kanan: beri makan  ·  seret: tarik Veno  ·  klik latar lalu B: mengamuk, N: ke sarang, E: ganti suasana hati, spasi: tidur  ·  sekarang: ${veno.mood.name}  ·  ${(cost + drawCost).toFixed(1)} ms/frame`;
+            info.label = `Ctrl+klik: suruh kerjakan di sini  ·  Ctrl+gesek di sarang: robek  ·  klik kanan: beri makan  ·  seret: tarik Veno  ·  klik latar lalu B: mengamuk, N: ke sarang / telan sarang, E: ganti suasana hati, spasi: tidur  ·  sekarang: ${veno.mood.name}  ·  ${(cost + drawCost).toFixed(1)} ms/frame`;
         stage.queue_draw(); skin.queue_draw();
         return GLib.SOURCE_CONTINUE;
     });

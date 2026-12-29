@@ -48,7 +48,7 @@ export class Mood {
         else if (v.flinch > 0) name = 'kaget';
         else if (v.rage > 0) name = 'marah';
         else if (this.left > 0) name = this.forced;
-        else if (v.food) name = 'lapar';
+        else if (v.food || v.mode === 'eat') name = 'lapar';
         else if (v.fear > 0) name = 'kaget';
         else if (working || v.mode === 'weave') name = 'garang';
         else if (this.worn) name = 'capek';
