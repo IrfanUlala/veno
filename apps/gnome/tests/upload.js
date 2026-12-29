@@ -70,6 +70,7 @@ async function main() {
     const before = desktop.act; desktop.act = async a => { if (a.type === 'type' && focus) filled[focus.nama] = a.text; return before(a); };
     const fill = () => call('isi_formulir', {jendela: 'x', isian: [{nomor: 1, nilai: '@judul'}, {nomor: 2, nilai: '@deskripsi'}, {nomor: 3, nilai: '@tag'}]});
     await call('baca_formulir', {jendela: 'x'}); r = await fill(); eq(filled, {Title: p.judul, Description: p.deskripsi, Tags: `${p.tag},`}, 'teks utuh, tag diketik dengan koma penutup'); ok(r.ok && r.text.includes('3 dari 3'), r.text);
+    focus = null; await call('isi_formulir', {jendela: 'x', isian: [{nomor: 3, nilai: 'satu, dua'}]}); eq(filled.Tags, 'satu, dua,', 'daftar tag yang ditulis otaknya sendiri juga diketik');
     await call('baca_paket_video', {folder: `${root}/out/pipa-01-b`}); ctx.said = 'no'; asked.length = 0; ok(!(await fill()).ok && asked[0].includes('GANTI-LINK-1'), 'teks yang belum diganti ditanyakan dulu'); ctx.said = 'yes';
 
     const b = nama => ({jenis: 'tombol', nama}); ok(pressing(b('Jadwalkan'), 'x') && pressing(b('Schedule'), 'x') && pressing(b('Save'), 'Channel content - YouTube Studio') && !pressing(b('Save'), 'Editor') && !pressing(b('Berikutnya'), 'YouTube Studio'), 'menjadwalkan ditanyakan');

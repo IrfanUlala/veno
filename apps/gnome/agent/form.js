@@ -11,6 +11,7 @@ export const tools = ({settings}) => settings.get_string('control') === 'mati' ?
     T('isi_formulir', 'Mengisi banyak isian formulir web sekaligus, tanpa menggulir atau mengklik. Nomornya dari baca_formulir. Mengembalikan keadaan akhirnya, termasuk yang masih kosong. Tidak mengirim formulirnya dan tidak mengisi kata sandi.',
         {jendela: S(WHERE), isian: {type: 'array', description: `1 sampai ${MOST} isian`, items: {type: 'object', required: ['nomor', 'nilai'], properties: {nomor: {type: 'integer', description: 'Nomor isiannya'}, nilai: S('Isinya. Centang dan pilihan: "ya" atau "tidak". Kotak pilihan: teks pilihannya. Tanggal: YYYY-MM-DD')}}}}),
 ];
+const LABELS = /^\W*(add |tambah(kan)? )?(tags?|tagar|labels?|keywords?|kata kunci)\b/i;
 const count = a => Array.isArray(a.isian) ? a.isian.length : 0;
 export const say = {baca_formulir: () => 'Membaca formulir', isi_formulir: a => `Mengisi ${count(a)} isian formulir`};
 export const aim = {baca_formulir: () => '', isi_formulir: a => `${count(a)} isian`};
@@ -61,7 +62,7 @@ export const run = {
             const got = f.jenis === 'kolom' && typeof i.nilai === 'string' ? await fillIn(i.nilai, ctx, x) : {nilai: i.nilai === true ? 'ya' : i.nilai === false ? 'tidak' : String(i.nilai)};
             if (got.bad) return got.bad;
             // Kolom tag memecah ketikan di tiap koma menjadi label, jadi harus diketik sungguhan.
-            want.push({urut: f.urut, nama: f.nama, jenis: f.jenis, nilai: got.nilai.slice(0, 5000), ...got.key === 'tag' ? {label: true, nilai: `${got.nilai},`} : {}});
+            want.push({urut: f.urut, nama: f.nama, jenis: f.jenis, nilai: got.nilai.slice(0, 5000), ...got.key === 'tag' || f.jenis === 'kolom' && LABELS.test(f.nama) && got.nilai.includes(',') ? {label: true, nilai: `${got.nilai.replace(/[,\s]+$/, '')},`} : {}});
         }
         // Menyetujui syarat atau pembayaran tetap keputusan pengguna.
         for (const i of want) if (['centang', 'pilihan'].includes(i.jenis)) { const ask = pressing(i, known.situs); if (ask && await approve({...ask, title: `Ubah "${i.nama}" menjadi "${i.nilai}"?`}) === 'no') return refused; }

@@ -76,8 +76,8 @@ const STEPS = `Langkah di YouTube Studio (https://studio.youtube.com). Periksa l
 4. Bila ada thumbnail: "pilih_berkas" dengan "@thumbnail" pada tombol "Upload file" di bagian Thumbnail.
 5. Audiens (dibuat untuk anak atau bukan) adalah pernyataan pengguna. Pakai jawabannya; bila belum disebut, tanyakan dulu.
 6. Tekan "Tampilkan lainnya"/"Show more", "baca_formulir" lagi, lalu isi kolom Tag dengan "@tag".
-7. Tekan "Berikutnya"/"Next" sampai halaman "Visibilitas"/"Visibility". Peringatan hak cipta atau pemeriksaan dilaporkan ke pengguna.
-8. Buka "Jadwalkan"/"Schedule", isi tanggal dan jam, lalu lihat lagi dan pastikan keduanya benar beserta zona waktunya. Bila pengguna belum menyebut waktunya, tanyakan dulu.
+7. Tekan "Berikutnya"/"Next" sampai halaman "Visibilitas"/"Visibility". Sebelum itu, lihat dengan "lihat_jendela" bahwa tag dan thumbnailnya benar-benar tampil. Peringatan hak cipta atau pemeriksaan dilaporkan ke pengguna.
+8. Buka "Jadwalkan"/"Schedule", isi tanggal dan jam dengan bentuk penulisan yang sama seperti yang sudah tertulis di kolomnya (misalnya "Dec 30, 2026" dan "7:00 PM"), lalu lihat lagi dan pastikan keduanya benar beserta zona waktunya. Bila pengguna belum menyebut waktunya, tanyakan dulu.
 9. Tekan tombol "Jadwalkan" yang terakhir. Pengguna menyetujuinya di layar. Laporkan selesai hanya setelah pemberitahuannya terlihat, dan sebutkan bila unggahannya masih berjalan sehingga peramban tidak boleh ditutup.`;
 
 export function text(p) {
