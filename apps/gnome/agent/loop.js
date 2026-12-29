@@ -40,10 +40,12 @@ export const PUSH_ON = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Jawaba
 
 // Berkas yang perlu dijalankan untuk tahu benar atau tidaknya, dan perintah yang memang menguji.
 const CODE = /\.(py|js|mjs|cjs|jsx|ts|tsx|vue|svelte|rs|go|java|kt|c|h|cc|cpp|hpp|cs|rb|php|sh|lua|swift|scala|dart|ex|exs|zig|pl|sql)$/i;
-const TESTS = /\b(unittest|pytest|tes(ts?)?|uji\w*|spec|check|clippy|lint|eslint|ruff|mypy|tsc|build|compile|vitest|jest|phpunit|rspec|tox|make|gradlew?|mvn)\b/i;
+const TESTS = /\b(assert\w*|unittest|pytest|tes(ts?)?|uji\w*|spec|check|clippy|lint|eslint|ruff|mypy|tsc|build|compile|vitest|jest|phpunit|rspec|tox|make|gradlew?|mvn)\b/i;
 // Hanya melihat-lihat; tidak membuktikan apa pun tentang kodenya.
 const LOOKS = /^\s*(cd\s+\S+\s*(&&|;)\s*)?(ls|cat|git|grep|rg|find|head|tail|wc|echo|pwd|tree|diff|stat|file|mkdir|which|sed|awk|cp|mv|touch|rm)\b/;
 const looking = cmd => cmd.split(/&&|\|\||;|\n/).every(p => !p.trim() || LOOKS.test(p) || /^\s*cd\s/.test(p));
+
+const NONE = /\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|\bno tests? (were )?found\b/i; // proyeknya memang tidak punya tes: bukan gagal, dan bukan bukti
 
 export const prove = ({files, failed}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
     : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan tes proyeknya sekarang; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
@@ -86,7 +88,7 @@ export class Guard {
     _track(name, args, r) {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
         if (r.ok && name === 'buang_berkas') this.dirty.delete(args.letak);
-        if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '')) return;
+        if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
         if (TESTS.test(args.perintah) || this.check && !this.check.ok && r.code === 0 && args.perintah === this.check.cmd) { if (this.check && !this.check.ok && r.code === 0) this.turned = true; this.check = {cmd: args.perintah, ok: r.code === 0}; }
         if (r.code === 0 || TESTS.test(args.perintah)) this.dirty.clear();
     }

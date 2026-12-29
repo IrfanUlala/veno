@@ -24,6 +24,9 @@ export function today(entries, now = GLib.DateTime.new_now_local()) {
 
 export const markdown = chat => [`# ${chat.title || 'Obrolan dengan Veno'}`, ...chat.messages.filter(m => m.text && !m.auto && m.role !== 'tool').map(m => `**${m.role === 'user' ? 'Anda' : 'Veno'}:**\n\n${m.text}`)].join('\n\n') + '\n';
 
+// Pesan yang mengubah berkas, yang terakhir lebih dulu.
+const steps = app => [...app._talk?.chat.jejak ?? []].reverse().map((j, i) => [String(i + 1), `${j.at ? `${GLib.DateTime.new_from_unix_local(Math.floor(j.at / 1000)).format('%H:%M')} ` : ''}sebelum "${j.teks || 'pesan ini'}"`]);
+
 // run(page, isian) mengembalikan teks untuk ditampilkan, atau tidak mengembalikan apa-apa. page: ChatPage. free: isiannya boleh ditulis bebas.
 export const COMMANDS = [
     {name: 'help', alias: ['bantuan'], about: 'Semua perintah', run: ({app}) => `${COMMANDS.map(c => `/${c.name}  ${c.about}`).join('\n')}${app.skills.active.length ? '\n\nSkill yang aktif juga bisa dipanggil: /nama-skill lalu tugasnya.' : ''}`},
@@ -61,7 +64,13 @@ export const COMMANDS = [
         app.care.fixing = app.care.fix({keluhan, jejak});
     }},
     {name: 'diff', alias: ['perubahan'], about: 'Semua berkas yang berubah di percakapan ini', run: page => page.showChanges()},
-    {name: 'undo', alias: ['rewind', 'urungkan'], about: 'Kembalikan berkas ke keadaan sebelum pesan terakhir yang mengubahnya', run: async page => { await page.rewind(); }},
+    {name: 'undo', alias: ['rewind', 'urungkan'], about: 'Kembalikan berkas ke keadaan sebelum sebuah pesan', options: steps, run: async (page, text) => {
+        const all = [...page.chat.jejak ?? []].reverse(), n = Number(text || 1);
+        if (!all.length) throw new Error('Tidak ada perubahan berkas yang bisa dikembalikan.');
+        if (!all[n - 1]) throw new Error(`Pilih angka 1 sampai ${all.length}. 1 berarti pesan terakhir.`);
+        await page.rewind(all[n - 1], {sampai: n > 1});
+    }},
+    {name: 'redo', alias: ['ulangi'], about: 'Batalkan pengembalian terakhir', run: async page => { await page.redo(); }},
     {name: 'telegram', about: 'Sambungkan Veno ke Telegram', run: go('link')},
     {name: 'rename', alias: ['judul'], about: 'Ganti judul percakapan ini', free: true, run: ({app, chat}, title) => {
         if (!title) throw new Error('Tulis judulnya, misalnya /rename Formulir kantor.');

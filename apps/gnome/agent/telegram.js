@@ -134,6 +134,7 @@ export class Telegram {
             approve: req => { if (ask) return this._ask(req, cancel); waiting.push(req.title); return Promise.resolve('no'); },
         };
         try {
+            if (chat.mode === 'work' && app.agent.busy(chat)) throw new Error('Tugas lain sedang bekerja di folder itu. Coba lagi setelah selesai.');
             const said = await app.agent.send(chat, text, ui, cancel, {quiet: !ask});
             await this._reply(`${said || 'Selesai, tanpa keterangan.'}${waiting.length ? `\n\nTidak dijalankan karena butuh persetujuan di komputer: ${[...new Set(waiting)].join(' ')}` : ''}`);
         } catch (e) { await this._reply(cancel.is_cancelled() || cancelled(e) ? 'Dihentikan.' : e.message); }

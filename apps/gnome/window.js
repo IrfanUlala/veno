@@ -22,6 +22,7 @@ import {Agent} from './agent/agent.js';
 import {Desktop} from './agent/desktop.js';
 import {checkup} from './agent/health.js';
 import {stopAll} from './agent/jobs.js';
+import {Lessons} from './agent/lessons.js';
 import {Links} from './agent/links.js';
 import {Recall} from './agent/recall.js';
 import {Schedule} from './agent/schedule.js';
@@ -54,6 +55,7 @@ export class VenoWindow {
         this.recall = data ? new Recall(settings, data) : null;
         this.schedule = new Schedule(data ? `${data}/jadwal.json` : null);
         this.links = new Links(this);
+        this.lessons = new Lessons(data ? `${data}/pelajaran.json` : null);
         this.telegram = new Telegram(this);
         this.background = new Background(this);
         // Teks yang disorot atau disalin, dibaca hanya saat alatnya dipanggil. Wayland hanya memberikannya ke jendela yang sedang dipakai.
@@ -160,6 +162,7 @@ export class VenoWindow {
         this.fresh.visible = this.past.visible = !!this._talk;
         this.fresh.tooltip_text = id === 'work' ? 'Tugas baru' : 'Obrolan baru';
         this.split.show_content = true;
+        if (id === 'memory') this.memory.lessons();
         this._talk?.focus();
     }
 
@@ -171,7 +174,10 @@ export class VenoWindow {
             text.append(new Gtk.Label({label: c.title || 'Tanpa judul', xalign: 0, ellipsize: 3, max_width_chars: 34}));
             text.append(new Gtk.Label({label: `${GLib.DateTime.new_from_unix_local(Math.floor(c.at / 1000)).format('%d/%m/%Y %H:%M')}${c.folder ? ` · ${GLib.path_get_basename(c.folder)}` : ''}`, xalign: 0, css_classes: ['caption', 'dimmed']}));
             const del = new Gtk.Button({icon_name: 'user-trash-symbolic', tooltip_text: 'Hapus obrolan ini', css_classes: ['flat'], valign: Gtk.Align.CENTER});
-            del.connect('clicked', () => { this.chats.remove(c.id); if (page.chat.id === c.id) { page.chat.gone = true; page.clear(); } this._history(); });
+            del.connect('clicked', () => {
+                if (c.salinan && GLib.file_test(c.folder, GLib.FileTest.IS_DIR)) { pop.popdown(); page.open(c.id); this.toast('Gabungkan atau buang dulu salinannya.'); return; }
+                this.chats.remove(c.id); page.forget(c.id); this._history();
+            });
             row.append(text); row.append(del);
             const r = new Gtk.ListBoxRow({child: row});
             r.connect('activate', () => { pop.popdown(); page.open(c.id); });
@@ -234,12 +240,13 @@ export class VenoWindow {
     watching(on, ok = true) { this.tank.watch(on, ok); this.desktop.watch(on, ok); }
     asked(title) { this.desktop.asked(); if (!this.win.is_active) this._notify('Veno menunggu jawaban Anda', title); }
     // state: 'selesai', 'sebagian', 'bertanya', atau 'terhenti'
-    finished(mode, state, text) {
+    // of: {id, title}, title diisi bila ada beberapa pekerjaan.
+    finished(mode, state, text, of = {}) {
         const ok = state !== 'terhenti';
         if (mode === 'chat' && (state === 'selesai' || state === 'bertanya')) this.tank.feel('senang', 2);
         if (mode === 'chat' && ok && text && this.settings.get_boolean('speak')) speak(text, this.settings.get_string('language'));
         if (this.win.is_active) return;
-        if (mode === 'work') this._notify({selesai: 'Tugasnya selesai', sebagian: 'Tugasnya belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Tugasnya berhenti', text.slice(0, 200) || 'Buka Veno untuk melihatnya.');
+        if (mode === 'work') this._notify({selesai: 'Tugasnya selesai', sebagian: 'Tugasnya belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Tugasnya berhenti', `${of.title ? `${of.title}. ` : ''}${text.slice(0, 200) || 'Buka Veno untuk melihatnya.'}`, of.title ? `tugas-${of.id}` : 'veno');
         else if (ok && text) { if (this.desktop.alive) this.desktop.say(text); else this._notify('Veno', text.slice(0, 200)); }
     }
     _body() { this.asleep.visible = !this.desktop.alive; }

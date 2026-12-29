@@ -113,7 +113,7 @@ export function systemPrompt({settings, store, skills, mode, folder, copied = nu
 1. Baca dulu berkas yang terkait beserta petunjuk dan tesnya. Sebelum mengubah sebuah fungsi, cari siapa saja yang memakainya dengan "cari_teks", supaya yang lain tidak ikut berubah.
 2. Untuk memperbaiki kesalahan, jalankan dulu yang gagal, lalu perbaiki penyebabnya, bukan gejalanya. Jangan mengubah tes hanya supaya lolos.
 3. Ubah seperlunya saja dan ikuti gaya kode yang sudah ada.
-4. Setelah mengubah kode, jalankan tesnya. Coba juga kasus batas: kosong, nol, negatif, tepat di batasnya, dan di luar jangkauan. Bila perintah atau petunjuk menyebut beberapa hal, periksa satu per satu.
+4. Setelah mengubah kode, jalankan tesnya. Coba juga kasus batas: kosong, nol, negatif, tepat di batasnya, dan di luar jangkauan. Bila perintah atau petunjuk menyebut beberapa hal, periksa satu per satu. Bila tes yang kamu tulis sendiri gagal, baca ulang kalimat permintaannya sebelum memutuskan mana yang salah, tesnya atau kodenya.
 5. Tutup dengan ringkasan singkat: apa yang berubah, apa yang diperiksa, dan apa yang belum. Yang gagal atau tidak bisa diperiksa disebut terus terang.
 Commit dan push hanya bila pengguna memintanya; push lewat "kirim_git", bukan "jalankan".` : '',
         copied ? `Folder ini salinan terpisah dari ${copied.asal}, karena tugas lain sedang bekerja di sana. Pengguna yang menggabungkan hasilnya nanti. Jangan commit, push, atau menulis ke folder aslinya.` : '',
@@ -125,6 +125,10 @@ Commit dan push hanya bila pengguna memintanya; push lewat "kirim_git", bukan "j
         undone.length ? `Pengguna sudah mengurungkan hasil aksi ini, jadi keadaannya kembali seperti sebelumnya:\n${undone.slice(-20).map(t => `- ${t}`).join('\n')}` : '',
     ].filter(Boolean).join('\n\n');
 }
+
+// Yang akibatnya di luar jangkauan /undo: sudah keluar dari komputer ini, mengubah database, atau menyangkut berkas rahasia yang memang tidak dipotret.
+const final = (name, args) => /^(kirim_git|buat_pr|panggil_api|pakai_alat)$/.test(name) || name === 'jalankan' && (args.internet === true || /\b(psql|mysql|mariadb|mongosh?|redis-cli|migrate)\b/.test(args.perintah ?? ''))
+    || /_berkas$/.test(name) && !READ.test(name) && peeks(` ${args.letak ?? args.dari ?? ''}`);
 
 export class Agent {
     // app: {settings, store, skills, desktop, keyring, programs, provider(id), urlOf(p), models}
@@ -205,7 +209,7 @@ export class Agent {
         if (wrong && chat.pelajaran?.length) { lessons?.judge(chat.pelajaran, false); chat.pelajaran = null; } // hasil yang dibetulkan pengguna bukan keberhasilan
         chat.messages.push(turn[0]);
         Object.assign(chat, {state: 'berjalan', run: GLib.uuid_string_random().slice(0, 8)});
-        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, approve: ui.approve, activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web,
+        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web,
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => m.text).join('\n'); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const system = systemPrompt(ctx, text), tools = shown(ctx);
         // Potret folder kerja diambil sambil modelnya berpikir, dan ditunggu sebelum aksi pertama yang bisa mengubah sesuatu.
@@ -222,13 +226,13 @@ export class Agent {
                 cancel.set_error_if_cancelled();
                 if (photo && !stuck && !READ.test(name)) { await photo; touched = true; }
                 if (!stuck && LOUD.has(name)) await this._hold(chat, cancel, () => ui.waiting?.('Menunggu tugas lain selesai memakai layar…'));
+                ctx.tetap = final(name, args);
                 r = stuck ? {ok: false, text: stuck} : await use(name, args, ctx);
             } catch (e) { r = {ok: false, text: cancel.is_cancelled() || cancelled(e) ? 'Dihentikan pengguna.' : e.message}; }
             if (!stuck) r = {...r, text: work.guard.after(name, args, r)};
             if (name === 'rencana') { if (r.ok) { chat.plan = work.plan; ui.plan?.(work.plan); } return r; }
             const {undo} = r, said = describe(name, args);
-            if (r.ok && (/^(kirim_git|buat_pr|panggil_api|pakai_alat)$/.test(name) || name === 'jalankan' && args.internet)) fixed.add(said);
-            if (r.ok && /_berkas$/.test(name) && !READ.test(name) && peeks(` ${args.letak ?? args.dari}`)) fixed.add(`${said} (berkas rahasia)`);
+            if (r.ok && ctx.tetap) fixed.add(said);
             log.push(`${said}: ${r.ok ? 'berhasil' : `gagal${name === 'jalankan' ? `, ${r.text.trim().slice(-300)}` : ''}`}`);
             // Otaknya diberi tahu di pesan berikutnya bahwa hasil aksi ini sudah tidak berlaku.
             if (undo) r = {...r, undo: () => { undo(); (chat.undone ??= []).push(said); }};
@@ -341,8 +345,9 @@ export class Agent {
     }
     async separate(chat) {
         if (!this.app.trail || !snap.able()) throw new Error('Salinan terpisah butuh git.');
-        chat.salinan = await snap.copy(this.app.trail, chat.folder);
-        chat.folder = chat.salinan.folder;
+        chat.salinan = {...await snap.copy(this.app.trail, chat.folder), langkah: chat.jejak ?? []};
+        chat.folder = chat.salinan.folder; chat.jejak = [];
+        delete chat.claude; delete chat.maju; // sesi dan potret folder aslinya tidak berlaku di sini
     }
     // Hasil: {masuk, tabrak, sisa}. Salinannya baru dibuang bila semuanya sudah masuk.
     async merge(chat) {
@@ -352,7 +357,7 @@ export class Agent {
         const marked = (c.tabrak ?? []).filter(n => { try { return /^(<{7}|>{7}) /m.test(new TextDecoder().decode(GLib.file_get_contents(`${c.folder}/${n}`)[1])); } catch { return false; } });
         if (marked.length) throw new Error(`Masih ada bagian yang bertabrakan di ${marked.slice(0, 3).join(', ')}.`);
         const r = await snap.merge(this.app.trail, c);
-        if (r.masuk.length) (c.langkah ??= []).push({dari: r.dari, ke: r.ke, at: Date.now(), teks: 'Penggabungan salinan'});
+        if (r.masuk.length) c.masuk = true, c.langkah.push({dari: r.dari, ke: r.ke, at: Date.now(), teks: 'Penggabungan salinan'});
         Object.assign(c, {dari: r.ke, tabrak: r.tabrak, sisa: r.sisa});
         if (!r.tabrak.length && !r.sisa.length) this.leave(chat);
         return r;
@@ -363,7 +368,7 @@ export class Agent {
         if (!c) return;
         if (this.live.has(chat.id)) throw new Error('Tunggu sampai tugasnya selesai, atau hentikan dulu.');
         chat.folder = c.asal; chat.jejak = c.langkah ?? []; delete chat.salinan; delete chat.claude; delete chat.maju; chat.session = {};
-        (chat.undone ??= []).push(`pemakaian salinan terpisah: ${c.langkah?.length ? 'hasilnya sudah digabungkan ke' : 'hasilnya tidak dipakai, dan kamu kembali ke'} folder aslinya, ${c.asal}`);
+        (chat.undone ??= []).push(`pemakaian salinan terpisah: ${c.masuk ? 'hasilnya sudah digabungkan ke' : 'hasilnya tidak dipakai, dan kamu kembali ke'} folder aslinya, ${c.asal}`);
         snap.drop(c.folder);
     }
 

@@ -50,3 +50,8 @@
 - Telegram: give orders and receive schedule results from a phone through your own bot. Approving from the phone is off by default.
 - Downloaded packages are kept per project, including Cargo and Go.
 - Fixed a crash when an HTTP reply was closed while another request started.
+- Up to three tasks at once per page, with a status list. A second task in the same folder works in its own copy, which is merged only when you say so; conflicts are marked in the copy.
+- Undo one file, one message, or everything since a message (`/undo 3`), undo the undo (`/redo`), and choose per file when something changed again since. Actions that cannot be undone say so on their approval card.
+- The agent framework repairs nearly valid tool calls and edits, hides screen tools during coding tasks, adapts to small context windows, and asks for a real check before a task may be called finished.
+- When a model gets stuck, Veno offers a stronger one for a single message. It never switches by itself.
+- Veno learns short lessons per project from your corrections and from tests that failed and then passed. They are listed on the memory page and can be removed or turned off.

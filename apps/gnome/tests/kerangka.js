@@ -56,6 +56,7 @@ function guardTests() {
     did('ubah_berkas', {letak: 'a.md'}, {ok: true}); eq(g.owed('ok'), null, 'dokumen tidak perlu dijalankan'); did('ubah_berkas', {letak: 'a.py'}, {ok: true}); did('jalankan', {perintah: 'cd x && cat a.py'}, {ok: true, code: 0}); eq(g.owed('ok'), {files: ['a.py']}, 'membaca bukan menguji');
     did('jalankan', {perintah: 'python3 -m unittest'}, {ok: false, code: 1}); did('baca_berkas', {letak: 'a.py'}, {ok: true}); eq([g.owed('Sudah selesai.'), g.verdict(null, 'Sudah selesai.'), g.stuck], [{failed: 'python3 -m unittest'}, 'sebagian', true], 'tes yang gagal tidak bisa disebut selesai'); eq([g.owed('Tesnya masih gagal karena bertentangan.'), g.verdict(null, 'Tesnya masih gagal.')], [null, 'sebagian'], 'yang diakui tidak ditagih lagi');
     eq(g.verdict([{isi: 'a', status: 'selesai', bukti: 'b'}], 'Beres.'), 'sebagian', 'juga bila rencananya ditandai selesai'); did('ubah_berkas', {letak: 'a.py'}, {ok: true}); did('jalankan', {perintah: 'python3 -m unittest'}, {ok: true, code: 0}); eq([g.owed('ok'), g.verdict(null, 'ok'), g.turned, g.stuck], [null, 'selesai', true, false], 'gagal lalu berhasil');
+    did('ubah_berkas', {letak: 'c.py'}, {ok: true}); did('jalankan', {perintah: 'pytest -q'}, {ok: false, code: 5, text: 'no tests ran in 0.01s'}); eq([g.owed('ok'), g.stuck], [{files: ['c.py']}, false], 'proyek tanpa tes bukan tes yang gagal'); did('jalankan', {perintah: 'python3 - <<E\nassert f(1) == 2\nE'}, {ok: true, code: 0}); eq([g.owed('ok'), g.verdict(null, 'ok')], [null, 'selesai'], 'pemeriksaan singkat berlaku');
     did('tulis_berkas', {letak: 'b.js'}, {ok: true}); did('jalankan', {perintah: 'node b.js'}, {ok: false, text: 'Pengguna menolak. Jangan'}); eq(g.owed('ok'), null, 'yang ditolak pengguna tidak ditagih');
 }
 
@@ -126,7 +127,7 @@ async function copyTests() {
 
 const loop = GLib.MainLoop.new(null, false);
 let code = 1;
-(async () => { GLib.mkdir_with_parents(dir, 0o700); mendTests(); guardTests(); lessonTests(); await Promise.all([agentTests(), undoTests(), copyTests()]); })()
+(async () => { GLib.mkdir_with_parents(dir, 0o700); mendTests(); guardTests(); lessonTests(); await Promise.all([agentTests(), undoTests(), copyTests()]); await sleep(600); })() // potret yang tidak ditunggu selesai dulu
     .then(() => { print(`${n} pemeriksaan kerangka lolos`); code = 0; }, e => printerr(`${e}\n${e.stack}`)).finally(() => { GLib.spawn_command_line_sync(`rm -rf -- ${dir}`); loop.quit(); });
 loop.run();
 exit(code);

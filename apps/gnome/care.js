@@ -1,4 +1,5 @@
 // Halaman aktivitas: keadaan Veno, masalah yang berulang beserta perbaikannya, jadwal, dan log.
+import {MOST} from './threads.js';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
@@ -82,11 +83,12 @@ export class CarePage {
         const {app} = this;
         if (this.shop) { app.toast('Masih ada perbaikan yang belum diputuskan.', 'Lihat', () => this.check()); return; }
         if (!app.settings.get_boolean('allow-work')) { app.toast('Nyalakan dulu mode tugas.', 'Buka', () => app.go('work')); return; }
-        if (app.work.cancel) { app.toast('Tunggu tugas yang sedang berjalan selesai.'); return; }
+        if (app.work.threads.running.length >= MOST) { app.toast('Tunggu salah satu tugas yang sedang berjalan selesai.'); return; }
         try { this.shop = await repair.open(app.settings.get_string('source-folder')); } catch (e) { app.toast(e.message, 'Pilih folder', () => this._pick()); return; }
         app.go('work'); app.work.start(this.shop.work, repair.prompt(p), {edits: true, runs: true});
-        await app.work.done;
-        app.work.note('Perbaikannya baru ada di salinan. Periksa dan jalankan semua tesnya sebelum memasangnya.', 'Periksa', () => this.check());
+        const t = app.work.now; // pengguna bisa membuka tugas lain sementara ini berjalan
+        await t.done;
+        app.work.on(t, () => app.work.note('Perbaikannya baru ada di salinan. Periksa dan jalankan semua tesnya sebelum memasangnya.', 'Periksa', () => this.check()));
     }
 
     check() {

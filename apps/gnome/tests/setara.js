@@ -129,7 +129,7 @@ async function telegramTests(app) {
     server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
     const from = (who, text) => queue.push({update_id: ++id, message: {message_id: id, date: Date.now() / 1000, text, from: {id: who, first_name: 'Uji'}, chat: {id: who, type: 'private'}}}), press = (who, data) => queue.push({update_id: ++id, callback_query: {id: `${id}`, data, from: {id: who}, message: {message_id: 5, chat: {id: who, type: 'private'}}}}), told = () => sent.filter(s => s.method === 'sendMessage'), last = () => told().at(-1);
     const runs = []; let act = async () => 'Baik.';
-    Object.assign(app, {brainMissing: () => null, chats: new Chats(), agent: {send: async (chat, text, ui, cancel, more) => { runs.push({chat, text, more}); chat.messages.push({role: 'user', text}); return act(ui, cancel); }, steer: () => null}});
+    Object.assign(app, {brainMissing: () => null, chats: new Chats(), agent: {busy: () => false, send: async (chat, text, ui, cancel, more) => { runs.push({chat, text, more}); chat.messages.push({role: 'user', text}); return act(ui, cancel); }, steer: () => null}});
     const t = app.telegram = new Telegram(app, `http://127.0.0.1:${server.get_uris()[0].get_port()}`);
     ok(!(await fails(t.connect('ngawur'), 'token ngawur')).includes('ngawur'), 'tokennya tidak disebut'); ok(!(await fails(t.connect(`99999999:${'b'.repeat(35)}`), 'token salah')).includes('bbb'), 'token yang ditolak tidak bocor');
     const c = await t.connect(token); eq([c.bot, /^\d{6}$/.test(c.kode)], ['veno_uji_bot', true], 'kode pemasangan'); from(7, c.kode === '000000' ? '111111' : '000000'); from(7, '/tugas hapus semua'); await sleep(200); ok(!t.link && !runs.length, 'kode salah tidak memasangkan');
