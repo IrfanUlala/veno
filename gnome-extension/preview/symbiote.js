@@ -1,11 +1,13 @@
 // Otak dan fisika tubuh Veno: massa berserat tanpa wajah dan tanpa anggota tubuh (bentuknya di mass.js).
 // Tubuh punya massa dan berat; gaya geraknya hanya ada selama akarnya mencengkeram kaca.
-import {pointOnRect} from '../veno@venoslime/sim.js';
+import {pointOnRect} from './rect.js';
 import {Nest, LAIR, spot} from './nest.js';
 import {Mood} from './mood.js';
+import {Visit, focused} from './visit.js';
 
 const TAU = Math.PI * 2;
 const STEP = .02;
+const SETTLE = 3;        // detik di satu jendela sebelum Veno menganggap Anda menetap di sana
 const GRAVITY = 900;
 const STRENGTH = 710;    // percepatan yang sanggup diberikan satu cengkeraman
 export const REACH = 92;
@@ -20,7 +22,9 @@ export class Symbiote {
     constructor(x, y, rand = Math.random) {
         Object.assign(this, {x, y, rand, t: 0, face: rand() * TAU, sleeping: false, curl: 0, food: null, grab: null,
             rect: null, s: 0, dir: 1, dwell: 0, fear: 0, flinch: 0, rage: 0, pause: 0, walk: 2, pulse: 0, lastPointer: null,
-            mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false});
+            mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false,
+            act: null, lastAct: null, next: 1.5, trips: 2, cast: [], carried: [0, 0],
+            focus: null, since: -9, seat: null, typing: -9, caret: null, world: null});
         this.spine = Array.from({length: 6}, (_, i) => ({
             x: x - Math.cos(this.face) * GAP * (i - 2), y: y - Math.sin(this.face) * GAP * (i - 2), vx: 0, vy: 0}));
         this.arms = ARMS.map(([node, home, fat], i) => {
@@ -32,6 +36,10 @@ export class Symbiote {
 
     get grips() { return this.arms.reduce((n, a) => n + (a.grip ? 1 : 0), 0); }
     feed(x, y) { this.food = {x, y, until: this.t + 12}; this.sleeping = false; this.pause = 0; }
+    // Hanya letak kursor teksnya; selama mengetik Veno bersikap tenang.
+    type(x, y) { this.typing = this.t; this.caret = [x, y]; }
+    get quiet() { return this.t - this.typing < 4; }
+    get settled() { return this.t - this.since > SETTLE; }
     lash() { this.rage = 1.3; this.sleeping = false; }
     goHome() { this.mode = 'home'; this.sleeping = false; this.food = null; }
     // Menelan sarangnya sendiri; massanya dibawa untuk menganyam sarang baru di pojok lain.
@@ -74,9 +82,54 @@ export class Symbiote {
             this.flinch = .22; this.fear = 1.6; this.away = [dx / d, dy / d];
             if (this.mode === 'nest' || this.mode === 'weave' || this.mode === 'eat') { this.fear = 0; this.lash(); } // mempertahankan sarang
         }
+        this.world = world;
+        this._notice(world);
+        this._carry(dt, world);
         const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
         for (let i = 0; i < n; i++) this._sub(dt / n, world);
     }
+
+    // Aplikasi yang dipakai berganti. Ia menunggu sampai menetap; bolak-balik sebentar tidak digubris.
+    _notice(world) {
+        const {rand} = this, r = focused(world);
+        if (r.id !== this.focus) { this.since = this.focus === null ? -9 : this.t; this.focus = r.id; }
+        if (!this.settled || this.seat === r.id) return;
+        const first = this.seat === null;
+        this.seat = r.id;
+        if (first || r.id === 'screen' || this.sleeping || this.grab || this.food || this.rage > 0) return;
+        if (this.mode === 'roam') { if (!this.act) this.next = Math.min(this.next, .3); return; }
+        if (this.mode !== 'nest' || this.quiet || this.nest.torn > 0) return;
+        const luck = rand(), c = this.spine[2];
+        if (luck < .4) { this.mode = 'roam'; this.left = 5 + 5 * rand(); this.next = .2; this.rect = null; } // keluar mendatangi
+        else if (luck < .75) { // hanya menjulurkan tentakel ke arahnya
+            const dx = clamp(c.x, r.x, r.x + r.width) - c.x, dy = clamp(c.y, r.y, r.y + r.height) - c.y, d = Math.hypot(dx, dy);
+            const a = d > 30 ? Math.atan2(dy, dx) : Math.atan2(r.y + r.height / 2 - c.y, r.x + r.width / 2 - c.x), l = clamp(d, 150, 260);
+            const x = c.x + Math.cos(a) * l, y = c.y + Math.sin(a) * l;
+            this.cast.push({at: () => [x + 7 * Math.sin(this.t * 2.6), y + 7 * Math.cos(this.t * 2)], hold: 1.3, fat: .8, tag: 'intip', splay: 9});
+            this.mood.feel('penasaran', 2.5);
+        }
+    }
+
+    // Menempel sungguhan: jendelanya digeser, tubuhnya ikut terbawa; badan dan ekornya sedikit tertinggal.
+    _carry(dt, world) {
+        const {act} = this;
+        if (!act) return;
+        const held = act.attached, by = act.follow(world, this.settled);
+        if (!by) { this._leave(1.5); if (held) { this.flinch = .3; this.mood.feel('bingung', 1.8); } return; }
+        const [dx, dy] = by, q = act.swing;
+        if (q) { // bandulnya terdorong hanya saat laju jendelanya berubah
+            const old = q.pull ?? 0;
+            q.pull = old + (dx / dt - old) * .35;
+            q.w -= clamp((q.pull - old) / (q.rope + 55), -1.5, 1.5) * Math.cos(q.a);
+        }
+        if (!held || !dx && !dy) return;
+        for (const p of [...this.trail ?? [], ...this.last ?? [], ...this.mid ? [this.mid] : []]) { p.x += dx; p.y += dy; }
+        for (const m of this.arms) { m.x += dx; m.y += dy; m.ox += dx; m.oy += dy; m.fx += dx; m.fy += dy; }
+        const top = act.swing ? 0 : 2;
+        this.spine.forEach((p, i) => { const k = 1 - .1 * Math.abs(i - top); p.x += dx * k; p.y += dy * k; });
+        this.carried[0] += dx; this.carried[1] += dy;
+    }
+    _leave(next) { if (this.act) { this.act.over = true; this.lastAct = this.act.kind; this.act = null; this.trail = this.last = null; } this.next = next; }
 
     _sub(dt, world) {
         this.t += dt;
@@ -106,16 +159,20 @@ export class Symbiote {
             this.outward = Math.atan2(q.sy, q.sx);
         }
         const idle = !this.food && !this.grab && this.fear <= 0;
-        if (idle && !this.sleeping) this.left -= dt;
+        // Selama di luar ia sesekali mendatangi jendela yang sedang dipakai; waktu pulangnya menunggu ia selesai.
+        const able = this.mode === 'roam' && idle && !this.sleeping && this.flinch <= 0 && this.rage <= 0;
+        if (this.act && (!able || this.act.over)) this._leave(able ? 1.5 + 2.5 * rand() : 4);
+        else if (able && !this.act && (this.next -= dt) <= 0 && this.settled) this.act = new Visit(world, core, this.lastAct, rand, this.quiet ? this.caret : null);
+        if (idle && !this.sleeping && !this.act) this.left -= dt;
         const away = this.lair ? Math.hypot(this.lair[0] - core.x, this.lair[1] - core.y) : 0;
         if (this.mode === 'roam') { if (this.left <= 0 && idle) this.mode = 'home'; }
         else if (this.ghost !== null) {
             if (away < 45) { this.ghost = null; this.mode = 'roam'; this.left = 4; this.pause = 2.4; this.rect = null; this.news = 'hilang'; this.mood.feel('bingung', 2.6); }
-        } else if (this.mode === 'home') { if (this.lair && away < 45) this.mode = this.nest.eaten > 0 ? 'eat' : this.nest.grow < 1 ? 'weave' : 'nest', this.left = 40 + 25 * rand(); }
+        } else if (this.mode === 'home') { if (this.lair && away < 45) this.mode = this.nest.eaten > 0 ? 'eat' : this.nest.grow < 1 ? 'weave' : 'nest', this.left = 13 + 10 * rand(); }
         else if (away > 130) this.mode = 'home'; // terseret atau tergoda makanan: pulang lagi
         else if (this.mode === 'weave') {
             this.nest.grow = Math.min(1, this.nest.grow + dt / 7); this.full = Math.max(0, this.full - dt / 6);
-            if (this.nest.grow >= 1) this.mode = 'nest';
+            if (this.nest.grow >= 1) { this.mode = 'nest'; this.left = 10 + 8 * rand(); this.trips = 2 + Math.floor(rand() * 2); }
         } else if (this.mode === 'eat') {
             if (idle) { this.nest.eaten = Math.min(1, this.nest.eaten + dt / 5.5); this.full = Math.max(this.full, this.nest.eaten); }
             if (this.nest.eaten >= 1) {
@@ -127,7 +184,10 @@ export class Symbiote {
             if (!this.seen) { this.news = 'rusak'; this.seen = true; }
             if (!this.nest.mend(dt) || this.nest.torn <= 0) this.news = 'tambal';
             this.left = Math.max(this.left, 12);
-        } else if (this.left <= 0 && idle && !this.sleeping) this.mode = 'eat';
+        } else if (this.left <= 0 && idle && !this.sleeping && !this.quiet) { // bosan: keluar dulu beberapa kali, baru pindah rumah
+            if (this.trips-- > 0) { this.mode = 'roam'; this.left = 5 + 5 * rand(); this.next = .4; this.rect = null; }
+            else this.mode = 'eat';
+        }
 
         const [mx, my] = this.lastPointer, moved = mx !== this.seenX || my !== this.seenY;
         this.seenX = mx; this.seenY = my;
@@ -138,6 +198,7 @@ export class Symbiote {
     // Gelombang otot merambat dari depan ke ekor: tiap ruas bergantian menjulur dan mencengkeram diam.
     _crawl(dt, world) {
         const {spine} = this, core = spine[2], head = spine[0];
+        if (this.act?.swing) return this._hang(dt);
         const free = !this.grab && !this.sleeping && this.flinch <= 0 && this.rage <= 0;
         const settled = this.lair && this.mode !== 'roam' && !this.food && this.fear <= 0;
         let goal = null, top = 0;
@@ -145,6 +206,7 @@ export class Symbiote {
         if (free) {
             if (this.fear > 0) { goal = [core.x + this.away[0] * 150, core.y + this.away[1] * 150]; top = 330; }
             else if (settled) { if (Math.hypot(this.lair[0] - core.x, this.lair[1] - core.y) > 40) { goal = this.lair; top = this.mode === 'home' ? 130 : 60; } }
+            else if (this.act) { const q = this.act.step(dt, this); this.pause = 0; if (this.act.swing) return this._hang(dt); if (q) { goal = q; top = q[2]; } }
             else {
                 this.walk -= dt;
                 if (this.walk <= 0) { this.pause = this.food ? 0 : .8 + 2 * this.rand(); this.walk = this.pause + 3 + 5 * this.rand(); } // merayap, lalu diam mengintai
@@ -209,6 +271,18 @@ export class Symbiote {
         rest.vx = this.mid ? clamp((rest[2].x - this.mid.x) / dt, -420, 420) : 0; rest.vy = this.mid ? clamp((rest[2].y - this.mid.y) / dt, -420, 420) : 0;
         if (slip > 55 || this.grab) rest.vx = rest.vy = 0;
         this.hold = this.grab || this.flinch > 0 ? 0 : 1;
+        this.mid = {x: rest[2].x, y: rest[2].y};
+        return rest;
+    }
+
+    // Bergelantungan: letaknya ditentukan bandul, bukan jalur kepala.
+    _hang(dt) {
+        const {act} = this, old = this.last;
+        act.step(dt, this);
+        const rest = act.hang(dt), v = (i, k) => old ? clamp((rest[i][k] - old[i][k]) / dt, -600, 600) : 0;
+        rest.forEach((p, i) => { p.vx = v(i, 'x'); p.vy = v(i, 'y'); });
+        rest.vx = rest[2].vx; rest.vy = rest[2].vy;
+        this.last = rest; this.trail = null; this.pace = 0; this.hold = 1; this.quick = false;
         this.mid = {x: rest[2].x, y: rest[2].y};
         return rest;
     }
@@ -314,7 +388,6 @@ export class Symbiote {
     }
 
     _goal(world) {
-        const c = this.spine[2];
         if (this.food) {
             if (this.t > this.food.until || Math.min(...this.spine.slice(0, 3).map(p => Math.hypot(this.food.x - p.x, this.food.y - p.y))) < 15) { this.food = null; this.rect = null; }
             else return [this.food.x, this.food.y];
@@ -324,17 +397,26 @@ export class Symbiote {
         if (!list.length) list.push({id: 'screen', x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height});
         let r = list.find(q => q.id === this.rect);
         if (!r || this.t > this.dwell) {
-            r = list[Math.floor(this.rand() * list.length)];
+            r = list[this.rand() < .6 ? 0 : Math.floor(this.rand() * list.length)]; // paling sering yang sedang dipakai
             this.rect = r.id; this.dwell = this.t + 25 + 30 * this.rand();
-            this.dir = this.rand() < .5 ? -1 : 1;
-            const per = 2 * (r.width + r.height);
-            let best = Infinity;
-            for (let i = 0; i < 64; i++) {
-                const [x, y] = pointOnRect(r, per * i / 64), d = Math.hypot(x - c.x, y - c.y);
-                if (d < best) { best = d; this.s = per * i / 64; }
-            }
+            this.onto(r, this.rand() < .5 ? -1 : 1);
         }
-        const l = this.trail?.[0] ?? c; // sasaran selalu cukup jauh di depan kepala
+        return this.along(r);
+    }
+
+    // Mulai menyusuri tepi sebuah kotak dari titik terdekat, lalu titik berikutnya di depan kepala.
+    onto(r, dir) {
+        const c = this.spine[2], per = 2 * (r.width + r.height);
+        this.dir = dir;
+        let best = Infinity;
+        for (let i = 0; i < 64; i++) {
+            const [x, y] = pointOnRect(r, per * i / 64), d = Math.hypot(x - c.x, y - c.y);
+            if (d < best) { best = d; this.s = per * i / 64; }
+        }
+    }
+
+    along(r) {
+        const l = this.trail?.[0] ?? this.spine[2]; // sasaran selalu cukup jauh di depan kepala
         let g = pointOnRect(r, this.s);
         for (let i = 0; i < 30 && Math.hypot(g[0] - l.x, g[1] - l.y) < 95; i++) {
             this.s += this.dir * 10;

@@ -8,7 +8,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export class Mass {
     constructor(veno, rand = Math.random) {
-        Object.assign(this, {veno, rand, travel: 0, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, width: new Float64Array(61)});
+        Object.assign(this, {veno, rand, travel: 0, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, width: new Float64Array(61)});
         this._frame(1);
         this.mats = Array.from({length: MATS}, (_, i) => ({
             phase: rand(), turn: TAU * (i + rand()) / MATS, len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
@@ -73,7 +73,12 @@ export class Mass {
         const a = this.norm[k], b = this.norm[k + 1], nx = a[0] + (b[0] - a[0]) * f, ny = a[1] + (b[1] - a[1]) * f;
         const h = this.half(s) * w / Math.max(.45, Math.hypot(nx, ny)); // melintang terhadap lekuk tubuh; di tikungan tajam tetap selebar tubuh
         const o = .3 + .7 * .16 * s * (5 - s); // bagian tengah paling banyak terayun
-        return [x + nx * h + this.off.x * o, y + ny * h + this.off.y * o];
+        x += nx * h + this.off.x * o; y += ny * h + this.off.y * o;
+        if (this.press > .01) { // tergencet rata di dinding jendela
+            const q = this.wall, d = ((x - q.x) * q.nx + (y - q.y) * q.ny) * this.press;
+            if (d < 0) { x -= q.nx * d; y -= q.ny * d; }
+        }
+        return [x, y];
     }
 
     // Lebar tubuh dihitung sekali per langkah, lalu dibaca ribuan kali oleh serat.
@@ -118,6 +123,12 @@ export class Mass {
     step(dt, drawn = 0) {
         const {veno, rand} = this, p = veno.spine, now = veno.mood.now, c2 = p[2];
         const ease = r => 1 - Math.exp(-dt * r);
+        const [mx, my] = veno.carried; // serat yang menempel ikut terbawa jendelanya
+        if (mx || my) {
+            for (const c of this.clumps) { c.x += mx; c.y += my; c.tx += mx; c.ty += my; for (const f of c.fibres) { f.mx += mx; f.my += my; } }
+            veno.carried = [0, 0];
+        }
+        this.wall = veno.act?.wall ?? this.wall; this.press += ((veno.act?.wall ? 1 : 0) - this.press) * ease(5);
         this.size += (1 - .26 * drawn + .2 * veno.full - this.size) * ease(5);
         this.spread += (now.spread - this.spread) * ease(9); this.high += (now.high - this.high) * ease(5);
         this.cx = p.reduce((s, q) => s + q.x, 0) / 6; this.cy = p.reduce((s, q) => s + q.y, 0) / 6;
@@ -126,14 +137,14 @@ export class Mass {
         const n = Math.hypot(this.dx, this.dy);
         if (n > .05) { this.dx /= n; this.dy /= n; } else { this.dx = Math.cos(veno.face); this.dy = Math.sin(veno.face); }
         // Terangkat dan terlipat dua: badannya menggumpal jadi bola, bukan patah seperti kertas.
-        const lax = !!veno.grab || veno.grips < 2, wide = Math.hypot(p[0].x - p[5].x, p[0].y - p[5].y);
+        const lax = !!veno.grab || veno.grips < 2 || !!veno.act?.swing, wide = Math.hypot(p[0].x - p[5].x, p[0].y - p[5].y);
         this.fold += ((lax ? clamp((80 - wide) / 30, 0, 1) : 0) - this.fold) * ease(lax ? 16 : 6);
         this.ball = Math.max(veno.curl, this.fold);
         this._flow(dt, lax);
         this._frame(ease(14));
         this.travel += (c2.vx * this.dx + c2.vy * this.dy) * dt + now.churn * dt * 5;
 
-        const v = Math.hypot(c2.vx, c2.vy), ahead = c2.vx * this.dx + c2.vy * this.dy, loose = !!veno.grab || veno.grips < 2;
+        const v = Math.hypot(c2.vx, c2.vy), ahead = c2.vx * this.dx + c2.vy * this.dy, loose = lax;
         for (const c of this.clumps) {
             if (c.state === 'tunggu') { if ((c.wait -= dt) > 0 || loose) { c.grow = 0; continue; } this._burst(c, v); }
             // Tubuh berguling melewatinya: seperti roda, pangkalnya mundur setengah laju tubuh, jadi ujungnya

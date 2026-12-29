@@ -18,13 +18,13 @@ export class Reach {
 
     // at: () => [x, y], dibaca terus supaya ujungnya menempel pada sasaran yang bergerak.
     // on: dipanggil sekali tepat saat ujungnya mengenai sasaran.
-    shoot({at, hold = .4, fat = 1, on = null, tag = '', splay = 0, delay = 0, bend = 0}) {
+    shoot({at, hold = .4, fat = 1, on = null, tag = '', splay = 0, delay = 0, bend = 0, until = null}) {
         if (this.arms.length >= MAX) { // yang tanpa tugas mengalah pada yang bekerja
             const i = this.arms.findIndex(q => q.tag === 'wild');
             if (i >= 0) this.arms.splice(i, 1); else if (tag === 'wild') return;
         }
         const {rand} = this;
-        this.arms.push({at, hold, fat, on, tag, splay, delay, phase: 'go', k: 0, f: 0, held: 0, p: null, aim: null, open: 0,
+        this.arms.push({at, hold, fat, on, until, tag, splay, delay, phase: 'go', k: 0, f: 0, held: 0, p: null, aim: null, open: 0,
             bend: (bend || (rand() < .5 ? -1 : 1)) * (.55 + .35 * rand()), tense: 0, seed: rand() * TAU,
             strands: Array.from({length: 17}, (_, i) => ({a: TAU * i / 17 + .3 * rand(), r: 1.5 + 1.5 * rand(), end: .82 + .18 * rand(),
                 back: 10 + 26 * rand(), wide: (rand() - .5) * 2, fan: TAU * i / 17 + .5 * rand(), far: .45 + .55 * rand(), seed: rand() * TAU}))});
@@ -67,6 +67,7 @@ export class Reach {
 
     step(dt, veno) {
         this.t += dt;
+        for (const o of veno.cast.splice(0)) this.shoot(o); // yang diminta tubuhnya sendiri
         for (const q of [...this.arms]) this._arm(q, dt, veno);
         this.arms = this.arms.filter(q => q.phase !== 'gone');
     }
@@ -86,6 +87,7 @@ export class Reach {
             q.held += dt; q.hold -= dt;
             q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease(q.tag === 'seize' ? 5 : 2.5);
             if (q.tag === 'under' && this.t - this.lastKey > 1.6) q.hold = 0;
+            if (q.until?.()) q.hold = 0;
             if (q.hold <= 0) { q.phase = 'back'; q.k = 1; }
         } else {
             q.open *= 1 - ease(14); q.tense *= 1 - ease(3);

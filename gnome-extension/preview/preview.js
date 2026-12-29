@@ -185,6 +185,7 @@ app.connect('activate', () => {
         const [a] = inner.compute_cursor_extents(0), [b] = inner.compute_cursor_extents(inner.get_position());
         const [, p] = inner.compute_point(stage, point(a.get_x(), a.get_y())), [, q] = inner.compute_point(stage, point(b.get_x(), b.get_y()));
         const left = windows.find(w => w.id === 1).x + 30, before = reach.covers;
+        veno.type(q.x, q.y);
         reach.typed({x: Math.max(left, p.x), y: q.y, w: Math.max(0, q.x - Math.max(left, p.x)), h: b.get_height()});
         if (reach.covers > before) veno.mood.feel('usil', 2.6), say(pick(['Kita bosan.', 'Tulis tentang kita.', 'Ini milik kita sekarang.']));
     });
@@ -236,7 +237,7 @@ app.connect('activate', () => {
         const note = windows.find(w => w.id === 1);
         entry.visible = !!note && note.size >= 1;
         if (entry.visible) field.move(entry, note.x + note.ox + 24, note.y + note.oy + 230);
-        veno.step(.04, {pointer, rects: windows.map(w => ({id: w.id, ...area(w)})), bounds: {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}});
+        veno.step(.04, {pointer, rects: windows.toReversed().map(w => ({id: w.id, ...area(w)})), bounds: {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}});
         reach.step(.04, veno);
         mass.step(.04, reach.drawn);
         const calm = (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length;

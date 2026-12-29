@@ -1,0 +1,8 @@
+{
+  "uuid": "symbiote@venoslime",
+  "name": "Veno Symbiote",
+  "description": "A living symbiote that crawls over your desktop, weaves nests in screen corners and carries out simple commands.",
+  "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.veno-symbiote",
+  "version-name": "0.2.0"
+}
