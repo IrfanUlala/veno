@@ -54,6 +54,12 @@ export const COMMANDS = [
     {name: 'clear', alias: ['new', 'reset', 'baru'], about: 'Mulai percakapan baru; yang lama tetap ada di riwayat', run: page => { page.clear(); }},
     {name: 'compact', alias: ['ringkas'], about: 'Ringkas percakapan supaya lebih hemat', free: true, run: (page, note) => page.compact(note)},
     {name: 'resume', alias: ['riwayat', 'history'], about: 'Buka percakapan lama', run: ({app}) => { app.past.popup(); }},
+    {name: 'import', alias: ['impor'], about: 'Bawa percakapan Claude Code ke Veno', run: ({app}) => { app.bringIn(); }},
+    {name: 'perbaiki', alias: ['fix', 'lapor'], about: 'Laporkan masalah Veno; Veno memperbaiki salinan kodenya', free: true, run: ({app}, keluhan) => {
+        if (!keluhan) throw new Error('Tulis masalahnya, misalnya /perbaiki tombol salin tidak bekerja.');
+        const jejak = (app.activity?.list() ?? []).filter(e => e.hasil === 'gagal').slice(-8).map(e => `${e.waktu.slice(0, 16)} ${e.alat ?? 'satu pesan'}: ${e.sebab ?? 'tanpa keterangan'}`);
+        app.care.fixing = app.care.fix({keluhan, jejak});
+    }},
     {name: 'rename', alias: ['judul'], about: 'Ganti judul percakapan ini', free: true, run: ({app, chat}, title) => {
         if (!title) throw new Error('Tulis judulnya, misalnya /rename Formulir kantor.');
         chat.title = title.slice(0, 60);
@@ -94,7 +100,7 @@ export function suggest(text, app) {
     const m = text.match(/^\/([\w:.-]*)$/), a = text.match(/^\/([\w:.-]+)[ ]([^\n]*)$/);
     if (m) {
         const q = m[1].toLowerCase(), rank = names => { const i = names.map(n => n.toLowerCase()); return i[0].startsWith(q) ? 0 : i.some(n => n.startsWith(q)) ? 1 : i.some(n => n.includes(q)) ? 2 : 9; };
-        const mine = COMMANDS.map(c => ({put: `/${c.name}`, name: `/${c.name}`, about: c.about, more: !!c.options?.(app).length || c.name === 'rename', rank: rank([c.name, ...c.alias ?? []])}));
+        const mine = COMMANDS.map(c => ({put: `/${c.name}`, name: `/${c.name}`, about: c.about, more: !!c.options?.(app).length || ['rename', 'perbaiki'].includes(c.name), rank: rank([c.name, ...c.alias ?? []])}));
         const skills = app.skills.active.map(s => ({put: `/${s.id}`, name: `/${s.id}`, about: s.about.replace(/\s+/g, ' ').slice(0, 120), more: true, rank: rank([s.id, s.name]) + .5}));
         return [...mine, ...skills].filter(s => s.rank < 9).sort((x, y) => x.rank - y.rank).slice(0, 40);
     }

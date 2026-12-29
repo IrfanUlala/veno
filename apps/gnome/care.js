@@ -84,7 +84,7 @@ export class CarePage {
         if (!app.settings.get_boolean('allow-work')) { app.toast('Nyalakan dulu mode tugas.', 'Buka', () => app.go('work')); return; }
         if (app.work.cancel) { app.toast('Tunggu tugas yang sedang berjalan selesai.'); return; }
         try { this.shop = await repair.open(app.settings.get_string('source-folder')); } catch (e) { app.toast(e.message, 'Pilih folder', () => this._pick()); return; }
-        app.go('work'); app.work.start(this.shop.work, repair.prompt(p), {edits: true});
+        app.go('work'); app.work.start(this.shop.work, repair.prompt(p), {edits: true, runs: true});
         await app.work.done;
         app.work.note('Perbaikannya baru ada di salinan. Periksa dan jalankan semua tesnya sebelum memasangnya.', 'Periksa', () => this.check());
     }

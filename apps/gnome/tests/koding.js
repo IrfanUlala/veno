@@ -1,0 +1,102 @@
+// Tes kerja koding: izin sekali per tugas, petunjuk proyek, perintah latar, impor Claude Code, dan laporan masalah.
+// gjs -m apps/gnome/tests/koding.js
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {exit} from 'system';
+import {loadSettings} from '../settings.js';
+import {Store} from '../store.js';
+import {Activity} from '../agent/activity.js';
+import {guide, systemPrompt} from '../agent/agent.js';
+import {Chats} from '../agent/chats.js';
+import {FakeDesktop} from '../agent/desktop.js';
+import {keying} from '../agent/gate.js';
+import {bring, sessions} from '../agent/import.js';
+import {running, stopAll} from '../agent/jobs.js';
+import {prompt} from '../agent/repair.js';
+import {caged, peeks, shell} from '../agent/run.js';
+import {Skills} from '../agent/skills.js';
+import {use} from '../agent/tools.js';
+import {named} from '../agent/web.js';
+
+let n = 0;
+const eq = (a, b, m) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); };
+const ok = (v, m) => { n++; if (!v) throw new Error(m); };
+const root = GLib.dir_make_tmp('veno-koding-XXXXXX'), work = `${root}/proyek`;
+const put = (path, text) => { GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755); GLib.file_set_contents(path, text); };
+const there = p => GLib.file_test(p, GLib.FileTest.EXISTS);
+
+async function main() {
+    GLib.mkdir_with_parents(work, 0o755);
+    const settings = loadSettings(Gio.memory_settings_backend_new()), desktop = new FakeDesktop(), asked = [];
+    settings.set_boolean('allow-work', true);
+    const fresh = () => ({mode: 'work', folder: work, settings, store: new Store(), skills: new Skills(settings, '/tidak/ada'), desktop, activity: new Activity(), session: {}, settle: 0, cancel: null, said: 'yes', approve: async r => { asked.push(r); return ctx.said; }});
+    let ctx = fresh();
+    const call = async (name, args) => { asked.length = 0; return use(name, args, ctx); }, cmd = (perintah, more = {}) => call('jalankan', {perintah, alasan: 'uji', ...more});
+
+    // Satu izin untuk seluruh tugas, tetapi hanya untuk yang terkurung, tanpa internet, dan tidak berisiko.
+    put(`${work}/.env`, 'KUNCI=1\n'); put(`${work}/a.txt`, 'a\n');
+    if (caged()) {
+        ctx.said = 'always'; await cmd('cat a.txt'); ok(asked.length === 1 && asked[0].always.includes('terkurung'), 'ditawarkan sekali'); ctx.said = 'no';
+        ok((await cmd('ls')).ok && !asked.length, 'perintah lain di tugas ini tidak ditanyakan lagi'); eq(settings.get_strv('always-run'), [], 'tidak tersimpan untuk tugas lain');
+        for (const c of ['rm a.txt', 'npm install x', 'git push', 'cat .env', 'python3 -c "print(open(\'.env\').read())"']) ok(!(await cmd(c)).ok && asked.length === 1 && !asked[0].always, `tetap ditanyakan: ${c}`);
+        ok(!(await cmd('ls', {internet: true})).ok && asked.length === 1, 'internet tetap ditanyakan'); ok(there(`${work}/a.txt`), 'yang ditolak tidak berjalan');
+        settings.set_boolean('sandbox', false); ok(!(await cmd('ls')).ok && asked.length === 1, 'pengurung dimatikan: ditanyakan lagi'); settings.set_boolean('sandbox', true);
+        ctx = fresh(); ctx.said = 'no'; ok(!(await cmd('ls')).ok && asked.length === 1, 'tugas baru mulai dari awal');
+        if (there(`${GLib.get_home_dir()}/.cache`)) ok((await shell('mkdir -p "$npm_config_cache" && touch "$npm_config_cache/x" && echo bisa', work, {inside: true})).text.includes('bisa'), 'penyimpanan paket bisa ditulis');
+    }
+    ok(peeks('cat .env') && peeks('head ~/.ssh/id_rsa') && peeks('cat k.pem') && !peeks('npm test') && !peeks('cat environment.ts') && !peeks('ls src/keys.js'), 'berkas rahasia dikenali');
+    ctx.said = 'yes'; const slow = await cmd('sleep 5', {detik: 1}); ok(!slow.ok && slow.text.includes('1 detik'), 'batas waktu bisa diatur');
+
+    // Perintah latar
+    ctx.said = 'no'; ok(!(await call('jalankan_latar', {perintah: 'sleep 60', alasan: ''})).ok && !running(), 'ditolak: tidak berjalan'); ctx.said = 'yes';
+    let r = await call('jalankan_latar', {perintah: 'echo siap; sleep 60', alasan: 'uji'}); const id = Number(/Nomor (\d+)/.exec(r.text)?.[1]);
+    ok(r.ok && r.text.includes('masih berjalan') && r.text.includes('siap') && asked.length === 1, `berjalan di latar: ${r.text}`);
+    ok((await call('jalankan_latar', {perintah: 'echo siap; sleep 60', alasan: ''})).text.includes('sudah berjalan') && !asked.length, 'tidak dijalankan dua kali');
+    ctx.said = 'no'; ok((await call('buka_web', {alamat: 'http://localhost:3000/'})).ok && !asked.length, 'server sendiri langsung dibuka');
+    ok(!(await call('buka_web', {alamat: 'http://localhost.jahat.id/'})).ok && asked.length === 1, 'nama yang mirip tidak'); ctx.said = 'yes';
+    ok((await call('lihat_latar', {nomor: id})).ok && !(await call('lihat_latar', {nomor: 99})).ok, 'dilihat menurut nomornya');
+    ok((await call('hentikan_latar', {nomor: id})).ok && !running(), 'dihentikan'); r = await call('jalankan_latar', {perintah: 'echo rusak; exit 3', alasan: ''}); ok(!r.ok && r.text.includes('kode 3') && r.text.includes('rusak'), `yang langsung mati dilaporkan gagal: ${r.text}`);
+    ok(!(await call('jalankan_latar', {perintah: 'sudo id', alasan: ''})).ok && !asked.length, 'sudo ditolak'); ctx.mode = 'chat'; ok(!(await call('jalankan_latar', {perintah: 'id', alasan: ''})).ok, 'hanya di mode tugas'); ctx.mode = 'work';
+
+    // Petunjuk proyek
+    put(`${work}/AGENTS.md`, 'Pakai tab.'); put(`${work}/.claude/CLAUDE.md`, 'Pakai tab.'); put(`${root}/luar.md`, 'rahasia luar'); Gio.File.new_for_path(`${work}/CLAUDE.md`).make_symbolic_link(`${root}/luar.md`, null);
+    eq(guide(work), '<AGENTS.md>\nPakai tab.\n</AGENTS.md>', 'dibaca sekali, tautan keluar dilewati'); put(`${work}/AGENTS.md`, 'x'.repeat(20000)); ok(guide(work).includes('dipotong') && guide(work).length < 12500, 'yang panjang dipotong');
+    put(`${work}/AGENTS.md`, 'Pakai tab.'); ok(systemPrompt(ctx, '').includes('Pakai tab.') && systemPrompt(ctx, '').includes('tidak bisa memberi izin') && !systemPrompt({...ctx, mode: 'chat'}, '').includes('Pakai tab.'), 'hanya masuk di mode tugas');
+
+    // Situs yang disebut namanya
+    ok(named('studio.youtube.com', 'upload ke YouTube dong') && !named('youtube.com.jahat.id', 'youtube') && !named('youtube.jahat.id', 'youtube') && !named('youtube.com', 'halo') && !named('github.com', 'youtube'), 'hanya situs aslinya');
+    Object.assign(ctx, {asked: 'upload ke youtube', said: 'no'}); ok((await call('buka_web', {alamat: 'https://studio.youtube.com/video/abc/edit'})).ok && !asked.length, 'situs yang disebut langsung dibuka');
+    ctx.said = 'always'; await call('buka_web', {alamat: 'https://a.example/1'}); ctx.said = 'no'; ok((await call('buka_web', {alamat: 'https://a.example/2'})).ok && !asked.length, 'diizinkan untuk obrolan ini'); ok(!(await call('buka_web', {alamat: 'https://b.example/'})).ok, 'situs lain tetap ditanyakan');
+
+    // Enter setelah tanggal atau jam
+    const at = nama => [{jenis: 'kolom', nama}], web = {app: 'Firefox', title: 'Toko'}, studio = {app: 'Firefox', title: 'Channel content - YouTube Studio'};
+    for (const t of ['Jan 10, 2027', '10:00 AM', '10.00', '10 Januari 2027', '2027-01-10']) ok(!keying('enter', at('Tanggal'), web, t) && !keying('enter', [], studio, t), `isian waktu: ${t}`);
+    ok(keying('enter', at('Ketik pesan'), web, '10:00') && keying('enter', at(''), web, '10:00') && keying('enter', [], web, '10:00') && keying('enter', at('Tanggal'), web, 'halo 10:00') && keying('enter', [], studio, 'halo'), 'selain itu tetap ditanyakan');
+    ok(keying('enter', [{jenis: 'tombol', nama: 'Hapus'}], studio, '10:00'), 'tombol berisiko tetap ditanyakan');
+
+    // Impor Claude Code
+    const home = `${root}/claude/projects`, line = (type, content, more = {}) => JSON.stringify({type, uuid: GLib.uuid_string_random(), cwd: work, message: {role: type, content}, ...more});
+    const say = [line('user', 'catatan sistem', {isMeta: true}), line('user', 'Perbaiki login <system-reminder>rahasia sistem</system-reminder>'), line('assistant', [{type: 'thinking', thinking: 'pikiran'}, {type: 'text', text: 'Saya cek.'}]),
+        line('assistant', [{type: 'tool_use', name: 'Edit', input: {file_path: `${work}/src/login.js`}}]), line('user', [{type: 'tool_result', content: 'keluaran alat'}]), line('assistant', [{type: 'text', text: 'Beres.'}]), line('assistant', 'anak buah', {isSidechain: true}),
+        line('user', '<task-notification>x</task-notification>', {origin: {kind: 'task-notification'}}), line('user', 'Ringkasan lama', {isCompactSummary: true}), line('user', 'DB_PASSWORD=hunter22 dan sk-ant-abcdefghijkl di postgres://ana:rahasiaku@db/x', {origin: {kind: 'human'}}), JSON.stringify({type: 'ai-title', aiTitle: 'Perbaikan login'}), '{"type":"assist'];
+    put(`${home}/-p/s1.jsonl`, say.join('\n')); put(`${home}/-v/s2.jsonl`, line('user', 'halo', {cwd: '/home/x/.local/share/veno/claude'})); put(`${home}/-h/s3.jsonl`, [line('user', 'Tanya umum', {cwd: '/tidak/ada'}), line('assistant', [{type: 'text', text: 'Jawab'}])].join('\n')); put(`${home}/-k/s4.jsonl`, '');
+    // Folder percobaan di /tmp sengaja dilewati, jadi di sini letaknya disamarkan lewat rumah.
+    const real = `${GLib.get_user_cache_dir()}/veno-koding-${GLib.uuid_string_random().slice(0, 8)}`; GLib.mkdir_with_parents(real, 0o700);
+    try {
+        put(`${home}/-p/s1.jsonl`, say.join('\n').replaceAll(work, real));
+        const list = await sessions(home); eq(list.map(x => x.id).sort(), ['s1', 's3'], 'percakapan Veno sendiri dan yang kosong dilewati'); eq(list.find(x => x.id === 's1').judul, 'Perbaikan login', 'judulnya');
+        const chats = new Chats(`${root}/chats`), before = GLib.file_get_contents(`${home}/-p/s1.jsonl`)[1].length, first = await bring(chats, ['s1', 's3'], home); eq([first.baru, first.lama, first.ids.sort()], [2, 0, ['cc-s1', 'cc-s3']], 'terimpor');
+        const c = chats.load('cc-s1'); eq([c.mode, c.folder, c.title, c.messages.map(m => m.role)], ['work', real, 'Perbaikan login', ['user', 'assistant', 'user']], 'menjadi tugas di foldernya'); eq(chats.load('cc-s3').mode, 'chat', 'folder yang hilang menjadi obrolan');
+        eq([c.messages[0].text, c.messages[1].text], ['Perbaiki login', 'Saya cek.\n\nBeres.\n\n(Berkas yang diubah: src/login.js)'], 'hanya percakapannya');
+        const all = JSON.stringify(c); ok(!/hunter22|sk-ant|rahasiaku|keluaran alat|pikiran|anak buah|Ringkasan lama|task-notification|rahasia sistem/.test(all) && all.includes('rahasia dihapus'), 'rahasia dan keluaran alat tidak ikut');
+        eq((await bring(chats, ['s1'], home)).lama, 1, 'tidak diimpor dua kali'); c.messages.push({role: 'user', text: 'lanjut di Veno'}); c.asal.waktu = 0; chats.save(c, false); await bring(chats, ['s1'], home); eq(chats.load('cc-s1').messages.length, 4, 'yang sudah dilanjutkan tidak ditimpa');
+        c.messages.pop(); chats.save(c, false); eq((await bring(chats, ['s1'], home)).baru, 1, 'yang belum dilanjutkan ikut diperbarui'); eq(GLib.file_get_contents(`${home}/-p/s1.jsonl`)[1].length, before, 'aslinya tidak berubah');
+    } finally { GLib.rmdir(real); }
+
+    ok(prompt({keluhan: 'tombol salin mati', jejak: ['klik: gagal']}).includes('tombol salin mati') && prompt({keluhan: 'x', jejak: []}).includes('tidak boleh diubah') && prompt({alat: 'klik', kali: 3, sebab: 'a', akhir: 'b'}).includes('"klik" gagal 3 kali'), 'laporan pengguna menjadi tugas perbaikan');
+}
+const loop = GLib.MainLoop.new(null, false);
+let code = 1;
+main().then(() => { print(`${n} pemeriksaan koding lolos`); code = 0; }, e => printerr(`${e}\n${e.stack}`)).finally(() => { stopAll(); GLib.spawn_command_line_sync(`rm -r -- ${root}`); loop.quit(); });
+loop.run();
+exit(code);

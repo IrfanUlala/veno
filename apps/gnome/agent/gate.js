@@ -10,6 +10,8 @@ const SEEK = /\b(cari|pencarian|telusuri?|penelusuran|search|find|filter|address
 const TALK = /\b(pesan|message|komentar|comment|balas\w*|reply|tulis|write|compose|email|surel|chat|status|caption|prompt)\b/i;
 // Di sini Enter hanya membuat baris baru.
 const DOCS = /text ?editor|editor teks|penyunting teks|gedit|libreoffice|obsidian|logseq/i;
+// Isian tanggal atau jam: Enter hanya menutup pemilihnya. Hanya berlaku di kolom yang namanya diketahui, atau di YouTube Studio.
+const WHEN = /^\s*(\d{1,2}[:.]\d{2}(\s*[ap]\.?m\.?)?|[a-z]{3,9}\.? \d{1,2},? \d{4}|\d{1,2} [a-z]{3,9}\.? \d{4}|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})\s*$/i;
 // Terminal dan editor kode ditanyakan oleh ekstensinya sendiri dengan teks lengkap; jangan bertanya dua kali.
 const SELF = /ptyxis|terminal|console|kgx|konsole|kitty|alacritty|foot|wezterm|ghostty|tilix|xterm|terminator|warp|code|codium|cursor|zed|jetbrains|idea|builder/i;
 const PUSH = new Set(['tombol', 'tautan', 'tab', 'menu', 'centang', 'pilihan', 'sakelar', 'kotak pilihan']); // menekannya berarti menjalankan sesuatu yang namanya diketahui
@@ -47,5 +49,6 @@ export function keying(keys, focus, {app, title}, text = '') {
     if (DOCS.test(app)) return null;
     if (key === 'delete') return all(i => i.jenis === 'kolom') ? null : {title: `Tekan Delete di ${app || where}?`, detail: where, note: 'Ini bisa menghapus yang sedang dipilih.'};
     if (all(i => i.jenis === 'kolom' ? SEEK.test(i.nama) && !TALK.test(i.nama) : PUSH.has(i.jenis) || PLAIN.has(i.jenis))) return null;
+    if (WHEN.test(text) && (/youtube studio/i.test(title ?? '') || all(i => i.jenis === 'kolom' && i.nama.trim() && !TALK.test(i.nama)))) return null;
     return {title: `${text ? 'Ketik ini lalu tekan' : 'Tekan'} Enter di ${app || where}?`, detail: text || where, note: `Ke jendela "${where}". Enter bisa langsung mengirimkannya.`};
 }

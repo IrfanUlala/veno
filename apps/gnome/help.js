@@ -12,7 +12,8 @@ const TOPICS = [
         ['Periksa kebutuhan', 'Melihat apa yang belum terpasang di komputer ini beserta cara melengkapinya.', 'needs'],
         ['Beri perintah biasa', 'Tulis seperti berbicara, misalnya "carikan resep soto" atau "isi formulir di Firefox dengan data contoh".', 'chat'],
         ['Unggah video', 'Siapkan satu folder berisi video, thumbnail, dan meta.txt, lalu tulis "unggah video <nama folder> ke YouTube, jadwalkan besok jam 7 malam, bukan untuk anak".', 'chat'],
-        ['Kerjakan berkas', 'Halaman Tugas membaca dan mengubah berkas di satu folder pilihan Anda.', 'work'],
+        ['Kerjakan kode dan berkas', 'Halaman Tugas bekerja di satu folder pilihan Anda dan mengikuti AGENTS.md atau CLAUDE.md di dalamnya.', 'work'],
+        ['Bawa riwayat Claude Code', 'Ketik /import, lalu pilih percakapannya. Isinya bisa dicari dan dilanjutkan di Veno.', 'chat'],
     ]],
     ['Bila ada masalah', [
         ['Hentikan sekarang juga', 'Super+Alt+Esc menghentikan semua aksi Veno di desktop. Di obrolan, tekan Esc atau tombol berhenti.'],
@@ -21,6 +22,7 @@ const TOPICS = [
         ['Formulir tidak terisi lengkap', 'Pakai Firefox dan biarkan formulirnya terbuka di tab yang tampil. Kolom kata sandi memang tidak pernah diisi, dan pengirimannya menunggu perintah Anda.'],
         ['Jawabannya lambat atau boros', 'Turunkan effort atau pilih model yang lebih kecil. /usage menampilkan pemakaiannya, /compact meringkas percakapan panjang.', 'brain'],
         ['Kesalahan yang berulang', 'Halaman Aktivitas mencatat apa yang gagal dan bisa memperbaikinya.', 'care'],
+        ['Veno sendiri yang bermasalah', 'Ketik /perbaiki lalu masalahnya. Perbaikan dibuat di salinan kode, dites, dan baru dipasang setelah Anda setujui.', 'work'],
     ]],
     ['Papan ketik', [['Enter', 'Mengirim pesan'], ['Shift+Enter', 'Baris baru'], ['/', 'Daftar perintah. Panah memilih, Tab melengkapi, Enter menjalankan'], ['F1', 'Membuka bantuan ini']]],
 ];

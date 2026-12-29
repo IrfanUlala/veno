@@ -375,3 +375,35 @@ Batas yang masih ada:
 - Penutup teks: mendarat sebagai bercak, lalu sulurnya merambat ke dua arah dengan kecepatan masing-masing, bercabang dan menetes. Bertahan 3 sampai 6 detik dan tersentak tiap pengguna mengetik.
 - Beban gambar rata-rata: diam 5,5 ms, mengetik 10 ms, menutup teks 16 ms, dari jatah 40 ms.
 - Kembali ke tampilan lama: `git switch symbiote-preview`, jalankan `gnome-extension/install-symbiote.sh`, lalu keluar dan masuk lagi ke sesi.
+
+## 17. Terlalu banyak pertanyaan, dan Veno untuk ngoding (2026-12-29)
+
+**Laporan pengguna:** unggahan ke YouTube Studio asli berhasil, tetapi terlalu banyak pertanyaan. Pengguna ingin memakai Veno sepenuhnya untuk ngoding, memperbaiki Veno dari Veno, dan membawa riwayat Claude Code.
+
+**Temuan dari log unggahan (23.27 sampai 23.33)**
+- 8 kartu izin dan 3 kali tanya jawab untuk satu Short. Yang memang perlu hanya dua kartu: menyerahkan berkas dan menekan "Schedule". Menghapus videonya butuh 5 kartu, 3 di antaranya hanya membuka alamat YouTube Studio.
+- Sebabnya: alamat dicocokkan dengan alamat lengkap yang ditulis pengguna, bukan nama situsnya; video dan thumbnail disetujui terpisah; Enter di isian tanggal dan jam dianggap mengirim; audiens, promosi, dan AI baru ditanyakan setelah videonya terunggah.
+- Mencari tombol thumbnail yang memang tidak ada di Short menghabiskan 40 detik.
+
+**Temuan mode tugas**
+- Pernah dipakai pengguna hanya sekali, untuk menulis satu berkas.
+- `npm install` selalu gagal di pengurung karena `~/.npm` hanya bisa dibaca. Perintah latar ikut mati. `AGENTS.md` dan `CLAUDE.md` tidak dibaca. Setiap perintah baru ditanyakan.
+
+**Yang dibangun**
+- Izin: satu persetujuan untuk seluruh paket video di jendela itu, tiap berkas sekali; situs terkenal yang disebut namanya langsung dibuka (daftar tetap di `web.js`); "Izinkan situs ini di obrolan ini"; Enter setelah tanggal atau jam di kolom bernama atau di YouTube Studio. Menjadwalkan, menghapus, mengirim, dan tombol tanpa nama tetap ditanyakan.
+- Pertanyaan dikumpulkan dalam satu pesan sebelum mulai. Jawaban yang berlaku untuk seluruh kanal diingat.
+- Mode tugas: "Izinkan semua yang terkurung di tugas ini", hanya untuk perintah tanpa internet yang tidak berisiko dan tidak menyebut berkas rahasia. `agent/jobs.js` untuk perintah latar. Batas waktu sampai 600 detik, batas putaran 120.
+- `agent/import.js`, `agent/claude_history.py`, `importer.js`: `/import`. Aslinya hanya dibaca. Id tetap (`cc-<sesi>`), jadi tidak dobel, dan yang sudah dilanjutkan di Veno tidak ditimpa.
+- `/perbaiki <masalah>`: laporan pengguna masuk ke bengkel di bagian 9.
+
+**Hasil uji**
+- Impor sungguhan ke folder sementara: 121 percakapan, 10 detik, 2,1 MB.
+- Bug yang ditanam di salinan kode Veno diperbaiki Haiku (51 detik) dan Sonnet (39 detik), tanpa kartu izin, dan lolos semua tes bengkel. Masing-masing baru satu kali, dan bug-nya kecil.
+
+**Belum**
+- Unggahan dengan alur baru belum diulang di YouTube Studio asli.
+- `git push`, `gh`, dan paket privat tidak bisa dari dalam pengurung karena kuncinya disembunyikan. Membukanya butuh rancangan sendiri: hook dan pengaturan git di dalam repo bisa memakai kunci itu.
+- Penyimpanan paket sementara, jadi paket diunduh ulang tiap kali. Cargo dan Go belum ditangani.
+- Satu model untuk obrolan dan tugas. Belum ada tampilan perbedaan kode per berkas, dan gambar belum bisa dilampirkan ke pesan.
+- Bengkel tidak bisa mengubah gerbang izin dan tes lama, dan tidak memasang ekstensi tubuh. Itu disengaja; yang seperti itu tetap dikerjakan di luar Veno.
+- Penyaring rahasia saat impor mencocokkan pola umum, jadi bisa ada yang terlewat.

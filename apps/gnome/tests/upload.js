@@ -53,12 +53,12 @@ async function main() {
     ok((await call('pilih_berkas', {nomor: 3, berkas: '@video'})).text.includes('baca_paket_video'), 'belum ada paket');
     ctx.said = 'no'; ok(!(await call('baca_paket_video', {folder: dir})).ok && !ctx.session.pack, 'ditolak: tidak dibaca'); ctx.said = 'yes';
     let r = await call('baca_paket_video', {folder: dir}); ok(r.ok && r.text.includes('Judul: Pipa 3 × 4') && r.text.includes('pilih_berkas') && r.text.includes('Audiens'), `paket dan langkahnya: ${r.text}`);
-    asked.length = 0; await call('baca_paket_video', {folder: dir}); eq(asked, [], 'cukup ditanya sekali per obrolan'); ok(!(await call('baca_paket_video', {folder: `${root}/.rahasia`})).ok, 'folder tersembunyi ditolak');
+    asked.length = 0; await call('baca_paket_video', {folder: dir}); eq(asked, [], 'cukup ditanya sekali per obrolan'); delete ctx.session.packs; ctx.asked = 'tolong upload video pipa-01'; await call('baca_paket_video', {folder: dir}); eq(asked, [], 'diminta mengunggah: langsung dibaca'); ctx.asked = ''; ok(!(await call('baca_paket_video', {folder: `${root}/.rahasia`})).ok, 'folder tersembunyi ditolak');
 
     desktop.log.length = 0; r = await call('pilih_berkas', {nomor: 3, berkas: '@video'});
     ok(r.ok && typed === `${dir}/pipa-01.mp4` && asked.length === 1 && asked[0].includes('pipa-01.mp4'), `terpilih setelah disetujui: ${r.text}`);
     ok(desktop.log.filter(a => a.type).every((a, i) => i === 0 ? a.type === 'click' : a.query === '#9'), 'ketikan hanya ke dialognya');
-    induk = undefined; ok((await call('pilih_berkas', {nomor: 3, berkas: '@thumbnail'})).ok, 'ekstensi lama: jendela yang baru muncul'); induk = 7;
+    ok(asked[0].includes('pipa-01-thumbnail.png'), 'thumbnailnya disebut di persetujuan yang sama'); asked.length = 0; induk = undefined; ok((await call('pilih_berkas', {nomor: 3, berkas: '@thumbnail'})).ok, 'ekstensi lama: jendela yang baru muncul'); eq(asked, [], 'satu persetujuan untuk seluruh paket'); induk = 7;
     ctx.said = 'no'; desktop.log.length = 0; r = await call('pilih_berkas', {nomor: 3, berkas: '@video'}); ok(!r.ok && !desktop.log.some(a => a.type), 'ditolak: tidak ada yang diklik'); ctx.said = 'yes';
     accept = false; r = await call('pilih_berkas', {nomor: 3, berkas: '@video'}); ok(!r.ok && !open && r.text.includes('tidak diterima'), 'jenis yang tidak cocok: dialognya ditutup lagi'); accept = true;
     asked.length = 0; for (const [berkas, why] of [[`${root}/kunci.pem`, 'kunci'], [`${root}/.rahasia/x.mp4`, 'tersembunyi'], [`${dir}/tidak-ada.mp4`, 'tidak ada'], [`${dir}/kosong.mp4`, 'kosong'], ['pipa-01.mp4', 'letak relatif'], [dir, 'folder']]) ok(!(await call('pilih_berkas', {nomor: 3, berkas})).ok, `ditolak: ${why}`);

@@ -23,6 +23,9 @@ export function address(text, base = null) {
         return ['http', 'https'].includes(u.get_scheme()) && u.get_host() && !u.get_userinfo() && !/\s/.test(s) ? s : null;
     } catch { return null; }
 }
+// Situs yang disebut pengguna dengan namanya saja. Daftarnya tetap, supaya situs tiruan dengan nama mirip tidak ikut dipercaya.
+const SITES = {youtube: 'youtube.com', whatsapp: 'whatsapp.com', gmail: 'mail.google.com', instagram: 'instagram.com', facebook: 'facebook.com', tiktok: 'tiktok.com', github: 'github.com', tokopedia: 'tokopedia.com', shopee: 'shopee.co.id'};
+export const named = (host, said) => Object.entries(SITES).some(([name, at]) => (host === at || host.endsWith(`.${at}`)) && new RegExp(`\\b${name}\\b`, 'i').test(said));
 export const hostOf = url => { try { return GLib.Uri.parse(url, GLib.UriFlags.ENCODED).get_host().toLowerCase(); } catch { return ''; } };
 
 // Alamat di komputer ini dan di jaringan rumah tidak dibaca: isinya bukan halaman umum.

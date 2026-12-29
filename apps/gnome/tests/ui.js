@@ -9,6 +9,7 @@ import Adw from 'gi://Adw?version=1';
 import {exit, programArgs} from 'system';
 import {VenoWindow, loadStyle} from '../window.js';
 import {loadSettings} from '../settings.js';
+import {importer} from '../importer.js';
 import {demoChat, demoKeys, demoPrograms, demoStore} from '../demo.js';
 import {Activity} from '../agent/activity.js';
 import {Chats} from '../agent/chats.js';
@@ -226,6 +227,13 @@ async function pages({w, settings, keyring, activity, shot}) {
     const srv = JSON.parse(settings.get_string('mcp'))[0]; ok(srv.command.join('|') === 'cat|a b' && await keyring.get(srv.id) === 'token-palsu' && !settings.get_string('mcp').includes('token-palsu') && w.links.servers.size === 1, 'server tersimpan, tokennya di keyring');
     e = w.link.editServer(srv); ok(e.at.text === "cat 'a b'", 'perintahnya tampil utuh'); e.close();
     e = w.link.editApi(); e.name.text = 'Kedai <&>'; e.at.text = 'https://api.contoh.com/v1/'; e.token.text = 'kunci'; e.ok.emit('clicked'); await e.done; await wait(300);
+    // Impor dari Claude Code: dipilih satu, langsung terbuka.
+    const claude = GLib.dir_make_tmp('veno-claude-XXXXXX'); GLib.mkdir_with_parents(`${claude}/-x`, 0o755);
+    GLib.file_set_contents(`${claude}/-x/s1.jsonl`, ['user', 'assistant'].map((role, i) => JSON.stringify({type: role, uuid: `${i}`, cwd: '/tidak/ada', message: {role, content: [{type: 'text', text: ['Tanya <b>lama</b> & baru', 'Jawaban lama'][i]}]}})).join('\n'));
+    const im = importer(w, claude); await im.ready; await shot('impor'); ok(im.ok.sensitive && labels(im.hold).includes('Tanya <b>lama</b> & baru'), 'daftar percakapan Claude Code');
+    im.search.text = 'zzz'; im.search.emit('search-changed'); ok(!im.ok.sensitive && im.status.label.includes('Tidak ada'), 'saringan kosong'); im.search.text = ''; im.search.emit('search-changed');
+    [...walk(im.hold)].find(x => x instanceof Adw.ActionRow).emit('activated'); await im.done; ok(w.stack.visible_child_name === 'chat' && w.chat.chat.id === 'cc-s1' && labels(w.chat.widget).some(l => l.includes('Jawaban lama')), 'terbuka setelah diimpor');
+    w.go('link'); GLib.spawn_command_line_sync(`rm -r -- ${claude}`);
     const api = JSON.parse(settings.get_string('apis'))[0]; e = w.link.editApi(api); e.at.text = 'https://lain.com'; e.ok.emit('clicked'); await e.done; ok(e.why.label.includes('isi lagi kuncinya'), 'kunci lama tidak ikut ke alamat baru'); e.close();
     settings.set_strv('link-trust', [`${srv.id}/waktu#abcdefabcdef`, `${api.id} GET https://api.contoh.com/v1`]); await wait(400); await shot('10-sambungan');
     ok(labels(w.link.widget).includes('Kedai <&>') && labels(w.link.widget).includes('waktu') && labels(w.link.widget).includes('Membaca data'), `sambungan tampil: ${labels(w.link.widget)}`);

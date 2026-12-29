@@ -12,6 +12,7 @@ import {AbilityPage} from './ability.js';
 import {Background, autostart} from './background.js';
 import {CarePage} from './care.js';
 import {help} from './help.js';
+import {importer} from './importer.js';
 import {LinkPage} from './link.js';
 import {NeedsPage} from './needs.js';
 import {accessPage, bodyPage, interactPage} from './body.js';
@@ -19,6 +20,7 @@ import {EFFORTS, PROVIDERS, missing, parseCustoms} from './providers.js';
 import {Agent} from './agent/agent.js';
 import {Desktop} from './agent/desktop.js';
 import {checkup} from './agent/health.js';
+import {stopAll} from './agent/jobs.js';
 import {Links} from './agent/links.js';
 import {Recall} from './agent/recall.js';
 import {Schedule} from './agent/schedule.js';
@@ -98,10 +100,11 @@ export class VenoWindow {
         this.go('chat');
     }
 
-    close() { this.background.stop(); this.links.close(); hush(); }
+    close() { stopAll(); this.background.stop(); this.links.close(); hush(); }
     quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
     help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
     checkup() { return checkup(this); }
+    bringIn() { return (this._importer = importer(this)); }
 
     _layout() {
         const state = new Gtk.Label({css_classes: ['suasana'], margin_top: 10, margin_bottom: 6, margin_start: 12, margin_end: 12, wrap: true, justify: Gtk.Justification.CENTER});
@@ -172,8 +175,11 @@ export class VenoWindow {
             list.append(r);
         }
         list.connect('row-activated', (_l, r) => { pop.popdown(); page.open(chats[r.get_index()].id); });
-        pop.child = chats.length ? new Gtk.ScrolledWindow({child: list, propagate_natural_height: true, max_content_height: 420, min_content_width: 320, hscrollbar_policy: Gtk.PolicyType.NEVER})
-            : new Gtk.Label({label: 'Belum ada riwayat', css_classes: ['dimmed'], margin_top: 12, margin_bottom: 12, margin_start: 18, margin_end: 18});
+        const more = new Gtk.Button({label: 'Impor dari Claude Code…', css_classes: ['flat']}), all = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
+        more.connect('clicked', () => { pop.popdown(); this.bringIn(); });
+        all.append(chats.length ? new Gtk.ScrolledWindow({child: list, propagate_natural_height: true, max_content_height: 420, min_content_width: 320, hscrollbar_policy: Gtk.PolicyType.NEVER})
+            : new Gtk.Label({label: 'Belum ada riwayat', css_classes: ['dimmed'], margin_top: 12, margin_bottom: 12, margin_start: 18, margin_end: 18}));
+        all.append(more); pop.child = all;
     }
 
     // Pekerjaan yang masih tercatat berjalan saat jendela baru dibuka berarti aplikasinya mati di tengah jalan. Ditawarkan sekali saja.
