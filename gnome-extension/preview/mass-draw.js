@@ -100,18 +100,25 @@ function trunk(q, mass, t) {
 function body(mass) {
     const {veno} = mass, t = veno.t, now = veno.mood.now, buzz = now.shake;
     // Isi yang gelap di bawah serat, supaya tidak ada lubang di tengah tubuh.
+    const head = mass.at(0, 0), tail = mass.at(5, 0), curl = veno.curl;
+    const core = (s, [x, y]) => { // tidak pernah menonjol melewati ujung kepala atau ekor
+        const r = mass.half(s) * (.6 + .24 * Math.sin(Math.PI * s / 5)), room = 7 + Math.min(Math.hypot(x - head[0], y - head[1]), Math.hypot(x - tail[0], y - tail[1]));
+        return Math.min(r, room + 40 * curl);
+    };
     for (let i = 0; i < 10; i++) {
-        const s = i / 2, a = mass.at(s, 0), b = mass.at(s + .5, 0), ra = mass.half(s) * (.6 + .24 * Math.sin(Math.PI * s / 5)), rb = mass.half(s + .5) * (.6 + .24 * Math.sin(Math.PI * (s + .5) / 5));
+        const s = i / 2, a = mass.at(s, 0), b = mass.at(s + .5, 0), ra = core(s, a), rb = core(s + .5, b);
         tube(a[0], a[1], -ra - 4, ra, b[0], b[1], -rb - 4, rb, .12, 0);
     }
     for (const c of mass.clumps) for (const f of c.fibres) {
-        let lx = f.x0, ly = f.y0, lz = f.z0, lr = f.r * 1.3, lg = 0;
+        if (c.grow < .02 || !f.set) continue;
+        const thick = f.r * Math.min(1, .15 + c.grow * 1.7); // menebal saat keluar, menipis saat terserap
+        let lx = f.x0, ly = f.y0, lz = f.z0, lr = thick * 1.3, lg = 0;
         const ex = f.x1 - f.x0, ey = f.y1 - f.y0, el = Math.hypot(ex, ey) || 1;
         const j = buzz ? buzz * 2.2 * Math.sin(t * 47 + f.seed) : 0;
-        for (let i = 1; i <= 8; i++) {
-            const u = i / 8, v = 1 - u, q = f.wave * Math.sin(u * 7.5 + f.seed) * Math.min(1, u * 2) + j * u; // keriting basah, bentuknya tetap
+        for (let i = 1; i <= 9; i++) {
+            const u = i / 9, v = 1 - u, q = Math.min(f.wave * f.bend, el * .085) * Math.sin(u * 5.5 + f.turn) * Math.min(1, u * 2) + j * u; // menggeliat saat bergerak, diam saat menempel
             const x = v * v * f.x0 + 2 * v * u * f.mx + u * u * f.x1 - ey / el * q, y = v * v * f.y0 + 2 * v * u * f.my + u * u * f.y1 + ex / el * q;
-            const z = f.z0 * v * v + 1.5 + c.lift * u * (1.4 - u), r = f.r * (1.3 - 1.15 * u ** 1.5) + .15;
+            const z = f.z0 * v * v + 1.5 + c.lift * u * (1.4 - u), r = thick * (1.3 - 1.15 * u ** 1.5) + .15;
             const g = glint(u * 60 - mass.travel * .3, f.seed) * .8;
             tube(lx, ly, lz, lr, x, y, z, r, .5 + .4 * v, g, lg);
             lg = g; lx = x; ly = y; lz = z; lr = r;
@@ -119,14 +126,18 @@ function body(mass) {
     }
     // Serat punggung tersisir searah gerak dan bergulung ke depan sejauh tubuh berpindah.
     for (const m of mass.mats) {
-        const span = 6.4 + m.len, ph = (((m.phase + mass.travel / 330) % 1) + 1) % 1, s0 = 5.7 - ph * span;
+        const roll = m.turn + mass.travel / 210; // sekaligus memuntir pelan; yang sedang di bawah tidak terlihat
+        if (Math.cos(roll) < -.12) continue;
+        const span = 6.4 + m.len, ph = (((m.phase + mass.travel / 178) % 1) + 1) % 1, s0 = 5.7 - ph * span;
         let has = false, lx, ly, lz, lr, lg;
         for (let i = 0; i <= 13; i++) {
             const u = i / 13, s = s0 + u * m.len;
             if (s < -.75 || s > 5.75) { has = false; continue; }
-            const w = clamp(m.w + m.drift * Math.sin(s * 1.5 + m.seed + t * .45) + .12 * Math.sin(s * 3.1 + m.seed * 3 - t * .3), -.99, .99);
+            const w = clamp(Math.asin(Math.sin(roll + .16 * (s - 2.5))) * .62 * clamp((Math.min(s, 5 - s) + 1.1) / 1.6, .3, 1) + // tersebar rata, merapat di ujung
+                m.drift * Math.sin(s * 1.5 + m.seed + t * .45) + .12 * Math.sin(s * 3.1 + m.seed * 3 - t * .3), -.99, .99);
             const [x, y] = mass.at(s, w), lift = 3.5 * Math.sin(s * 2.3 + m.seed * 5);
-            const z = mass.dome(s, w) + lift, r = m.r * Math.sin(Math.PI * clamp(.06 + .9 * u, 0, 1)) ** .6;
+            const z = mass.dome(s, w) + lift, r = m.r * clamp(.35 + Math.cos(roll) * 2.4, .1, 1) * Math.sin(Math.PI * clamp(.06 + .9 * u, 0, 1)) ** .6
+                * clamp((Math.min(s, 5 - s) + .8) * 1.1, .12, 1); // meruncing di kepala dan ekor
             const jx = buzz ? buzz * 1.6 * Math.sin(t * 51 + m.seed + s) : 0;
             const g = glint(s * 17 + m.seed * 9, m.seed);
             if (has) tube(lx, ly, lz, lr, x + jx, y, z, r, .45 + .55 * clamp(z / 26, 0, 1), g, lg);

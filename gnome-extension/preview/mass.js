@@ -1,8 +1,8 @@
 // Massa serat: seluruh tubuh Veno adalah tali-tali basah, tanpa wajah dan tanpa anggota tubuh.
-// Rumpun serat di tepi menempel di permukaan; massa bergulung melewatinya, lalu rumpun yang
-// tertinggal lepas dan dilempar lagi ke depan. Tidak bergantung pada GTK maupun Shell.
+// Tubuhnya berguling: punggungnya bergerak ke depan, menukik di ujung, lalu masuk ke bawah. Rumpun serat tidak
+// punya pangkal tetap: menyembur dari depan, menempel, digilas tubuh, muncul di belakang, lalu terserap habis. Tidak bergantung pada GTK maupun Shell.
 const TAU = Math.PI * 2;
-export const CLUMPS = 34, PER = 5, MATS = 96;
+export const CLUMPS = 34, PER = 5, MATS = 150;
 const HALF = [17, 28, 34, 34, 28, 17];  // setengah lebar tubuh di tiap ruas punggung
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -11,17 +11,15 @@ export class Mass {
         Object.assign(this, {veno, rand, travel: 0, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: []});
         this._frame(1);
         this.mats = Array.from({length: MATS}, (_, i) => ({
-            phase: rand(), w: ((i + .5) / MATS * 2 - 1) * .97, len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
+            phase: rand(), turn: TAU * (i + rand()) / MATS, len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
             seed: rand() * TAU, drift: .05 + .17 * rand()}));
         this.clumps = Array.from({length: CLUMPS}, (_, i) => {
-            const a = TAU * (i + .7 * rand()) / CLUMPS, c = {a, s: clamp(2.5 - 2.3 * Math.cos(a), 0, 5), w: Math.sin(a) * .85, bend: rand() < .5 ? -1 : 1,
-                len: 30 + 30 * rand() ** 2, seed: rand() * TAU, x: 0, y: 0, ox: 0, oy: 0, tx: 0, ty: 0, k: 1, time: .2, lift: 0, ahead: 0, pace: .8 + .4 * rand()};
+            const c = {s: 0, w: 0, a: 0, bend: 1, len: 40, seed: rand() * TAU, x: 0, y: 0, ox: 0, oy: 0, tx: 0, ty: 0, state: 'tunggu', wait: 0, u: 0, grow: 0, time: .3, live: 0, lift: 0, k: 0};
             c.fibres = Array.from({length: PER}, () => ({ds: (rand() - .5) * 1.1, dw: (rand() - .5) * .5, ex: (rand() - .5) * 19, ey: (rand() - .5) * 19,
                 cut: .62 + .5 * rand(), r: 1.5 + 2.1 * rand() ** 1.6, side: .5 + .9 * rand(), wave: 1.5 + 3 * rand(), seed: rand() * TAU, mx: 0, my: 0, set: false}));
-            const [rx, ry] = this.at(c.s, c.w), [ux, uy] = this.out(c);
-            c.x = rx + ux * c.len; c.y = ry + uy * c.len;
             return c;
         });
+        for (const c of this.clumps) { this._burst(c, 0); c.u = 1; c.state = 'tempel'; c.x = c.tx; c.y = c.ty; c.live = 1 + 4 * rand(); }
     }
 
     // Arah melintang tiap ruas, dan volume yang tetap: bagian yang memendek menggembung, yang memanjang menipis.
@@ -47,7 +45,8 @@ export class Mass {
 
     half(s) {
         const q = clamp(s, 0, 5), k = Math.min(4, Math.floor(q)), over = Math.max(0, -s, s - 5);
-        return (HALF[k] * this.fat[k] + (HALF[k + 1] * this.fat[k + 1] - HALF[k] * this.fat[k]) * (q - k)) * this.size * this.breath * (1 - .55 * Math.min(1, over));
+        return (HALF[k] * this.fat[k] + (HALF[k + 1] * this.fat[k + 1] - HALF[k] * this.fat[k]) * (q - k)) * this.size * this.breath * (1 - .55 * Math.min(1, over))
+            * (1 + .15 * Math.sin(1.75 * (s + this.travel / 19))); // gulungan yang berjalan dari ekor ke kepala
     }
 
     dome(s, w) {
@@ -55,12 +54,23 @@ export class Mass {
         return this.half(s) * .85 * this.high * Math.sqrt(Math.max(0, 1 - w * w)) * Math.max(0, 1 - over * over * 1.3);
     }
 
-    out(c) {
-        const v = this.veno.spine[2], sp = Math.hypot(v.vx, v.vy), push = Math.min(.55, sp / 220) / (sp || 1);
-        const a = Math.cos(c.a), b = Math.sin(c.a);
-        const back = a - .8; // tersisir ke belakang; hanya sedikit yang menjulur ke depan
-        const x = this.dx * back - this.dy * b + v.vx * push, y = this.dy * back + this.dx * b + v.vy * push, d = Math.hypot(x, y) || 1;
-        return [x / d, y / d];
+    // Rumpun baru menyembur dari dalam tubuh; saat berjalan hampir selalu dari bagian depan.
+    _burst(c, v) {
+        const {rand} = this, p = this.veno.spine[2], front = v > 12 && rand() < .72;
+        c.s = front ? 1.5 * rand() ** 1.3 : .2 + 4.6 * rand();
+        c.w = front ? (rand() * 2 - 1) * .8 : (rand() < .5 ? -1 : 1) * (.45 + .4 * rand());
+        const tail = Math.max(0, c.s - 2.2) / 2.6; // arah terhadap hadapan tubuh
+        c.a = front ? c.w * 1.9 + (rand() - .5) * .5 : Math.sign(c.w) * (.75 + .5 * rand() + 1.2 * tail);
+        c.len = (26 + 38 * rand() ** 1.6) * (this.veno.curl > .5 ? Math.max(.7, this.spread) : this.spread) * (front ? 1.12 : 1) * (1 - .15 * this.veno.curl);
+        c.bend = rand() < .5 ? -1 : 1; c.seed = rand() * TAU;
+        c.time = clamp(34 / (v + 75), .1, .46) * (.8 + .5 * rand());
+        const [x, y] = this.at(c.s, c.w), go = c.time * .9;
+        if (this.veno.curl > .5) c.a = Math.atan2(y - this.cy, x - this.cx) - Math.atan2(this.dy, this.dx) + (rand() - .5) * .5; // meringkuk: ke segala arah
+        const ca = Math.cos(c.a), sa = Math.sin(c.a);
+        c.tx = x + (this.dx * ca - this.dy * sa) * c.len + p.vx * go; c.ty = y + (this.dy * ca + this.dx * sa) * c.len + p.vy * go;
+        c.x = c.ox = x; c.y = c.oy = y; c.u = 0; c.grow = 0; c.state = 'sembur';
+        c.live = 1.8 + 4.5 * rand();
+        for (const f of c.fibres) f.set = false;
     }
 
     get breath() { return 1 + .035 * Math.sin(this.veno.t * (this.veno.sleeping ? 1.2 : 2.2)); }
@@ -79,44 +89,48 @@ export class Mass {
         this._frame(ease(14));
         this.travel += (c2.vx * this.dx + c2.vy * this.dy) * dt + now.churn * dt * 5;
 
-        const v = Math.hypot(c2.vx, c2.vy), loose = !!veno.grab || veno.grips < 2;
+        const v = Math.hypot(c2.vx, c2.vy), ahead = c2.vx * this.dx + c2.vy * this.dy, loose = !!veno.grab || veno.grips < 2;
         for (const c of this.clumps) {
-            const [rx, ry] = this.at(c.s, c.w), len = c.len * this.spread * (1 - .35 * veno.curl);
-            const [ux, uy] = this.out(c);
+            if (c.state === 'tunggu') { if ((c.wait -= dt) > 0 || loose) { c.grow = 0; continue; } this._burst(c, v); }
+            // Tubuh berguling melewatinya: seperti roda, pangkalnya mundur setengah laju tubuh, jadi ujungnya
+            // yang menempel berpindah dari depan, ke samping, lalu tertinggal di belakang.
+            if (!loose) { c.s += ahead * dt / 19 * (c.state === 'sembur' ? .3 : .5); c.w += Math.sign(c.w) * Math.min(.06, Math.abs(ahead) * dt / 160) * (Math.abs(c.w) < .85 ? 1 : 0); }
+            const over = c.s > 4.7 || c.s < -.4;
+            c.s = clamp(c.s, 0, 5);
+            const [rx, ry] = this.at(c.s, c.w), ex = c.x - rx, ey = c.y - ry, d = Math.hypot(ex, ey) || 1;
             if (loose) { // tercabut dari permukaan: serat terseret dan menggantung oleh beratnya
-                const gx = rx + ux * len * .55 - clamp(c2.vx * .05, -38, 38), gy = ry + uy * len * .55 - clamp(c2.vy * .05, -38, 38) + 16;
-                c.x += (gx - c.x) * ease(13); c.y += (gy - c.y) * ease(13); c.k = 1; c.lift = 9;
-            } else {
-                const ax = c.x - rx, ay = c.y - ry, d = Math.hypot(ax, ay) || 1;
-                if (c.k >= 1) {
-                    c.lift *= .6;
-                    const along = (ax * ux + ay * uy) / d;
-                    // Tertinggal sejauh satu langkah, dan ruasnya sedang menjulur: angkat dan lempar ke depan.
-                    const lag = v > 6 ? ((rx + ux * len - c.x) * c2.vx + (ry + uy * len - c.y) * c2.vy) / v : 0, stride = clamp(10 + v * .16, 12, 40) * c.pace;
-                    const q = p[Math.round(c.s)], swing = Math.hypot(q.vx, q.vy) > v * .85;
-                    if (d > len * 1.5 + 8 || along < .1 || d < len * .3 || lag > stride && (swing || lag > stride * 1.6) || rand() < dt * now.restless * (v < 15 ? 1 : .3)) {
-                        c.k = 0; c.ox = c.x; c.oy = c.y; c.time = clamp(30 / (v + 45), .11, .42) * (.85 + .35 * rand()); c.ahead = v > 6 ? clamp(8 + v * .13, 0, 34) * c.pace / v : 0;
-                    }
-                }
-                if (c.k < 1) {
-                    c.k = Math.min(1, c.k + dt / c.time);
-                    const l = len, u = c.k * c.k * (3 - 2 * c.k), j = .3 * Math.sin(c.seed + this.travel * .05);
-                    c.tx = rx + (ux * Math.cos(j) - uy * Math.sin(j)) * l + c2.vx * c.ahead; c.ty = ry + (uy * Math.cos(j) + ux * Math.sin(j)) * l + c2.vy * c.ahead;
-                    c.x = c.ox + (c.tx - c.ox) * u; c.y = c.oy + (c.ty - c.oy) * u;
-                    c.lift = 13 * Math.sin(Math.PI * c.k);
-                }
+                const out = Math.sign(c.w) || 1, back = (c.s - 2.5) * -.35, l = c.len * .55;
+                const gx = rx + (this.dx * back - this.dy * out) * l - clamp(c2.vx * .05, -38, 38), gy = ry + (this.dy * back + this.dx * out) * l - clamp(c2.vy * .05, -38, 38) + 16;
+                c.x += (gx - c.x) * ease(13); c.y += (gy - c.y) * ease(13); c.grow += (1 - c.grow) * ease(8); c.state = 'tempel'; c.lift = 9;
+            } else if (c.state === 'sembur') { // melesat keluar, melambat, lalu menempel
+                c.u = Math.min(1, c.u + dt / c.time);
+                const u = 1 - (1 - c.u) ** 2.2;
+                c.x = rx + (c.tx - rx) * u; c.y = ry + (c.ty - ry) * u;
+                c.grow = u; c.lift = 12 * Math.sin(Math.PI * c.u);
+                if (c.u >= 1) { c.state = 'tempel'; c.x = c.tx; c.y = c.ty; }
+            } else if (c.state === 'tempel') { // ujungnya diam di permukaan
+                c.grow += (1 - c.grow) * ease(8); c.lift *= .6; c.live -= dt * (v > 12 ? .4 : 1) * (veno.sleeping ? .15 : 1);
+                const under = veno.curl > .8 && Math.hypot(c.x - this.cx, c.y - this.cy) < Math.hypot(rx - this.cx, ry - this.cy) + 8; // tertindih tubuh yang meringkuk
+                if (over || under || d > c.len * 1.75 + 14 || c.live < 0 || rand() < dt * now.restless * .5) { c.state = 'serap'; c.u = 0; c.time = clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; }
+            } else { // terserap: ditarik masuk, makin lama makin cepat
+                c.u = Math.min(1, c.u + dt / c.time);
+                const keep = (1 - c.u * c.u) * Math.min(1, c.ox / d);
+                c.x = rx + ex * Math.min(1, keep / Math.max(.02, c.was ?? 1)); c.y = ry + ey * Math.min(1, keep / Math.max(.02, c.was ?? 1));
+                c.was = keep; c.grow = 1 - c.u ** 3; c.lift = 5 * c.u;
+                if (c.u >= 1) { c.state = 'tunggu'; c.wait = rand() * clamp(9 / (v + 20), .03, .45); c.grow = 0; c.was = 1; continue; }
             }
-            const ex = c.x - rx, ey = c.y - ry, e = Math.hypot(ex, ey), max = len * 1.65 + 14;
-            if (e > max) { c.x = rx + ex / e * max; c.y = ry + ey / e * max; }
+            c.k = c.state === 'tempel' && !loose ? 1 : 0;
+            const live = c.k ? .12 : 1, len = c.len, qx0 = c.x - rx, qy0 = c.y - ry, qd = Math.hypot(qx0, qy0) || 1, ux = qx0 / qd, uy = qy0 / qd;
             for (const f of c.fibres) { // satu titik tengah yang tertinggal: serat kental, tidak pernah memantul
+                f.turn = (f.turn ?? f.seed) - dt * 9 * live; f.bend = (f.bend ?? 1) + ((c.k ? 1 : 1.7) - (f.bend ?? 1)) * ease(6);
                 const [fx, fy] = this.at(clamp(c.s + f.ds, 0, 5), c.w + f.dw * .5);
                 f.x0 = fx; f.y0 = fy; f.z0 = 5 + this.dome(clamp(c.s + f.ds, 0, 5), c.w + f.dw * .5) * .6;
-                const lx = c.x + f.ex - fx, ly = c.y + f.ey - fy, ll = Math.hypot(lx, ly) || 1, full = len * 1.25;
+                const lx = c.x + f.ex * c.grow - fx, ly = c.y + f.ey * c.grow - fy, ll = Math.hypot(lx, ly) || 1, full = Math.max(ll, len * 1.25 * c.grow);
                 const slack = Math.sqrt(Math.max(0, full * full - ll * ll)) * .34 * f.side * c.bend;
                 f.x1 = fx + lx * f.cut; f.y1 = fy + ly * f.cut;
                 const qx = fx + lx * .5 - ly / ll * slack + ux * 5, qy = fy + ly * .5 + lx / ll * slack + uy * 5;
                 if (!f.set) { f.mx = qx; f.my = qy; f.set = true; }
-                f.mx += (qx - f.mx) * ease(15); f.my += (qy - f.my) * ease(15);
+                f.mx += (qx - f.mx) * ease(10); f.my += (qy - f.my) * ease(10);
                 const gx = f.mx - qx, gy = f.my - qy, gd = Math.hypot(gx, gy), lim = 18;
                 if (gd > lim) { f.mx = qx + gx / gd * lim; f.my = qy + gy / gd * lim; }
             }
