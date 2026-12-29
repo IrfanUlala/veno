@@ -22,6 +22,8 @@ const ARMS = [[1, .5, .85], [1, -.75, 1], [2, 1.3, 1.1], [2, -1.6, .85], [3, 2.1
 
 // Tentakel penarik di depan, menurut simpangannya dari arah tujuan. Hanya merekalah yang memajukan badan; akar di samping menahan dan menyeimbangkan.
 const TOWS = [-.34, .3, -.04];
+// Satu ketukan jalan = satu putaran gelombang badan: memanjang sambil menjulur, lalu mengerut sambil menarik, disusul bagian belakangnya.
+const LONGEST = 2.375, LAG = .95; // saat badannya paling panjang dan mulai mengerut; tertinggalnya gelombang di tiap ruas
 const STRIDE = 80, SLACK = 150; // jangkauan penarik; panjang pegangan sebelum menegang saat diseret
 
 export class Symbiote {
@@ -31,7 +33,7 @@ export class Symbiote {
             mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false,
             act: null, lastAct: null, next: 1.5, trips: 2, cast: [], carried: [0, 0],
             focus: null, since: -9, seat: null, typing: -9, caret: null, world: null, watching: false,
-            gait: new Gait(rand), bond: new Bond(rand), gaze: [0, 0], tug: 0, fight: 0, clings: []});
+            gait: new Gait(rand), bond: new Bond(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: []});
         this.spine = Array.from({length: 6}, (_, i) => ({
             x: x - Math.cos(this.face) * GAP * (i - 2), y: y - Math.sin(this.face) * GAP * (i - 2), vx: 0, vy: 0}));
         this.arms = ARMS.map(([node, home, fat], i) => {
@@ -190,11 +192,14 @@ export class Symbiote {
         this.cast.push({at: () => [k.x, k.y], hold: 2, fat: .7, tag: 'ronta', splay: 15, root: node, on: () => { k.hit = true; }, until: () => k.off, more: {fast: 2.6}});
     }
 
+    // Jarak satu ketukan. Makin cepat, makin panjang langkahnya.
+    get wave() { return (48 + this.pace * .32) * this.beat; }
+
     // Tentakel depan bergantian menjulur ke arah tujuan, menempel, lalu badannya ditarik mendekat. Begitu kepalanya sampai, ia dilepas dan menjulur lagi;
     // tidak pernah tertinggal menyapu ke samping seperti dayung. aim: arah tujuan, atau null. tug: kuatnya tarikan saat ini, 0 sampai 1.
     _haul(dt, aim, far, b) {
         const {tows, heading, quick} = this, h = this.spine[0], c = Math.cos(heading), s = Math.sin(heading), along = m => (m.x - h.x) * c + (m.y - h.y) * s;
-        const long = Math.min(quick ? STRIDE * 1.2 : STRIDE, Math.max(38, far + 24));
+        const long = Math.min(quick ? STRIDE * 1.45 : STRIDE, Math.max(38, far + 24));
         this.tug = 0;
         for (const m of tows) if (m.grip) {
             const ahead = along(m);
@@ -207,11 +212,17 @@ export class Symbiote {
             m.x += (h.x - m.x) * near; m.y += (h.y - m.y) * near;
             if (m.k >= 1) { m.grip = true; m.held = 0; }
         }
-        if (aim === null || tows.some(m => m.on && !m.grip) || tows.some(m => m.grip && along(m) > long * .6)) return;
+        this.thrown += dt;
+        if (aim === null || tows.some(m => m.on && !m.grip)) return;
+        const go = quick ? .11 : .26, spin = this.pace * TAU / this.wave, due = LONGEST - .2 - spin * go; // berangkat lebih awal, supaya menempel tepat saat badannya paling panjang
+        const start = !tows.some(m => m.on) && (this.pace < 14 || this.thrown > .9), pivot = Math.abs(turn(aim - heading)) > .9; // baru berangkat, atau berputar di tempat: tidak menunggu ketukan
+        if (start || pivot) { if (tows.some(m => m.grip && along(m) > long * .6)) return; if (start) this.phase += turn(due - this.phase); }
+        else { const late = turn(this.phase - due); if (late < 0 || late > 1.4 || this.thrown < .5 * TAU / Math.max(1, spin)) return; }
+        this.thrown = 0; this.beat = .87 + .26 * this.rand(); // tidak ada dua ketukan yang persis sama
         const m = tows.reduce((a, q) => q.on ? a : !a || q.idle > a.idle ? q : a, null);
         for (const q of tows) q.idle = q.on ? 0 : (q.idle ?? 0) + 1;
         if (!m) return;
-        const a = heading + clamp(turn(aim - heading), -.95, .95) + m.home, go = quick ? .11 : .22, lead = this.pace * go;
+        const a = heading + clamp(turn(aim - heading), -.95, .95) + m.home, lead = this.pace * go;
         Object.assign(m, {on: true, grip: false, k: 0, time: go, held: 0, idle: 0, fx: clamp(h.x + Math.cos(a) * long + c * lead, b.x + 6, b.x + b.width - 6), fy: clamp(h.y + Math.sin(a) * long + s * lead, b.y + 6, b.y + b.height - 6)});
         if (Math.hypot(m.x - h.x, m.y - h.y) > 40) { m.x = h.x; m.y = h.y; } // sudah lama terserap: keluar dari kepala
         m.ox = m.x; m.oy = m.y;
@@ -296,7 +307,7 @@ export class Symbiote {
         // Terseret atau lepas dari permukaan: badannya lemas, jalurnya dimulai lagi dari letaknya sekarang.
         const slip = this.trail ? Math.hypot((this.mid?.x ?? core.x) - core.x, (this.mid?.y ?? core.y) - core.y) : 99;
         if (this.grab || this.grips < 2 || this.flinch > 0 || slip > 55) { this.trail = null; this.last = null; }
-        const swell = Math.min(1, this.pace / 45), amp = (this.quick ? 11 : 7) * swell;
+        const swell = Math.min(1, this.pace / 45), amp = (this.quick ? 12 : 9.5) * swell;
         if (!this.trail) {
             const n = Math.hypot(head.x - spine[1].x, head.y - spine[1].y) || 1, e = spine[5], w = Math.hypot(spine[4].x - e.x, spine[4].y - e.y) || 1;
             this.heading = Math.atan2(head.y - spine[1].y, head.x - spine[1].x);
@@ -318,15 +329,18 @@ export class Symbiote {
             this.bend += (clamp(off * 2.2, -1, 1) - this.bend) * Math.min(1, dt * 7); // berbelok pun ada awalannya
             this.heading += this.bend * (this.pace + (Math.abs(off) > 1.2 ? 34 : 10)) / tight * dt; // berbalik arah: kepalanya memutar di tempat
         }
+        // Condong ke dalam tikungan, makin cepat makin dalam (-1..1, positif ke arah belok yang positif). Berupa pegas: bobotnya terayun balik sebentar saat jalannya lurus lagi.
+        const into = goal && !loose ? this.bend * Math.min(1, this.pace / 25) * Math.min(1, .2 + this.pace / 190) : 0;
+        this.tilt += ((into - this.lean) * 70 - this.tilt * 10) * dt; this.lean = clamp(this.lean + this.tilt * dt, -1.15, 1.15);
         this.pace += (want - this.pace) * (1 - Math.exp(-dt * (this.quick ? 7 : free ? 2.2 : 9)));
-        const b = world.bounds, go = this.pace * dt * (1 + .24 * swell * Math.sin(this.phase + .6)); // menjulur, lalu massanya menyusul
+        const b = world.bounds, go = this.pace * dt * (1 + .26 * swell * Math.cos(this.phase - LONGEST - 1.3)); // badannya terbawa maju saat mengerut
        
         const nx = clamp(lead.x + Math.cos(this.heading) * go, b.x + 18, b.x + b.width - 18), ny = clamp(lead.y + Math.sin(this.heading) * go, b.y + 18, b.y + b.height - 18);
         const moved = Math.hypot(nx - lead.x, ny - lead.y);
         lead.x = nx; lead.y = ny;
         if (Math.hypot(nx - trail[1].x, ny - trail[1].y) > 5) trail.unshift({x: nx, y: ny});
         if (trail.length > 70) trail.length = 70;
-        this.phase += moved * TAU / (62 + this.pace * .42);
+        this.phase += moved * TAU / this.wave;
         if (settled && !goal) { // bergeser halus ke tengah sarang
             const dx = this.lair[0] - core.x, dy = this.lair[1] - core.y, d = Math.hypot(dx, dy) || 1, k = Math.min(40 * dt, d * dt * 2) / d;
             for (const p of trail) { p.x += dx * k; p.y += dy * k; }
@@ -334,7 +348,7 @@ export class Symbiote {
         // Letak keenam ruas di sepanjang jalur.
         const rest = []; let j = 0, run = 0;
         for (let i = 0; i < 6; i++) {
-            const s = Math.max(0, 12 + (2 + (i - 2) * gait.long) * GAP - amp * Math.sin(this.phase - i * .95)); // memendek dan memanjang di sekitar pusat massanya
+            const s = Math.max(0, 12 + (2 + (i - 2) * gait.long) * GAP - amp * Math.sin(this.phase - i * LAG)); // memendek dan memanjang di sekitar pusat massanya
             for (;;) {
                 const p = trail[j], q = trail[j + 1];
                 if (!q) { rest.push({x: p.x, y: p.y}); break; }
@@ -366,6 +380,7 @@ export class Symbiote {
 
     // Bergelantungan: letaknya ditentukan bandul, bukan jalur kepala.
     _hang(dt) {
+        this.lean *= Math.exp(-dt * 6); this.tilt = 0;
         const {act} = this, old = this.last;
         act.step(dt, this);
         const rest = act.hang(dt), v = (i, k) => old ? clamp((rest[i][k] - old[i][k]) / dt, -600, 600) : 0;
@@ -447,9 +462,10 @@ export class Symbiote {
         const {spine, arms, rand} = this, core = spine[2];
         const v = Math.hypot(core.vx, core.vy), quick = v > 105;
         let busy = arms.filter(m => !m.grip).length;
+        const march = this.pace > 20 && !this.act?.attached && !this.grab && this.gait.phase === 'jalan'; // berjalan: akar melangkah saat gelombangnya lewat di ruas tempatnya tumbuh
         for (const m of arms) {
             const r = spine[m.node], a = this.face + m.home;
-            const len = (58 + 20 * Math.sin(m.seed * 5)) * (1 - .45 * this.curl), lead = quick ? .16 : .3;
+            const len = (58 + 20 * Math.sin(m.seed * 5)) * (1 - .45 * this.curl) * (1 - .25 * this.lean * Math.sign(m.home)), lead = quick ? .16 : .3;
             const aim = () => {
                 const j = a + (rand() - .5) * .5, l = len * (.85 + .3 * rand());
                 let x = r.x + Math.cos(j) * l + clamp(core.vx * lead, -45, 45), y = r.y + Math.sin(j) * l + clamp(core.vy * lead, -45, 45);
@@ -464,7 +480,7 @@ export class Symbiote {
                 m.open += (1 - m.open) * Math.min(1, dt * 16);
                 const hx = r.x + Math.cos(a) * len, hy = r.y + Math.sin(a) * len, off = Math.hypot(m.x - hx, m.y - hy);
                 const torn = d > TEAR;
-                if (torn || busy < (quick ? 4 : 2) && (off > 44 - 26 * this.curl || m.held > 5 + m.seed && off > 14 && !this.sleeping)) {
+                if (torn || busy < (quick ? 4 : 2) && ((march ? off > (quick ? 82 : 62) || off > 22 && Math.abs(turn(this.phase - m.node * LAG - .25 * Math.sign(m.home))) < .75 : off > 44 - 26 * this.curl) || m.held > 5 + m.seed && off > 14 && !this.sleeping)) {
                     m.grip = false; busy++;
                     m.k = 0; m.held = 0; m.ox = m.x; m.oy = m.y;
                     m.wait = torn ? .12 + .2 * rand() : 0;

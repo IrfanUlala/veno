@@ -42,6 +42,45 @@ ok(drag < .01, `ujung samping menempel, tidak mengambang (${drag.toFixed(2)} px)
 ok(rolled / stuck > 1.1, `badannya menggulung melewati ujung yang menempel (${(rolled / stuck).toFixed(2)} ruas)`);
 ok(top < 75, `yang samping tetap pendek, bukan dayung (${top.toFixed(0)} px)`);
 
+// Satu ketukan: tentakel depan menempel saat badan paling panjang, ditarik saat ia mengerut, dan akar melangkah saat gelombangnya lewat.
+{
+    const foot = [], land = [], gaps = [], TAU = Math.PI * 2, mean = a => a.reduce((s, x) => s + x, 0) / a.length, same = a => Math.hypot(mean(a.map(Math.cos)), mean(a.map(Math.sin)));
+    for (let k = 1; k <= 12; k++) {
+        const v = new Symbiote(683, 400, seeded(k * 6007)); let feet = v.arms.map(a => a.grip), tows = v.tows.map(t => t.grip), last = -99;
+        for (let i = 0; i < 700; i++) {
+            v.left = 60; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds}); v.cast.length = 0;
+            const on = v.pace > 25 && v.gait.phase === 'jalan' && v.grips >= 2;
+            v.arms.forEach((a, j) => { if (feet[j] && !a.grip && on) foot.push(v.phase - a.node * .95); feet[j] = a.grip; });
+            v.tows.forEach((t, j) => { if (!tows[j] && t.grip && on) { land.push(v.phase); if (i - last < 60) gaps.push((i - last) * DT); last = i; } tows[j] = t.grip; });
+        }
+    }
+    const at = (Math.atan2(mean(land.map(Math.sin)), mean(land.map(Math.cos))) + TAU) % TAU, m = mean(gaps), loose = Math.sqrt(mean(gaps.map(g => (g - m) ** 2))) / m;
+    ok(same(land) > .75 && Math.abs(at - 2.375) < .6, `penarik menempel saat badan paling panjang (${same(land).toFixed(2)}, fase ${at.toFixed(2)})`);
+    ok(same(foot) > .5, `akar melangkah seirama gelombang (${same(foot).toFixed(2)})`);
+    ok(loose > .08 && loose < .4, `iramanya hidup, tidak seperti mesin (${(100 * loose).toFixed(0)}%)`);
+}
+
+// Menikung: bobotnya bergeser ke sisi dalam, makin cepat makin jauh; tentakel dalam memendek, yang luar menjulur menahan.
+{
+    const shift = {pelan: [], cepat: [], lurus: []}, inner = [], outer = [], mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+    for (let k = 1; k <= 12; k++) {
+        const rand = seeded(k * 7919), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand);
+        for (let i = 0; i < 800; i++) {
+            if (k % 2 && i % 90 === 0) v.feed(80 + 1200 * rand(), 90 + 620 * rand());
+            v.left = 60; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds}); r.step(DT, v); m.step(DT, r.drawn);
+            if (v.pace < 25 || v.gait.phase !== 'jalan' || v.grips < 2 || m.ball > .1) continue;
+            const p = m.at(2.5, 0), [a, b] = [v.spine[2], v.spine[3]], [nx, ny] = m.norm[2], hard = Math.abs(v.bend), side = Math.sign(v.bend);
+            const s = ((p[0] - (a.x + b.x) / 2 - m.off.x) * nx + (p[1] - (a.y + b.y) / 2 - m.off.y) * ny) * side;
+            if (hard < .1) shift.lurus.push(Math.abs(s)); else if (hard > .7) shift[v.pace > 100 ? 'cepat' : 'pelan'].push(s);
+            if (hard > .7) for (const c of m.clumps) if (!c.tow && c.state === 'tempel' && Math.abs(c.w) > .3) { const [x, y] = m.at(c.s, c.w); (Math.sign(c.w) === side ? inner : outer).push(Math.hypot(c.x - x, c.y - y)); }
+        }
+    }
+    const [slow, fast, line] = [shift.pelan, shift.cepat, shift.lurus].map(mean);
+    ok(slow > 1.5 && fast > slow * 1.3 && fast < 16, `condong ke dalam, makin cepat makin jauh (${slow.toFixed(1)} dan ${fast.toFixed(1)} px)`);
+    ok(line < slow, `lurus: tegak lagi (${line.toFixed(1)} px)`);
+    ok(mean(outer) > mean(inner) * 1.12, `sisi luar menjulur lebih panjang (${mean(outer).toFixed(0)} dan ${mean(inner).toFixed(0)} px)`);
+}
+
 // Dipegang diam lalu diayun.
 for (let k = 1; k <= 8; k++) {
     const rand = seeded(k * 104729), v = new Symbiote(683, 400, rand), r = new Reach(rand), w = {pointer: [683, 400], rects: [], bounds};

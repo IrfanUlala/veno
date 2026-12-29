@@ -534,3 +534,20 @@ Permintaan pengguna: gerak berpindah tempat yang lebih natural, tambahan ekspres
 - **Perbaikan:** pemeriksaan sebesar perubahannya, kegagalan di bagian yang tidak disentuh cukup disebut, dan yang sudah selesai ditutup sebagai selesai (`agent.js`, `loop.js`). `AGENTS.md` berisi tes per bagian. `test.js` menjaga nama warna tetap sama di lima tempat.
 - **Diulang dengan permintaan dan model yang sama (satu kali):** 191 menjadi 35 detik, 9 menjadi 5 putaran, 0,64 menjadi 0,27 dolar, dan berakhir "selesai", bukan "bertanya".
 - Warna baru: toska, jingga, mawar, limau, nila, perak.
+
+## 24. Langkah seirama gelombang badan (2026-12-30, branch `tampilan-irama-langkah`)
+
+Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`): badan memanjang sambil tentakel depan menjulur, ujungnya menempel saat badan paling panjang, badan mengerut sambil menarik, dan akar tiap ruas melangkah saat gelombangnya lewat. Panjang tiap ketukan diacak 13% ke atas dan ke bawah supaya tidak seperti mesin. Saat berputar di tempat atau baru berangkat, ketukannya tidak ditunggu.
+
+| | Lama | Baru |
+|---|---|---|
+| Akar seirama gelombang, santai (0 acak, 1 seirama) | 0,29 | 0,73 |
+| Akar seirama gelombang, bergegas | 0,22 | 0,47 |
+| Penarik menempel pada saat yang sama tiap ketukan, santai | 0,28 | 0,96 |
+| Laju santai / bergegas (px/dtk) | 53 / 173 | 50 / 172 |
+
+- Jangkauan penarik saat bergegas dipanjangkan; tanpa itu bagian jalan yang ditarik dari depan turun di bawah 70%.
+- Gulungan rumpun samping tetap (2,2 ruas) dan beban gambar tidak naik.
+- Uji irama ada di `tests/pull.js`, dan gagal pada versi lama.
+
+**Condong di tikungan** (`lean` di `symbiote.js`, dipakai di `mass.js`): bobot badan bergeser ke sisi dalam, 6,5 px saat pelan dan 9,5 px saat cepat (dulu 0), lalu terayun balik saat lurus lagi. Tentakel sisi dalam rata-rata 33 px, sisi luar 39 px (dulu 39 dan 38). Hanya bentuk massanya yang bergeser; jalur dan gaya tubuhnya tidak. Uji ada di `tests/pull.js`. Irama dan condong ini belum dinilai pengguna.

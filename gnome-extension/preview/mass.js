@@ -74,7 +74,8 @@ export class Mass {
         const h = this.half(s) * w / Math.max(.45, Math.hypot(nx, ny)); // melintang terhadap lekuk tubuh; di tikungan tajam tetap selebar tubuh
         const o = .3 + .7 * .16 * s * (5 - s); // bagian tengah paling banyak terayun
         const rock = this.swing * Math.sin(this.veno.t * 6.5 - s * 1.15); // goyangannya merambat dari kepala ke ekor
-        x += nx * (h + rock) + this.off.x * o; y += ny * (h + rock) + this.off.y * o - this.hop;
+        const lean = this.veno.lean * 16 * (.35 + .65 * .16 * s * (5 - s)) * (1 - curl); // di tikungan bobotnya bergeser ke sisi dalam, paling jauh di perutnya
+        x += nx * (h + rock + lean) + this.off.x * o; y += ny * (h + rock + lean) + this.off.y * o - this.hop;
         if (this.press > .01) { // tergencet rata di dinding jendela
             const q = this.wall, d = ((x - q.x) * q.nx + (y - q.y) * q.ny) * this.press;
             if (d < 0) { x -= q.nx * d; y -= q.ny * d; }
@@ -106,7 +107,8 @@ export class Mass {
         c.w = front ? (rand() * 2 - 1) * .8 : (rand() < .5 ? -1 : 1) * (.45 + .4 * rand());
         const tail = Math.max(0, c.s - 2.2) / 2.6; // arah terhadap hadapan tubuh
         c.a = front ? c.w * 1.7 + (rand() - .5) * .5 : Math.sign(c.w) * (.75 + .5 * rand() + 1.2 * tail);
-        c.len = (26 + 38 * rand() ** 1.6) * (this.veno.curl > .5 ? Math.max(.7, this.spread) : this.spread) * (v > 12 ? .88 : 1) * (1 - .15 * this.veno.curl);
+        c.len = (26 + 38 * rand() ** 1.6) * (this.veno.curl > .5 ? Math.max(.7, this.spread) : this.spread) * (v > 12 ? .88 * (1 - (this.veno.lean * c.w > 0 ? .55 : .25) * this.veno.lean * Math.sign(c.w)) : 1) * // di tikungan: sisi dalam pendek jadi tumpuan, sisi luar menjulur menahan
+             (1 - .15 * this.veno.curl);
         c.bend = rand() < .5 ? -1 : 1; c.seed = rand() * TAU;
         c.time = clamp(34 / (v + 75), .1, .46) * (.8 + .5 * rand());
         const [x, y] = this.at(c.s, c.w), go = c.time * .9;
@@ -185,7 +187,7 @@ export class Mass {
             } else if (c.state === 'tempel') { // ujungnya diam di permukaan
                 c.grow += (1 - c.grow) * ease(8); c.lift *= .6; c.live -= dt * (v > 12 ? .4 : 1) * (veno.sleeping ? .15 : 1);
                 const under = veno.curl > .8 && Math.hypot(c.x - this.cx, c.y - this.cy) < Math.hypot(rx - this.cx, ry - this.cy) + 8; // tertindih tubuh yang meringkuk
-                if (over || under || d > (v > 12 ? c.len * 1.45 + 14 : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
+                if (over || under || d > (v > 12 ? c.len * 1.45 + 14 - 16 * Math.max(0, this.veno.lean * Math.sign(c.w)) : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
                     c.len > 78 * now.spread || c.live < 0 || rand() < dt * now.restless * .5) { c.state = 'serap'; c.u = 0; c.time = clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; }
             } else { // terserap: ditarik masuk, makin lama makin cepat
                 c.u = Math.min(1, c.u + dt / c.time);

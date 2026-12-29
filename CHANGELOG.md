@@ -62,3 +62,5 @@
 - Veno is pulled along only by tentacles that reach ahead and stick; side ones balance, turning round takes less than half the time, it struggles while held and swung, and tendrils covering text stay put and grow after the typing
 - Six more body colours: teal, orange, rose, lime, indigo and silver
 - Veno checks its work in proportion to the change instead of running every test for a small edit
+- Veno walks to one beat: the body stretches as the front tentacle reaches, then contracts as it pulls, and each root steps as the wave passes
+- Veno leans into turns: its weight shifts inward with speed, inner tentacles shorten and outer ones reach out to brace
