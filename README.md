@@ -7,7 +7,7 @@
 **A living slime that will become your desktop AI agent.** Veno crawls around your screen, reacts to you and carries out desktop actions. It is inspired by *Physarum polycephalum*, the brainless slime mold that still finds its way.
 
 > [!NOTE]
-> Early prototype. The GNOME body works; the AI agent is not built yet.
+> Early prototype. The GNOME body and AI agent are ready to try.
 
 | Part | Status |
 |---|---|
@@ -65,7 +65,38 @@ gnome-extensions uninstall veno@venoslime   # remove
 
 ## Safety
 
-Veno only runs actions from a fixed list, never shell commands. Closing a window always asks first. The extension makes no network requests.
+The extension only runs actions from a fixed list and makes no network requests. Closing windows is always confirmed on screen.
+
+Using the computer (reading a window, clicking, typing) needs one on-screen consent, which expires after 30 unused minutes, when Veno closes, or on emergency stop. You can turn it off, or drop the consent, on the permission page. Typing into terminals is confirmed every time, buttons such as Send, Delete or Pay, unnamed buttons, unrecognised points, and Enter outside search fields, address bars and text editors are asked about in the chat, and password fields are never read or filled. To read windows, Veno turns on the desktop's accessibility service.
+
+The Veno window sends your chat, relevant memories and the contents of windows it looks at, sometimes as a screenshot, to the active brain provider. Search terms go to Brave Search and to Google in your browser. Keys are kept in the system keyring. Task mode is off by default; when on, every terminal command and file change is shown first. With `bubblewrap` installed, commands run in a sandbox: only that folder is writable, keys and browser profiles are hidden, and there is no internet unless you allow it. Without it, commands run with all your permissions. Read them before allowing them. File changes made by Veno can be undone; what a terminal command does cannot. Matching pieces of old chats and documents are also sent to the brain when Veno searches them; documents come only from folders you choose. Input for MCP tools and APIs goes to the services you register, and MCP server programs run with your permissions, outside the sandbox. Actions are logged in `~/.local/share/veno/aktivitas.jsonl` for 30 days, without typed text, window contents or file contents. `Super+Alt+Esc` stops everything.
+
+## Veno window (GNOME)
+
+Where you talk to Veno and configure everything. Press `Super+Alt+V` or click its body on the desktop to open it. The interface is in Indonesian; Veno itself can speak Indonesian, English, Javanese or Sundanese.
+
+- **Chat**: searches the web, uses apps such as Firefox for you, opens apps, switches windows and workspaces, remembers things about you, searches old chats and documents
+- **Tasks**: the brain works in one folder you choose, reading and editing files and running commands, while Veno watches and gets bored. Off by default
+- **Brain**: 9router, Anthropic, Claude (Claude Code login), Gemini, GPT, Ollama, or any provider with its own URL and token. Existing setups on the machine can be imported
+- **Abilities**: skills and plugins from Claude Code, Codex and others. Only the skills inside a plugin are supported, not its MCP servers or hooks
+- **Connections**: MCP servers and API services you register yourself
+- **Activity**: Veno's health, repeated problems, schedules and the log
+- **Requirements**: what Veno needs on this computer, what is missing and how to add it
+- **Interaction**: language, reactions to typing and the pointer, and apps to leave alone
+
+Type `/` in the chat for commands such as `/usage`, `/effort` and `/compact`. Press F1 for help.
+
+```sh
+./gnome-extension/install-symbiote.sh   # the desktop body; log out and back in
+./apps/gnome/install.sh                 # the window, added to the app menu
+```
+
+Straight from this folder, without installing:
+
+```sh
+./apps/gnome/veno          # the real window
+./apps/gnome/veno --demo   # sample content, saves nothing
+```
 
 ## Desktop app
 

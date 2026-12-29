@@ -7,7 +7,7 @@
 **Lendir hidup yang akan menjadi agent AI di desktop Anda.** Veno merayap di layar, bereaksi terhadap Anda, dan menjalankan aksi desktop. Ia terinspirasi dari *Physarum polycephalum*, jamur lendir tanpa otak yang tetap bisa menemukan jalan.
 
 > [!NOTE]
-> Masih prototipe awal. Tubuhnya di GNOME sudah berfungsi, tetapi agent AI-nya belum dibuat.
+> Masih prototipe awal. Tubuh dan agent AI-nya di GNOME sudah bisa dicoba.
 
 | Bagian | Status |
 |---|---|
@@ -65,7 +65,38 @@ gnome-extensions uninstall veno@venoslime   # hapus
 
 ## Keamanan
 
-Veno hanya menjalankan aksi dari daftar tetap, tidak pernah perintah shell. Menutup jendela selalu meminta konfirmasi. Ekstensi ini tidak mengakses jaringan.
+Ekstensinya hanya menjalankan aksi dari daftar tetap dan tidak mengakses jaringan. Menutup jendela selalu dikonfirmasi di layar.
+
+Memakai komputer (melihat isi jendela, mengklik, mengetik) butuh satu izin di layar, yang habis setelah 30 menit tidak dipakai, saat Veno ditutup, atau saat dihentikan darurat. Di halaman Izin, kemampuan ini bisa dimatikan atau dibebaskan dari izin itu. Mengetik ke terminal dikonfirmasi setiap kali, tombol seperti Kirim, Hapus, atau Bayar, tombol tanpa nama, titik yang tidak dikenali, dan Enter di luar kolom pencarian, kolom alamat, dan penyunting teks ditanyakan di obrolan, dan kolom kata sandi tidak pernah dibaca atau diisi. Untuk membaca jendela, Veno menyalakan layanan aksesibilitas desktop.
+
+Jendela Veno mengirim obrolan, ingatan yang relevan, dan isi jendela yang ia lihat, kadang berupa potret, ke penyedia otak yang aktif. Kata pencarian dikirim ke Brave Search dan ke Google di peramban Anda. Kunci disimpan di keyring sistem. Mode tugas mati sejak awal; jika dinyalakan, setiap perintah terminal dan perubahan berkas diperlihatkan dulu. Bila `bubblewrap` terpasang, perintah berjalan terkurung: hanya folder itu yang bisa diubah, kunci dan profil peramban tidak terlihat, dan tanpa internet kecuali Anda setujui. Tanpa itu, perintah berjalan dengan semua hak akses Anda. Baca dulu sebelum mengizinkan. Perubahan berkas oleh Veno bisa diurungkan, tetapi yang dilakukan perintah terminal tidak. Potongan obrolan lama dan dokumen yang cocok juga dikirim ke otak saat Veno mencarinya; dokumen hanya dari folder yang Anda pilih. Isian alat MCP dan API dikirim ke layanan yang Anda daftarkan, dan program server MCP berjalan dengan hak Anda, tanpa pengurung. Aksinya dicatat di `~/.local/share/veno/aktivitas.jsonl` selama 30 hari, tanpa teks yang diketik atau isi jendela dan berkas. `Super+Alt+Esc` menghentikan semuanya.
+
+## Jendela Veno (GNOME)
+
+Tempat Anda berbicara dengan Veno dan mengatur segalanya. Tekan `Super+Alt+V` atau klik tubuhnya di desktop untuk membukanya.
+
+- **Obrolan**: mencari di web, memakai aplikasi seperti Firefox untuk Anda, membuka aplikasi, berpindah jendela dan workspace, mengingat hal tentang Anda, mencari di obrolan lama dan dokumen
+- **Tugas**: otaknya bekerja di satu folder pilihan Anda, membaca dan mengubah berkas serta menjalankan perintah, sementara Veno menonton dan makin bosan. Mati sejak awal
+- **Otak**: 9router, Anthropic, Claude (login Claude Code), Gemini, GPT, Ollama, atau penyedia lain dengan alamat dan token sendiri. Yang sudah ada di laptop bisa diimpor
+- **Kemampuan**: skill dan plugin dari Claude Code, Codex, dan lainnya. Hanya skill di dalam plugin yang didukung, bukan server MCP atau hook-nya
+- **Sambungan**: server MCP dan layanan API yang Anda daftarkan sendiri
+- **Aktivitas**: keadaan Veno, masalah yang berulang, jadwal, dan log
+- **Kebutuhan**: apa yang diperlukan Veno di komputer ini, apa yang kurang, dan cara melengkapinya
+- **Interaksi**: bahasa Veno, reaksinya terhadap ketikan dan kursor, dan aplikasi yang tidak boleh diganggu
+
+Ketik `/` di obrolan untuk perintah seperti `/usage`, `/effort`, dan `/compact`. Tekan F1 untuk bantuan.
+
+```sh
+./gnome-extension/install-symbiote.sh   # tubuhnya di desktop; keluar lalu masuk lagi ke sesi
+./apps/gnome/install.sh                 # jendelanya, muncul di menu aplikasi
+```
+
+Langsung dari folder ini, tanpa memasang:
+
+```sh
+./apps/gnome/veno          # jendela sungguhan
+./apps/gnome/veno --demo   # contoh isi, tidak menyimpan apa pun
+```
 
 ## Aplikasi desktop
 

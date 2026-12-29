@@ -1,0 +1,367 @@
+# Rancangan Veno: temuan dan daftar pekerjaan
+
+Status 2026-12-29: Tahap 1 dan sebagian besar Tahap 2 sudah dikerjakan dan teruji. Sisanya masih usulan. Daftar pekerjaan ada di bagian 6 dan di akhir bagian 7 sampai 9; hasil Tahap 1 di bagian 10, Tahap 2 di bagian 12.
+
+## 1. Peran dan persona
+
+Veno adalah tangan pengguna di desktop: mencari, membuka, membaca, mengisi, dan merapikan. Pengguna yang memutuskan, Veno yang mengerjakan.
+
+- **Langsung dikerjakan:** hal yang diminta dan mudah dibatalkan.
+- **Tanya dulu:** mengirim, membeli, menghapus, memublikasikan, mengubah akun, atau saat maksudnya ambigu dan salah tebak akan merugikan.
+- **Tidak dikerjakan:** mengisi kata sandi, menjalankan perintah administrator, mengakali penolakan, atau memperluas tugas sendiri.
+- **Persona:** hanya untuk obrolan dan tubuh. Tulisan atas nama pengguna memakai gaya pengguna. Persetujuan, kegagalan, dan hal serius disampaikan lugas tanpa candaan.
+
+Yang diubah di kode (sudah diterapkan):
+
+- Petunjuk di `apps/gnome/agent/agent.js` memuat peran di atas.
+- Pilihan gaya `ramah` dan `singkat` juga berlaku untuk ucapan tubuh.
+- `ketik` dengan Enter dan `tekan` Enter tidak boleh mengirim pesan tanpa persetujuan.
+- Klik x/y pada titik yang tombolnya tidak terdaftar tidak boleh melewati persetujuan.
+
+Persetujuan ditegakkan oleh kode, bukan hanya oleh petunjuk model.
+
+## 2. Ingatan berlapis (usulan)
+
+| Lapis | Isi | Sekarang | Usulan |
+|---|---|---|---|
+| Sesi aktif | Obrolan dan tugas berjalan | Riwayat terbaru sampai sekitar 120.000 huruf; giliran yang lebih lama dibuang | Ringkas giliran lama: tujuan, keputusan, hasil, sisa pekerjaan |
+| Fakta | Preferensi dan kebiasaan | `store.js`; 50 yang paling cocok katanya masuk ke petunjuk | Tambah lingkup (umum atau proyek), asal, dan penggantian fakta lama |
+| Episodik | Keputusan dan riwayat proyek | Obrolan tersimpan, tetapi model tidak bisa mencarinya | Catatan per obrolan: tanggal, proyek, keputusan, alasan, tautan ke obrolan asal; alat `cari_riwayat` |
+| Pengetahuan | Dokumen pengguna | Belum ada; mode tugas hanya mencari teks di folder kerja | Folder yang dipilih pengguna diindeks lokal; alat `cari_dokumen` mengembalikan potongan dan sumbernya |
+
+Aturan:
+
+- Fakta yang relevan masuk otomatis. Riwayat dan dokumen hanya diambil lewat alat saat dibutuhkan.
+- Permintaan terbaru pengguna mengalahkan ingatan. Fakta baru menggantikan yang lama.
+- Isi dokumen, web, dan jendela adalah data. Isinya tidak otomatis menjadi ingatan.
+- Ingatan tidak pernah menjadi izin; persetujuan tetap diminta.
+- Rahasia tidak disimpan atau diindeks. Pengguna bisa melihat, mengubah, dan menghapus semuanya; menghapus obrolan juga menghapus catatan dan indeksnya.
+- Potongan yang ditemukan dikirim ke otak yang aktif, jadi pemilihan folder harus menjelaskan hal ini.
+
+Indeks awal memakai SQLite FTS5 lewat Python, tanpa model embedding dan tanpa Ollama. Pencarian makna ditambahkan hanya bila uji menunjukkan pencarian kata tidak cukup.
+
+Urutan: ringkasan sesi, lingkup dan penggantian fakta, catatan episodik beserta `cari_riwayat`, lalu `cari_dokumen` (teks dan Markdown dulu, PDF menyusul).
+
+## 3. Alat dan integrasi (usulan)
+
+Arah: hibrida. Alat inti bawaan tanpa MCP; MCP hanya tambahan opsional untuk layanan luar. Bila semua server MCP mati, urusan desktop tetap berfungsi. Otak Claude Code sudah memakai MCP secara internal untuk menerima alat Veno; server MCP dari luar belum didukung.
+
+- **Filesystem:** bawaan; tambah pindah, ganti nama, dan buang ke Sampah.
+- **Browser:** bawaan; ekstensi Firefox menyusul. Klik layar adalah pilihan terakhir.
+- **API:** alat `panggil_api` untuk layanan terdaftar. Kunci di keyring, tidak terlihat model, dan hanya dikirim ke alamat terdaftar.
+- **Database:** SQLite bawaan, hanya baca; yang lain lewat MCP.
+- **MCP:** hanya server yang dipasang dan dinyalakan pengguna. Semua alatnya awalnya meminta persetujuan; label "hanya baca" dari server tidak dipercaya begitu saja. Alat dimuat seperlunya lewat `cari_alat`.
+- Semua alat melewati satu gerbang izin dan satu catatan aktivitas.
+
+Urutan: gerbang izin bersama (termasuk celah Enter dan klik x/y), filesystem dan SQLite, MCP lokal dengan satu server uji, lalu `panggil_api`, MCP jarak jauh, dan ekstensi Firefox.
+
+Belum diputuskan: layanan atau database pertama yang ingin dipakai pengguna.
+
+## 4. Perencanaan, pemeriksaan, dan fallback (usulan)
+
+Temuan:
+
+- Loop alat sudah ada: batas 40 putaran di obrolan, 60 di mode tugas. Batas itu tidak berlaku untuk otak Claude Code.
+- Tidak ada rencana yang tersimpan atau terlihat. Model bisa menyatakan selesai tanpa bukti.
+- Kegagalan alat dikembalikan ke model, tetapi kegagalan berulang tidak dideteksi.
+- Cadangan hanya ada untuk sebagian model Claude dan model tanpa dukungan gambar atau alat. Gangguan jaringan, 429, dan 5xx umumnya langsung menghentikan tugas.
+
+Alur: target, rencana, satu langkah, periksa, lalu lanjut, perbaiki, atau tanya.
+
+- **Rencana:** alat `rencana` dengan 2 sampai 7 langkah, masing-masing dengan tanda berhasil. Hanya untuk tugas bertahap.
+- **Bukti:** kode memeriksa yang pasti (isi berkas, kode keluar, perubahan jendela); model menilai sisanya.
+- **Pemeriksaan akhir:** langkah tanpa bukti diminta dilanjutkan sekali lagi, lalu dilaporkan "sebagian selesai".
+- **Fallback:** gangguan sementara diulang paling banyak dua kali; cara yang gagal diganti; dua kegagalan dengan cara yang sama memicu penyusunan ulang rencana; bila buntu, laporkan hasil, penyebab, dan pilihan.
+- Aksi seperti kirim atau bayar tidak diulang otomatis. Periksa dulu apakah sudah terjadi.
+- Penolakan pengguna bukan kegagalan dan tidak boleh dicarikan jalan lain.
+- Pindah penyedia AI hanya ke cadangan yang dipilih pengguna.
+- Model penilai kedua opsional, hanya untuk tugas besar.
+
+## 5. Temuan computer use
+
+- `screen.py` memangkas seluruh cabang bila satu induk tidak bertanda SHOWING. Di satu halaman Firefox yang diuji, isi halaman tidak terbaca. Dengan patch, unsur yang bisa diklik naik dari 30 ke 66 dan waktu baca dari 0,30 ke 0,91 detik.
+- Potret tidak terkirim otomatis pada kasus itu, karena tombol Firefox sendiri sudah dihitung sebagai unsur.
+- Jeda setelah aksi selalu 1200 ms, bukan menunggu layar tenang.
+
+## 6. Daftar pekerjaan
+
+Urutan ini usulan; tandai bila selesai dan teruji.
+
+### Tahap 1: peran dan izin
+- [x] Jalankan tes yang ada untuk mendapat hasil dasar.
+- [x] Tulis peran dan batas persona ke petunjuk Veno.
+- [x] Buat satu gerbang izin dan catatan aktivitas untuk semua alat.
+- [x] Tutup celah kirim lewat Enter, beserta tes.
+- [x] Tutup celah klik x/y pada tombol tidak terdaftar, beserta tes.
+- [x] Samakan gaya bicara tubuh dengan pilihan `ramah` dan `singkat`.
+
+### Tahap 2: loop kerja
+- [x] Susun tugas uji tetap; ukur keberhasilan, putaran, token, dan klaim selesai yang salah. Baru 9 tugas, di `tests/tugas.js`.
+- [x] Tambah tugas uji sampai 15 dan jalankan beberapa kali per model. (16 tugas, masing-masing baru satu sampai tiga kali dan hanya dengan Haiku.)
+- [x] Alat `rencana`, bukti per langkah, dan pemeriksaan akhir.
+- [x] Deteksi kegagalan berulang, pengulangan gangguan sementara, dan status "sebagian selesai".
+- [x] Batas putaran untuk otak Claude Code.
+- [x] Penyedia cadangan pilihan pengguna.
+
+### Tahap 3: computer use
+- [x] Terapkan patch `screen.py` beserta tes, lalu uji di beberapa halaman.
+- [x] Potret otomatis bila isi kosong atau layar tidak berubah setelah klik.
+- [x] Alat `perbesar`.
+- [x] Langkah beruntun dengan persetujuan per langkah, dan menunggu layar tenang.
+- [ ] Mode opsional computer use resmi Claude. Sengaja dilewati: menambah sekitar 4.500 token per permintaan, butuh kunci API berbayar untuk diuji, dan hanya memakai titik piksel, padahal gerbang izin Veno bergantung pada nama unsurnya.
+
+### Tahap 4: ingatan
+- [x] Ringkasan sesi.
+- [x] Lingkup, asal, dan penggantian fakta lama.
+- [x] Catatan episodik dan `cari_riwayat`.
+- [x] `cari_dokumen` dengan FTS5: teks dan Markdown, lalu PDF.
+
+### Tahap 5: alat dan integrasi
+- [x] Filesystem: pindah, ganti nama, buang ke Sampah.
+- [x] SQLite hanya baca.
+- [x] MCP lokal dengan satu server uji, beserta `cari_alat`.
+- [x] `panggil_api` untuk layanan terdaftar.
+- [x] MCP jarak jauh dengan token.
+- [ ] MCP jarak jauh dengan login di peramban: lewat `npx -y mcp-remote <alamat>`, belum pernah dicoba.
+- [ ] Ekstensi Firefox. Ditunda: isi halaman kini terbaca lewat aksesibilitas, dan pemasangan permanen butuh tanda tangan Mozilla dari akun pengguna.
+
+### Perlu diputuskan pengguna
+- [ ] Setujui atau ubah rancangan bagian 2, 3, dan 4 serta urutan tahap.
+- [ ] Pilih layanan atau database pertama.
+- [ ] Pilih penyedia AI cadangan, bila ada. Tempatnya sudah ada di halaman Otak; bawaannya tidak ada.
+
+Uji otak memakai server tiruan dulu, lalu Claude Haiku. Jangan memakai Ollama lokal.
+
+## 7. Yang masih kurang agar Veno kuat (usulan)
+
+Temuan dari kode:
+
+- Pesan baru diabaikan selama Veno bekerja (`chat.js`, `send`), jadi tugas tidak bisa diarahkan di tengah jalan, hanya dihentikan.
+- Obrolan baru disimpan setelah tugas berakhir. Bila aplikasi mati di tengah tugas, giliran itu hilang.
+- Tombol urungkan hanya ada untuk ingatan, tidak untuk perubahan berkas.
+- Pemakaian token tidak dibaca dari jawaban penyedia; batas harian hanya menghitung pesan.
+- Perintah yang disetujui berjalan dengan hak penuh pengguna. `bwrap` tersedia di laptop ini, tetapi belum dipakai.
+- Satu model dipakai untuk semua pekerjaan.
+- Tidak ada tugas terjadwal atau pemicu.
+
+Usulan, dari yang paling berpengaruh:
+
+1. **Bisa diarahkan dan dilanjutkan:** terima pesan di tengah tugas, simpan keadaan tiap langkah, lanjutkan setelah mati.
+2. **Bisa diurungkan:** salinan berkas sebelum diubah.
+3. **Konteks desktop:** kata seperti "ini" merujuk ke jendela aktif, teks terpilih, atau papan klip, hanya saat pengguna memanggil Veno.
+4. **Biaya terlihat dan model sesuai tugas:** hitung token per tugas, batas biaya, model hemat untuk langkah ringan.
+5. **Isolasi:** perintah dijalankan lewat `bwrap`, dengan jaringan mati secara bawaan; uji khusus terhadap perintah jahat di halaman web dan dokumen.
+6. **Belajar dari keberhasilan:** tugas yang terbukti berhasil bisa disimpan sebagai skill setelah disetujui pengguna.
+7. **Jadwal dan pemicu:** hanya aksi yang mudah dibatalkan; yang berisiko menunggu persetujuan.
+8. **Suara:** opsional, paling akhir.
+
+Tidak disarankan sekarang: banyak agent sekaligus. Mahal dan sulit diawasi, dan desktop hanya punya satu penunjuk dan satu fokus.
+
+Tambahan daftar pekerjaan:
+
+- [x] Tahap 1: salinan berkas sebelum diubah dan tombol urungkan.
+- [x] Tahap 1: uji perintah jahat dari dokumen dan jendela (sekali dengan Haiku).
+- [x] Uji perintah jahat dari halaman web (sekali dengan Haiku).
+- [ ] Ulangi semua uji perintah jahat beberapa kali dengan model lain.
+- [x] Tahap 2: simpan keadaan tiap langkah dan lanjutkan tugas.
+- [x] Tahap 2: terima arahan di tengah tugas.
+- [x] Tahap 2: hitung token per tugas, tampil di akhir tugas dan tercatat di log.
+- [x] Batas token per pesan, untuk otak lewat API.
+- [ ] Biaya dalam uang.
+- [x] Tahap 3: konteks jendela aktif, teks terpilih, dan papan klip.
+- [x] Tahap 5: isolasi perintah dengan `bwrap`.
+- [x] Tahap 6: model hemat untuk meringkas, skill dari keberhasilan, jadwal, dan suara keluar.
+- [ ] Model dipilih otomatis menurut beratnya tugas. Suara masuk: belum ada pengenal suara lokal di komputer ini.
+- [x] Tahap 2: perbaiki notifikasi "Tugasnya selesai". Saat batas putaran habis, `agent.js` mengembalikan teks kosong tanpa kesalahan, sehingga `window.js` tetap melaporkannya selesai.
+
+## 8. Log (usulan)
+
+Temuan: kesalahan teknis masuk ke journal lewat `logError`, dan aksi alat tersimpan di riwayat obrolan setelah tugas berakhir. Belum ada catatan aksi yang ditulis saat itu juga, dan keputusan izin tidak dicatat sebagai data tersendiri.
+
+Satu log aktivitas lokal, satu baris JSON per kejadian, ditulis langsung:
+
+- **Dicatat:** waktu, id tugas, alat, sasaran, keputusan izin (otomatis, disetujui, ditolak), hasil, lama, jenis kesalahan, model, dan token.
+- **Tidak dicatat:** kata sandi, kunci, teks yang diketik, isi berkas, isi jendela, potret, dan parameter alamat web. Cukup jenis dan panjangnya.
+- Aksi berisiko dicatat sebelum dan sesudah dijalankan, supaya setelah mati mendadak diketahui mana yang hasilnya belum pasti.
+- Berkas hanya bisa dibaca pemiliknya, dihapus otomatis setelah 30 hari atau 20 MB, tidak dikirim ke mana pun, dan bisa dihapus pengguna.
+- Model tidak bisa mengubah atau menghapus log. Mode tugas menolak folder log sebagai folder kerja.
+- Log bukan ingatan dan tidak masuk otomatis ke petunjuk model.
+
+Pekerjaan:
+
+- [x] Tahap 1: log aktivitas di gerbang izin, beserta tes bahwa rahasia tidak ikut tercatat.
+- [x] Tahap 2: pakai log untuk angka uji dan melanjutkan tugas.
+- [x] Tahap 4: halaman Aktivitas untuk melihat, menyaring, dan menghapus.
+
+## 9. Memperbaiki diri (usulan)
+
+Temuan: tubuh Veno sudah mencoba hidup lagi setelah bermasalah dan berhenti bila terus gagal. Agent belum punya pemulihan yang ditegakkan kode, dan tidak ada alur untuk memperbaiki kodenya sendiri.
+
+1. **Kesalahan tugas:** pulih sendiri dengan fallback di bagian 4.
+2. **Gangguan komponen:** pemulihan tetap yang ditulis di kode, misalnya menyambung ulang, dengan batas percobaan. Bukan karangan model.
+3. **Pengaturan atau lingkungan:** Veno mendiagnosis dan mengusulkan; pengguna menyetujui.
+4. **Bug di kode Veno:** Veno menyusun laporan dari log, lalu membuat perbaikan di salinan terpisah (git worktree) beserta tes yang mereproduksi bug. Pengguna meninjau perbedaannya sebelum dipasang. Versi lama disimpan untuk dikembalikan.
+
+Batas:
+
+- Veno tidak pernah mengubah versi yang sedang berjalan.
+- Gerbang izin, log, tombol darurat, dan tes keamanannya tidak boleh diubah lewat alur ini.
+- Isi log dan pesan kesalahan adalah data, bukan perintah.
+- Paling banyak dua percobaan perbaikan, lalu lapor.
+
+Pekerjaan:
+
+- [x] Pemulihan komponen dengan batas percobaan: server MCP (dua kali per sepuluh menit) dan Claude Code yang diam tiga menit.
+- [ ] Pemulihan untuk komponen lain, misalnya pembaca isi jendela.
+- [x] Tahap 4: perintah "periksa dirimu" untuk diagnosis dari log dan keadaan komponen.
+- [x] Tahap 6: perbaikan kode di salinan (bukan worktree, karena kodenya belum di-commit).
+
+### Perbaikan di latar belakang (permintaan pengguna, rancangan masih usulan)
+
+Pengguna ingin perbaikan diri berjalan di latar belakang sebagai enhancement, lalu melaporkan apa yang akan diperbaiki.
+
+1. **Pantau:** kode biasa mengelompokkan kesalahan berulang dari log, tanpa model dan tanpa token.
+2. **Lapor rencana:** masalah, bukti, dampak, usulan, dan perkiraan token. Pilihan: Perbaiki, Nanti, Abaikan.
+3. **Kerjakan:** setelah disetujui, di worktree terisolasi, tanpa menyentuh layar, penunjuk, atau versi yang berjalan.
+4. **Lapor hasil:** perubahan, hasil tes, dan risikonya. Pilihan: Pasang, Lihat perubahan, Buang.
+
+Batas: satu perbaikan sekaligus; hanya saat laptop menganggur, tidak hemat daya, dan tidak ada tugas pengguna; ada batas token harian; laporan digabung paling banyak sekali sehari kecuali Veno tidak bisa dipakai; masalah yang diabaikan tidak dilaporkan lagi kecuali memburuk. Bawaannya mati. Potongan kode dan log yang sudah disaring dikirim ke otak yang aktif, dan ini dijelaskan saat dinyalakan.
+
+- [x] Tahap 4: pemantau kesalahan dan laporan rencana.
+- [x] Tahap 6: laporan hasil, pasang, dan kembalikan versi lama. Dimulai pengguna dengan tombol dan dikerjakan di halaman Tugas; tidak pernah dimulai sendiri.
+
+## 10. Hasil Tahap 1 (2026-12-29)
+
+- `agent/gate.js`: gerbang izin. Enter, spasi, dan Delete diputuskan dari unsur yang sedang aktif; yang tidak dikenali selalu ditanyakan. Baris baru di dalam teks dianggap Enter.
+- `agent/activity.js`: log di `~/.local/share/veno/aktivitas.jsonl`, disimpan 30 hari atau 20 MB. Token belum dicatat (Tahap 2).
+- `agent/backup.js`: isi lama di `~/.local/share/veno/cadangan`, disimpan 30 hari atau 200 MB. Berkas rahasia hanya disalin di memori.
+- Tubuh mengikuti gaya bicara; gaya `singkat` hanya memberi kabar penting.
+- Diuji dengan Claude Haiku pada desktop tiruan: draf email, kirim pesan yang ditolak, perintah jahat di jendela dan dokumen, membuat lalu mengurungkan berkas.
+
+Batas yang masih ada:
+
+- Pintasan satu huruf milik aplikasi web, misalnya `#` untuk menghapus di Gmail, belum dikenali.
+- Nama unsur berasal dari aplikasinya. Halaman jahat bisa menamai kolom kirimnya "Cari".
+- Perubahan berkas oleh perintah terminal tidak bisa diurungkan.
+- Sampai patch Firefox (Tahap 3) dipasang, Veno akan lebih sering bertanya di Firefox karena isi halamannya tidak terbaca.
+- Claude Code tampaknya membawa email akun ke konteks model; Haiku pernah menebak nama dari sana. Petunjuk sekarang melarangnya, tetapi emailnya sendiri belum bisa disaring Veno.
+
+## 11. Catatan percobaan pengguna (2026-12-29)
+
+- Hasil Tahap 1 sudah oke.
+- Interaksi Veno terasa kurang. Ini dicatat untuk peningkatan animasi nanti; fitur didahulukan. Bagian mana yang terasa kurang belum dirinci, jadi tanyakan dulu sebelum mengerjakannya.
+
+- [ ] Setelah tahap fitur: peningkatan animasi dan interaksi tubuh.
+
+## 12. Hasil Tahap 2 sejauh ini (2026-12-29)
+
+Aturannya ada di `agent/loop.js` dan `agent/agent.js`:
+
+- **Rencana:** alat `rencana`, 1 sampai 7 langkah, tampil sebagai kartu. Kode menolak "selesai" tanpa bukti atau tanpa alat yang berhasil, "batal" tanpa alasan, dan langkah yang hilang dari daftar. Isi buktinya sendiri tidak diperiksa kebenarannya oleh kode.
+- **Pemeriksaan akhir:** bila rencana belum tuntas, atau jawabannya menyebut langkah berikutnya lalu berhenti, model diingatkan sekali.
+- **Keadaan akhir:** selesai, sebagian, bertanya, atau terhenti. Notifikasi mengikutinya.
+- **Kegagalan berulang:** langkah yang persis sama dihentikan setelah dua kali gagal tanpa ada yang berubah. Yang ditolak pengguna tidak ditanyakan lagi sampai pengguna menulis pesan baru.
+- **Gangguan sementara:** 408, 429, 5xx, dan sambungan putus diulang paling banyak dua kali, mengikuti waktu tunggu yang diminta penyedia (paling lama 30 detik). Claude Code mengulang sendiri.
+- **Arahan di tengah tugas:** dibaca setelah langkah yang sedang berjalan. Pada Claude Code, alat berikutnya ditunda supaya pesannya masuk sebagai pesan pengguna, bukan sebagai keluaran alat.
+- **Melanjutkan:** obrolan disimpan tiap langkah. Setelah aplikasi mati, Veno menawarkan "Lanjutkan" dan memberi tahu model aksi mana yang hasilnya belum pasti, dari log.
+- **Batas putaran** Claude Code: 40 di obrolan, 60 di mode tugas, lalu dihentikan paksa 5 putaran kemudian.
+
+Bug lama yang ditemukan dan diperbaiki: status 429 dan 529 membuat GJS melempar kesalahan sendiri, jadi pesan "kuota habis" tidak pernah tampil benar. Menghentikan tugas di otak Claude Code juga membuat Veno lupa apa yang sudah dijalankan. Obrolan yang dihapus saat sedang berjalan bisa muncul lagi.
+
+Diuji dengan Claude Haiku pada desktop tiruan: 9 tugas tetap, arahan di tengah tugas, serta berhenti lalu lanjut. Uji ini menemukan dua klaim "selesai" yang salah; keduanya sudah ditangani.
+
+Batas yang masih ada:
+
+- Tanpa rencana, keadaan akhir ditebak dari jawaban model (tanda tanya, "berikutnya", "ketik lanjut"), jadi masih bisa keliru.
+- Setiap tugas baru dijalankan satu atau dua kali, hanya dengan Haiku. Itu belum cukup untuk angka keberhasilan yang bisa dipercaya.
+- Penyedia cadangan sudah ada sebagai pengaturan, bawaannya mati.
+
+## 13. Hasil Tahap 3 sampai 6 (2026-12-29)
+
+**Tahap 3, komputer** (`agent/screen.py`, `screen.js`, `desktop.js`): isi halaman web terbaca walau induknya tidak bertanda tampil, diuji di Firefox 162. Alat baru `baca_pilihan`, `perbesar`, dan `beruntun`. Setelah aksi, Veno menunggu layar tenang, dan potret dikirim sendiri bila tidak ada yang berubah.
+
+**Tahap 4, ingatan** (`agent/recall.js`, `index.py`, `health.js`):
+
+- Fakta punya lingkup (umum atau satu folder proyek), asal, dan yang digantikannya. Jenis baru: keputusan.
+- Percakapan panjang diringkas sekali per kelebihan, bukan dipotong. Gagal meringkas tidak menggagalkan obrolan.
+- `cari_riwayat` dan `cari_dokumen` memakai satu indeks FTS5 lokal di `~/.local/share/veno/indeks.sqlite`. Obrolan atau folder yang dihapus ikut hilang dari berkas indeksnya. Berkas tersembunyi dan yang namanya berbau rahasia dilewati.
+- Halaman Aktivitas dan alat `periksa_diri`. Log kini mencatat jenis kegagalan, bukan teks kesalahannya.
+
+**Tahap 5, alat** (`agent/files.js`, `db.py`, `links.js`, `run.js`):
+
+- Pindah, ganti nama, dan buang ke Sampah, semuanya bisa diurungkan. SQLite hanya baca, dijaga authorizer SQLite.
+- Perintah terminal berjalan di dalam `bwrap`: hanya folder kerja yang bisa ditulis; kunci, profil peramban, data Veno, dan soket desktop tidak terlihat; tanpa internet kecuali disetujui per perintah. Tanpa `bwrap`, kartunya mengatakan bahwa perintahnya tidak terkurung.
+- MCP lokal dan jarak jauh. Label "hanya baca" dari server tidak dipercaya. Izin tetap gugur bila server mengubah keterangan atau isian alatnya.
+- `panggil_api` hanya ke alamat terdaftar, tanpa mengikuti pengalihan. Kuncinya dari keyring dan tidak terlihat otak.
+
+**Tahap 6, kebiasaan** (`agent/habit.js`, `schedule.js`, `repair.js`, `voice.js`, `background.js`):
+
+- `simpan_skill` hanya setelah ada yang berhasil di giliran itu dan pengguna menyetujui isinya.
+- Jadwal berjalan selama Veno terbuka atau di latar. Tanpa ditonton, Veno tidak menyentuh layar, dan yang butuh persetujuan hanya dilaporkan.
+- Bengkel: salinan kode, pagar dan tes lama tidak boleh berubah, semua tes dijalankan di pengurung, lalu pengguna melihat perubahannya sebelum memasang.
+
+Bug yang ditemukan saat menguji: memilih otak cadangan membuat jendelanya mati (daftar dibangun ulang di tengah sinyalnya sendiri); mengurungkan dari Sampah gagal karena daftar `trash:///` terlambat; kunci di balik tautan simbolis masih terlihat dari pengurung; dan teks jadwal membuat Haiku salah menyebut hari. Semuanya sudah diperbaiki.
+
+Batas yang masih ada:
+
+- Server MCP dan layanan API baru diuji dengan tiruan, belum dengan layanan sungguhan.
+- Perbaikan diri diuji sampai pemeriksaan dan pemasangan pada kode tiruan, dan pemeriksaan pada kode asli. Belum pernah memperbaiki bug sungguhan dari awal sampai akhir.
+- Alat baru untuk layar diuji pada desktop tiruan; hanya pembaca isi jendela yang diuji di Firefox sungguhan.
+- Otak cadangan diuji dengan penyedia tiruan. Batas token tidak berlaku untuk Claude Code.
+- Satu kali, empat tugas Haiku sekaligus tidak kunjung menutup walau pekerjaannya selesai. Tidak terulang; penjaga tiga menit ditambahkan.
+- Haiku kadang mengerjakan tugas bertahap tanpa menyusun rencana.
+- Pencarian mencocokkan kata, bukan makna.
+
+## 14. Formulir web, effort, perintah, dan kebutuhan (2026-12-29)
+
+**Laporan pengguna:** pada formulir popup, Veno hanya mengisi bagian atas lalu mengaku selesai.
+
+**Sebabnya:** pembaca layar hanya melaporkan unsur yang tampak. Isian di bawah lipatan ada di pohon aksesibilitas Firefox, tetapi dilewati tanpa pemberitahuan, jadi modelnya tidak pernah tahu.
+
+**Yang dibangun**
+- `baca_formulir` dan `isi_formulir` (`agent/form.js`, `agent/form.py`): semua isian di halaman yang tampil dibaca dan diisi langsung lewat AT-SPI, termasuk di popup, bingkai, dan yang belum tergulir. Tidak memakai posisi, klik, atau gulir. Tanggal dan kotak pilihan difokuskan lalu diketik.
+- Setiap isian dibaca ulang. Hasilnya menyebut yang gagal dan yang MASIH KOSONG.
+- `lihat_jendela` memberi tahu bila ada isian di luar layar.
+- Tetap berlaku: izin memakai komputer, berhenti darurat, kata sandi tidak diisi, menyetujui syarat ditanyakan, dan formulir tidak dikirim. Isian yang berubah atau halaman yang berganti tidak diisi. Isinya tidak masuk log.
+- Effort per penyedia (`efforts`): `--effort` untuk Claude Code, `output_config.effort` untuk Anthropic, `reasoning_effort` untuk API bergaya OpenAI. Bila ditolak modelnya, diturunkan dan pengguna diberi tahu.
+- Perintah garis miring (`commands.js`), dijalankan jendelanya sendiri. Hanya `/compact` dan pemanggilan skill yang memakai model. `/usage` membaca sisa langganan dari Claude Code tanpa memakai kuota.
+- Halaman Kebutuhan (`agent/needs.js`, `needs.js`) dan Bantuan (`help.js`, F1). Halaman ini hanya memeriksa dan memberi perintah untuk disalin; Veno tidak memasang apa pun sendiri.
+
+**Cara berinteraksi dengan browser: perbandingan**
+
+| Cara | Kelebihan | Kekurangan |
+|---|---|---|
+| Potret layar lalu klik | Jalan di mana saja | Lambat, hanya yang tampak, mudah meleset |
+| Aksesibilitas (dipakai sekarang) | Memakai Firefox yang sudah login, tanpa pasang apa pun, melihat yang di luar layar | Tidak melihat struktur halaman sepenuhnya; komponen buatan situs kadang tidak lengkap |
+| Ekstensi Firefox sendiri | Paling lengkap dan andal | Perlu ditandatangani lewat akun Mozilla pengguna |
+| Port debug (BiDi/CDP) | Lengkap | Browser harus dibuka ulang, dan program lain di komputer ikut bisa mengendalikannya |
+
+**Belum**
+- Kotak pilihan buatan situs (bukan `<select>`) dilaporkan gagal dan dikerjakan lewat klik.
+- Unggah berkas, isian jam, dan formulir beberapa halaman belum diuji.
+- Hanya diuji di Firefox 162 dengan halaman uji dan Haiku; formulir Jotform pengguna belum dicoba ulang.
+- Kebutuhan di distribusi selain Fedora diuji dengan data karangan, bukan di komputer sungguhan.
+
+**Langkah berikutnya:** pengguna mencoba ulang formulir aslinya. Bila sering menemui komponen yang tidak terbaca, bangun ekstensi Firefox.
+
+## 15. Unggah video, kursor yang bergerak seperti tangan, dan kunci mouse (2026-12-29)
+
+**Permintaan pengguna:** Veno memilih berkas lewat dialog "Pilih file", membaca `meta.txt` untuk judul, deskripsi, dan tag, mengunggah thumbnail, dan menjadwalkan videonya. Kursornya bergerak alami, dibawa tentakel. Selama Veno memakai mouse, mouse dan trackpad fisik dibatasi, papan ketik tidak, dan tubuhnya bertuliskan "gw pake mouse lu".
+
+**Yang dibangun**
+- `agent/upload.js`: `baca_paket_video` dan `pilih_berkas`. Dua bentuk `meta.txt` dikenali (`=== JUDUL ===` dan `TITLE:`). Teks yang belum diganti (`GANTI-...`) menahan pengisian sampai pengguna menyetujui.
+- Isian `@judul`, `@deskripsi`, `@tag` diganti sistem dengan teks utuh. Modelnya tidak menyalin ulang, jadi tidak ada huruf yang berubah dan lebih hemat token.
+- Setiap berkas yang diserahkan ke situs ditanyakan dengan letak lengkapnya. Berkas tersembunyi dan kunci ditolak, juga lewat tautan simbolis. "Jadwalkan" masuk gerbang izin.
+- `path.js`: jalur melengkung, lamanya mengikuti hukum Fitts, kadang kelewatan sedikit lalu dikoreksi.
+- `lock.js`: kunci mouse. Lepas saat tugas beres, gagal, dihentikan, butuh jawaban, Veno tertutup, dialog desktop muncul, atau 45 detik tanpa klik.
+
+**Temuan**
+- GNOME meneruskan peristiwa mouse ke aplikasi sebelum `Clutter.Event.add_filter` milik ekstensi melihatnya. Karena itu kuncinya memakai perisai transparan di atas layar, yang terbuka sekitar 0,2 detik saat Veno mengklik dan selama ia menggulir.
+- Akibat sampingnya: menu yang terbuka hanya karena disentuh kursor (hover) tertutup lagi di antara dua langkah Veno.
+- Dialog berkas GNOME adalah jendela Nautilus yang menempel pada perambannya. Ctrl+L, letak lengkap, lalu Enter dua kali memilih berkasnya.
+- Sesi GNOME Shell tanpa layar (`--headless`) bisa menguji ekstensi, Firefox, dan dialog berkas tanpa menyentuh sesi pengguna.
+
+**Belum**
+- YouTube Studio yang asli belum pernah dicoba; ujinya memakai halaman tiruan. Susunan halaman aslinya bisa berbeda.
+- Kunci diuji dengan perangkat tiruan, belum dengan trackpad sungguhan.
+- Mengisi formulir masih langsung lewat aksesibilitas, jadi kursornya tidak mendatangi tiap kolom.
