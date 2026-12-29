@@ -419,3 +419,23 @@ Batas yang masih ada:
 - Satu tugas sekaligus di halaman Tugas. Penyelidik tidak bisa mengubah berkas.
 - Tidak ada versi terminal, sambungan ke editor, atau hook seperti di Claude Code.
 - Veno harus berjalan di komputer ini; Hermes bisa tinggal di server.
+
+## 19. Kekurangan yang dicatat, dan rencana berikutnya (2026-12-30)
+
+**Kalah dari Claude Code**
+- [ ] Beberapa tugas sekaligus. Diminta pengguna, dikerjakan berikutnya.
+- Sambungan ke editor (ekstensi VS Code atau JetBrains): tidak dibuat, atas keputusan pengguna.
+- [ ] Hook: perintah milik pengguna yang selalu dijalankan pada kejadian tertentu. Dicatat, belum dijadwalkan.
+- [ ] Versi terminal. Dilewati dulu atas keputusan pengguna.
+
+**Kalah dari Hermes Agent.** Pengguna memutuskan ini cukup untuk sekarang.
+- [ ] Tinggal di server, sehingga tetap jalan saat laptop mati.
+- [ ] Layanan pesan selain Telegram, serta foto dan pesan suara dari Telegram.
+
+**Arahan pengguna:** yang utama fungsinya, perbaikan diri (Veno, alur kerja, dan kerangka agent), dan hasil yang layak dipakai profesional dengan model gratis maupun berbayar.
+
+**Disetujui pengguna 2026-12-30, dikerjakan berurutan**
+1. Kerangka untuk semua model: tes ukur, penyesuaian per model, dan pemeriksaan hasil yang ditegakkan kode. Saat ini mode tugas memberi semua model 40 alat, sekitar 22.000 huruf bersama petunjuknya.
+2. Undo per berkas, kembali ke pesan tertentu, dan redo.
+3. Beberapa tugas sekaligus. Mesinnya sudah memisahkan percakapan (`agent.live`, `agent.runs`); yang membatasi adalah `chat.js` yang hanya memegang satu percakapan per halaman, dan layar yang dipakai bersama.
+4. Belajar dari pekerjaan: pelajaran dari koreksi pengguna dan hasil tes, yang diukur manfaatnya.
