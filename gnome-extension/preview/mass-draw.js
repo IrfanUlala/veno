@@ -3,15 +3,15 @@
 import {NEST, LAIR} from './nest.js';
 import {NODES} from './reach.js';
 
-let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0);
+let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0), whole = new Uint32Array(0);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Arah cahaya dari kiri atas, dan arah pantulannya ke mata.
 const LX = -.46, LY = -.62, LZ = .635, HX = -.255, HY = -.343, HZ = .904;
 
 function begin(x, y, w, h) {
     X0 = x; Y0 = y; W = w; H = h;
-    if (depth.length < w * h) { depth = new Float32Array(w * h); out = new Uint8ClampedArray(w * h * 4); }
-    depth.fill(-1e3, 0, w * h); out.fill(0, 0, w * h * 4);
+    if (depth.length < w * h) { depth = new Float32Array(w * h); out = new Uint8ClampedArray(w * h * 4); whole = new Uint32Array(out.buffer); }
+    depth.fill(-1e3, 0, w * h); whole.fill(0, 0, w * h);
 }
 
 // lit: terang dasar, wet: kuat kilap. Kilap dipecah oleh pemanggil supaya tampak basah, bukan plastik.
@@ -22,30 +22,45 @@ function tube(ax, ay, az, ra, bx, by, bz, rb, lit, wet, wet0 = wet) {
     const y0 = Math.max(0, Math.floor(Math.min(ay, by) - pad)), y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by) + pad));
     if (x0 > x1 || y0 > y1) return;
     const dx = bx - ax, dy = by - ay, inv = 1 / (dx * dx + dy * dy + 1e-6), dr = rb - ra, dz = bz - az, dw = wet - wet0;
-    const slope = Math.abs(dy) > .01 ? dx / dy : 0, half = slope || Math.abs(dy) > .01 ? pad * Math.sqrt(1 + slope * slope) : 1e9;
+    const len2 = dx * dx + dy * dy, steep = Math.abs(dy) > .01, slope = steep ? dx / dy : 0, half = steep ? pad * Math.sqrt(1 + slope * slope) : 1e9;
+    // Kapsulnya muat dalam satu lingkaran; irisannya dengan pita garis memberi batas tiap baris yang rapat.
+    const cx = (ax + bx) / 2, cy = (ay + by) / 2, R = Math.sqrt(len2) / 2 + pad, R2 = R * R, top = Math.max(az, bz, az - 4 * dz, az + 5 * dz) + pad;
     for (let j = y0; j <= y1; j++) {
-        const py = j - ay, mid = ax + py * slope; // hanya piksel di sekitar garisnya
-        const i0 = Math.max(x0, Math.floor(mid - half)), i1 = Math.min(x1, Math.ceil(mid + half));
+        const py = j - ay, mid = ax + py * slope, h2 = R2 - (j - cy) * (j - cy);
+        if (h2 <= 0) continue;
+        const h = Math.sqrt(h2), i0 = Math.max(x0, Math.ceil(Math.max(mid - half, cx - h))), i1 = Math.min(x1, Math.floor(Math.min(mid + half, cx + h)));
         for (let i = i0, n = j * W + i0; i <= i1; i++, n++) {
-            const px = i - ax;
-            const run = (px * dx + py * dy) * inv; // tidak dijepit: tinggi ruas menyambung mulus ke ruas berikutnya
-            const base = az + dz * (run < -4 ? -4 : run > 5 ? 5 : run);
-            if (base + pad <= depth[n]) continue; // pasti tertutup serat lain
-            let t = run;
-            t = t < 0 ? 0 : t > 1 ? 1 : t;
-            const ex = px - dx * t, ey = py - dy * t, r = ra + dr * t, e2 = ex * ex + ey * ey, lim = r + .5;
+            const deep = depth[n];
+            if (top <= deep) continue; // pasti tertutup serat lain
+            const px = i - ax, run = (px * dx + py * dy) * inv; // tidak dijepit: tinggi ruas menyambung mulus ke ruas berikutnya
+            const t = run < 0 ? 0 : run > 1 ? 1 : run, ex = px - dx * t, ey = py - dy * t, r = ra + dr * t, e2 = ex * ex + ey * ey, lim = r + .5;
             if (e2 >= lim * lim) continue;
-            const e = Math.sqrt(e2), v = Math.min(1, e / (r + .3)), nz = Math.sqrt(1 - v * v), z = base + r * nz;
-            if (z <= depth[n]) continue;
-            const k = e > 0 ? v / e : 0, nx = ex * k, ny = ey * k;
-            let s = nx * HX + ny * HY + nz * HZ; s = s > 0 ? s : 0; s *= s; s *= s; s *= s; s *= s;
-            const spec = Math.min(.68, s * (wet0 + dw * t)), dif = nx * LX + ny * LY + nz * LZ, l = (dif > 0 ? dif : 0) * lit + .05;
-            const cov = Math.min(1, lim - e), old = 1 - cov, m = n * 4;
-            out[m] = (4 + 23 * l + 176 * spec) * cov + out[m] * old;
-            out[m + 1] = (5 + 35 * l + 202 * spec) * cov + out[m + 1] * old;
-            out[m + 2] = (10 + 72 * l + 232 * spec) * cov + out[m + 2] * old;
+            const k = 1 / (r + .3), n2 = 1 - e2 * k * k, nz = n2 > 0 ? Math.sqrt(n2) : 0, z = az + dz * (run < -4 ? -4 : run > 5 ? 5 : run) + r * nz;
+            if (z <= deep) continue;
+            const nx = ex * k, ny = ey * k, dif = nx * LX + ny * LY + nz * LZ, l = (dif > 0 ? dif : 0) * lit + .05;
+            let s = nx * HX + ny * HY + nz * HZ, spec = 0;
+            if (s > .6) { s *= s; s *= s; s *= s; s *= s; spec = s * (wet0 + dw * t); if (spec > .68) spec = .68; }
+            const red = 4.5 + 23 * l + 176 * spec, green = 5.5 + 35 * l + 202 * spec, blue = 10.5 + 72 * l + 232 * spec, inner = lim - 1;
+            if (inner > 0 && e2 <= inner * inner) { whole[n] = 0xff000000 | blue << 16 | green << 8 | red; depth[n] = z; continue; }
+            const cov = Math.min(1, lim - Math.sqrt(e2)), old = 1 - cov, m = n * 4; // tepi yang dihaluskan
+            out[m] = (red - .5) * cov + out[m] * old;
+            out[m + 1] = (green - .5) * cov + out[m + 1] * old;
+            out[m + 2] = (blue - .5) * cov + out[m + 2] * old;
             out[m + 3] = 255 * cov + out[m + 3] * old;
             if (cov > .6) depth[n] = z;
+        }
+    }
+}
+
+// Isi gelap selalu berada di bawah semua serat, jadi cukup diisi rata per baris.
+function fill(ax, ay, ra, bx, by, rb) {
+    ax -= X0; bx -= X0; ay -= Y0; by -= Y0;
+    const r = Math.max(ra, rb), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / Math.max(2, r * .25)));
+    for (let k = 0; k <= n; k++) {
+        const t = k / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, q = ra + (rb - ra) * t;
+        for (let j = Math.max(0, Math.ceil(y - q)); j <= Math.min(H - 1, Math.floor(y + q)); j++) {
+            const h = Math.sqrt(Math.max(0, q * q - (j - y) * (j - y))), i0 = Math.max(0, Math.ceil(x - h)), i1 = Math.min(W - 1, Math.floor(x + h));
+            if (i0 <= i1) whole.fill(0xff120a07, j * W + i0, j * W + i1 + 1);
         }
     }
 }
@@ -110,7 +125,7 @@ function body(mass) {
     };
     for (let i = 0; i < 10; i++) {
         const s = i / 2, a = mass.at(s, 0), b = mass.at(s + .5, 0), ra = core(s, a), rb = core(s + .5, b);
-        tube(a[0], a[1], -ra - 4, ra, b[0], b[1], -rb - 4, rb, .12, 0);
+        fill(a[0], a[1], ra, b[0], b[1], rb);
     }
     // Serat punggung tersisir searah gerak dan bergulung ke depan sejauh tubuh berpindah.
     const full = mass.size * (1 + .16 * mass.puddle); // kulitnya ikut menebal saat perutnya penuh atau badannya melebar
