@@ -42,6 +42,8 @@ function onBattery() {
 }
 
 const work = () => { veno.sleeping = false; veno.work = veno.t + 1.4; };
+let ours = 0; // sampai kapan ketikan dianggap buatan Veno
+const typing = () => veno.t < ours;
 const strike = (id, x, y) => { work(); reach.strike(x, y, () => { if (id) hits.push(id); }); };
 const DO = {
     strike, work,
@@ -56,7 +58,13 @@ const DO = {
     nest: () => { if (veno.mode === 'nest') veno.eat(); else veno.goHome(); },
     lash: () => { veno.lash(); reach.thrash(veno, 2, 230); },
     feel: (name, secs) => veno.mood.feel(name, secs),
-    typed: line => { if (cfg.typing === 'diam') return; veno.type(line.x + line.w, line.y); if (veno.sleeping || watcher.on) return; if (cfg.typing !== 'usil') reach.tease = 9; reach.typed(line); },
+    typed: line => { if (cfg.typing === 'diam' && !typing()) return; veno.type(line.x + line.w, line.y); if (veno.sleeping && !typing()) return; if (watcher.on && !typing()) return; if (cfg.typing !== 'usil' || typing()) reach.tease = Math.max(reach.tease, 4); reach.typed(line); },
+    // Veno sendiri yang mengetik, satu kali per huruf. area: jendelanya, dipakai bila letak kursor teksnya tidak diketahui.
+    tap: area => {
+        ours = veno.t + .8; work();
+        if (reach.line && reach.t - reach.lastKey < 1.2 && reach.arms.some(q => q.tag === 'under')) reach.tap();
+        else if (!reach.line || reach.t - reach.lastKey >= 1.2) reach.typed({x: area.x + area.width / 2 - 60, y: area.y + area.height * .8, w: 60, h: 16});
+    },
     // Agent sedang bekerja: Veno pulang ke sarangnya dan menonton.
     watch: (on, ok = true) => { if (on) watcher.start(); else says = watcher.stop(ok) ?? says; },
     asked: () => { says = watcher.ask(); veno.mood.feel('penasaran', 3); },
@@ -109,7 +117,7 @@ function step(q) {
     watch(q.dt);
     const reply = {}, slot = frame++ % 2, core = veno.spine[2];
     // Diam menempel di dinding: digambar separuh waktu, selama jendelanya juga diam.
-    const still = veno.act?.phase === 'diam' && !veno.act.swing && !q.r && !q.a && !veno.grab && Math.hypot(core.vx, core.vy) < 6 && !hand && reach.arms.every(a => a.phase === 'hold');
+    const still = veno.act?.phase === 'diam' && !veno.act.swing && !q.r && !q.a && !veno.grab && Math.hypot(core.vx, core.vy) < 6 && !hand && !reach.lively && reach.arms.every(a => a.phase === 'hold');
     if (!shown || shown.old || !still) {
         const d = draw(mass, reach, bounds);
         save(`body${slot}`, tint(d.px, cfg.color), d.width * d.height * 4);

@@ -32,6 +32,8 @@
 - Slash commands with suggestions, such as `/usage`, `/context`, `/compact`, `/model`, `/status` and `/export`; active skills can be called the same way
 - Video uploads: Veno reads a package (`meta.txt`, video, thumbnail), picks files through the desktop's file dialog after approval, fills title, description and tags with the exact text, and asks before scheduling
 - The pointer now moves along a human-like path carried by a tentacle instead of jumping
+- Typing has its own tentacle: a five-fingered tip taps once per letter, for the user's typing and Veno's own, separate from the one holding the mouse
+- Veno's text-covering prank now creeps over the line like roots, stays for several seconds and withdraws gradually
 - While Veno holds the pointer, the physical mouse and touchpad are locked and a sign on its body says so; the keyboard stays free. The lock ends when the task finishes, fails, is stopped, or needs an answer
 - Requirements page that checks this computer and explains how to fill the gaps, and a help window (F1)
 - White body colour

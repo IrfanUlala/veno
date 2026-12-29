@@ -365,3 +365,13 @@ Batas yang masih ada:
 - YouTube Studio yang asli belum pernah dicoba; ujinya memakai halaman tiruan. Susunan halaman aslinya bisa berbeda.
 - Kunci diuji dengan perangkat tiruan, belum dengan trackpad sungguhan.
 - Mengisi formulir masih langsung lewat aksesibilitas, jadi kursornya tidak mendatangi tiap kolom.
+
+## 16. Tentakel pengetik dan penutup teks (2026-12-29, branch `tampilan-tentakel-ketik`)
+
+**Permintaan pengguna:** tentakel mouse dan tentakel ketik dipisah, tentakel ketik bergerak di setiap huruf (ketikan pengguna maupun Veno), dan keusilan menutupi teks lebih lama serta lebih realistis sebarannya. Tampilan lama sudah oke, jadi perubahannya di branch sendiri.
+
+- Tentakel mouse berpangkal di ruas depan tubuh, tentakel ketik di ruas belakang. Keduanya bisa hidup bersamaan.
+- Satu huruf, satu ketukan: jari yang bergantian menekan, ujungnya tersentak, getarannya merambat ke pangkal. Ketukan paling rapat 45 ms, karena Veno mengetik lebih cepat dari itu.
+- Penutup teks: mendarat sebagai bercak, lalu sulurnya merambat ke dua arah dengan kecepatan masing-masing, bercabang dan menetes. Bertahan 3 sampai 6 detik dan tersentak tiap pengguna mengetik.
+- Beban gambar rata-rata: diam 5,5 ms, mengetik 10 ms, menutup teks 16 ms, dari jatah 40 ms.
+- Kembali ke tampilan lama: `git switch symbiote-preview`, jalankan `gnome-extension/install-symbiote.sh`, lalu keluar dan masuk lagi ke sesi.

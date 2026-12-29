@@ -5,26 +5,33 @@
 export const NODES = 26;
 const TAU = Math.PI * 2;
 const MAX = 4;
+const FINGERS = 5, ORDER = [2, 0, 3, 1, 4]; // jari yang mengetuk bergantian, tidak berurutan seperti roda
+const PRESS = .055, LIFT = .17; // detik turun dan naiknya satu jari
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10);
+
+// Seberapa turun sebuah jari, 0 sampai 1, menurut lama sejak ketukannya.
+export const press = age => age < PRESS ? smooth(age / PRESS) : age < PRESS + LIFT ? 1 - smooth((age - PRESS) / LIFT) : 0;
 
 export class Reach {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, t: 0, arms: [], line: null, lastKey: -9, tease: 6 + 4 * rand(), covers: 0});
+        Object.assign(this, {rand, t: 0, arms: [], line: null, lastKey: -9, lastTap: -9, finger: 0, tease: 6 + 4 * rand(), covers: 0});
     }
 
+    // Ada ujung yang sedang bergerak walau semua tentakelnya menempel.
+    get lively() { return this.arms.some(q => q.web || q.waves?.length); }
     get busy() { return this.arms.some(q => q.tag !== 'under' && q.tag !== 'wild'); }
     // Bagian massa yang sedang berada di luar tubuh.
     get drawn() { return Math.min(1, this.arms.reduce((s, q) => s + (q.long ?? 0) * q.fat, 0) / 620); }
 
     // at: () => [x, y], dibaca terus supaya ujungnya menempel pada sasaran yang bergerak.
     // on: dipanggil sekali tepat saat ujungnya mengenai sasaran.
-    shoot({at, hold = .4, fat = 1, on = null, tag = '', splay = 0, delay = 0, bend = 0, until = null}) {
+    shoot({at, hold = .4, fat = 1, on = null, tag = '', splay = 0, delay = 0, bend = 0, until = null, root = 2, more = {}}) {
         if (this.arms.length >= MAX) { // yang tanpa tugas mengalah pada yang bekerja
             const i = this.arms.findIndex(q => q.tag === 'wild');
             if (i >= 0) this.arms.splice(i, 1); else if (tag === 'wild') return;
         }
         const {rand} = this;
-        this.arms.push({at, hold, fat, on, until, tag, splay, delay, phase: 'go', k: 0, f: 0, held: 0, p: null, aim: null, open: 0,
+        this.arms.push({...more, root, at, hold, fat, on, until, tag, splay, delay, phase: 'go', k: 0, f: 0, held: 0, p: null, aim: null, open: 0,
             bend: (bend || (rand() < .5 ? -1 : 1)) * (.55 + .35 * rand()), tense: 0, seed: rand() * TAU,
             strands: Array.from({length: 17}, (_, i) => ({a: TAU * i / 17 + .3 * rand(), r: 1.5 + 1.5 * rand(), end: .82 + .18 * rand(),
                 back: 10 + 26 * rand(), wide: (rand() - .5) * 2, fan: TAU * i / 17 + .5 * rand(), far: .45 + .55 * rand(), seed: rand() * TAU}))});
@@ -36,7 +43,7 @@ export class Reach {
     get carrying() { return this.arms.some(q => q.tag === 'carry' && !q.rest && q.phase !== 'back'); }
     carry(at, on = null) {
         const q = this.arms.find(a => a.tag === 'carry' && a.phase !== 'back');
-        if (!q) { this.shoot({at, hold: Infinity, fat: .8, on, tag: 'carry', splay: 11}); return; }
+        if (!q) { this.shoot({at, hold: Infinity, fat: .8, on, tag: 'carry', splay: 11, root: 1}); return; }
         Object.assign(q, {at, hold: Infinity, rest: null});
         if (q.phase === 'hold') on?.(); else q.on = on;
     }
@@ -55,17 +62,32 @@ export class Reach {
         const gap = this.t - this.lastKey;
         this.line = line; this.lastKey = this.t;
         if (gap < 2) this.tease -= Math.min(gap, .6);
-        for (const q of this.arms) if (q.tag === 'cover' && q.phase === 'hold' && q.held > .35) q.hold = 0; // mundur saat diusir
+        for (const q of this.arms) if (q.tag === 'cover' && q.phase === 'hold') { q.flinch = 1; if (q.held > 2.4) q.hold = Math.min(q.hold, .2); } // tersentak tiap ketikan, baru mengalah kalau terus diusir
         if (!this.arms.some(q => q.tag === 'under' && q.phase !== 'back'))
-            this.shoot({at: () => [this.line.x + this.line.w + 12, this.line.y + this.line.h + 7], hold: Infinity, fat: .6, tag: 'under', splay: 7});
+            this.shoot({at: () => [this.line.x + this.line.w + 12, this.line.y + this.line.h + 7], hold: Infinity, fat: .6, tag: 'under', root: 3, more: {tips: Array(FINGERS).fill(9), waves: [], bob: 0, push: 0}});
+        this.tap();
         if (this.tease <= 0 && line.w > 40) { this.tease = 9 + 7 * this.rand(); this.cover(); }
     }
 
+    // Satu huruf, satu ketukan: satu jari menekan hurufnya, ujungnya tersentak, dan getarannya merambat ke pangkal.
+    tap() {
+        const q = this.arms.find(a => a.tag === 'under' && a.phase !== 'back');
+        if (!q || this.t - this.lastTap < .045) return; // lebih cepat dari ini jarinya hanya tampak bergetar
+        this.lastTap = this.t; this.lastKey = this.t;
+        q.tips[ORDER[this.finger++ % FINGERS]] = 0;
+        q.push += 150;
+        q.waves.push(0); if (q.waves.length > 5) q.waves.shift();
+    }
+
+    // Menutupi tulisan: menempel di satu titik, lalu sulurnya merambat ke dua arah dengan kecepatan masing-masing.
     cover() {
         if (!this.line) return;
         this.covers++;
-        this.shoot({at: () => [this.line.x + this.line.w / 2, this.line.y + this.line.h / 2],
-            hold: .8 + .6 * this.rand(), tag: 'cover', splay: -Math.max(45, this.line.w * .54)});
+        const {rand, line} = this, web = Array.from({length: Math.round(Math.min(64, 26 + line.w / 9))}, (_, i) => ({side: rand() < .66 ? -1 : 1, far: 1.04 - .8 * rand() ** 1.7, lane: ((i * .618) % 1) * 1.3 - .15, vein: i % 5 === 0,
+            seed: rand() * TAU, late: .42 * rand() ** 1.4, r: i % 5 === 0 ? 3 + 1.1 * rand() : 1.1 + 1.5 * rand(), curl: .5 + rand(), from: (rand() - .5) * 26, fork: rand() < .7 ? .25 + .6 * rand() : 0, out: rand() < .5 ? -1 : 1, drip: rand() < .3 ? 6 + 14 * rand() : 0}));
+        // Tetap di barisnya sendiri walau pengguna pindah baris.
+        const box = () => { if (Math.abs(this.line.y - line.y) < 4) { line.w = this.line.w; line.x = this.line.x; } return line; };
+        this.shoot({at: () => { const b = box(); return [b.x + b.w * .64, b.y + b.h / 2]; }, hold: 3.6 + 2.2 * rand(), tag: 'cover', more: {web, box, flinch: 0}});
     }
 
     thrash(veno, n = 1, reach = 170) {
@@ -85,7 +107,7 @@ export class Reach {
 
     _arm(q, dt, veno) {
         if ((q.delay -= dt) > 0) return;
-        const c = veno.spine[2], to = q.at();
+        const c = veno.spine[q.root] ?? veno.spine[2], to = q.at();
         q.aim ??= [...to];
         const f = q.tag === 'under' ? 1 - Math.exp(-dt * 9) : 1; // ujungnya merayap mengejar kursor teks
         q.aim[0] += (to[0] - q.aim[0]) * f; q.aim[1] += (to[1] - q.aim[1]) * f;
@@ -96,25 +118,34 @@ export class Reach {
             if (q.k >= 1) { q.phase = 'hold'; q.on?.(); q.on = null; }
         } else if (q.phase === 'hold') {
             q.held += dt; q.hold -= dt;
-            q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease(q.tag === 'seize' ? 5 : 2.5);
+            if (q.web) { q.open = q.hold > 0 ? Math.min(1, q.open + dt / 1.1) : q.open - dt / .75; q.flinch *= 1 - ease(7); } // merambat pelan, dan surutnya juga sulur demi sulur
+            else q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease(q.tag === 'seize' ? 5 : 2.5);
             if (q.tag === 'under' && this.t - this.lastKey > 1.6) q.hold = 0;
             if (q.until?.() || q.rest && Math.hypot(to[0] - q.rest[0], to[1] - q.rest[1]) > 14) q.hold = 0;
-            if (q.hold <= 0) { q.phase = 'back'; q.k = 1; }
+            if (q.hold <= 0 && !(q.web && q.open > 0)) { q.phase = 'back'; q.k = 1; q.open = Math.max(0, q.open); }
         } else {
             q.open *= 1 - ease(14); q.tense *= 1 - ease(3);
             q.k = Math.max(0, q.k - dt / (.3 + d / 1500)); q.f = smooth(q.k);
             if (q.k <= 0) { q.phase = 'gone'; q.long = 0; return; }
         }
+        let tx = q.aim[0], ty = q.aim[1];
+        if (q.tips) { // mengetik
+            for (let i = 0; i < FINGERS; i++) q.tips[i] += dt;
+            for (let i = 0; i < q.waves.length; i++) q.waves[i] += dt;
+            q.waves = q.waves.filter(a => a < .5);
+            q.push += (-620 * q.bob - 26 * q.push) * dt; q.bob += q.push * dt; ty += q.bob;
+        }
         // Lengkung kubik: keluar menyamping dari massa, lalu melengkung masuk ke sasaran.
         const bow = q.bend * (1 - .8 * q.tense) * Math.min(1, d / 130), ca = Math.cos(bow), sa = Math.sin(bow);
         const h1 = d * .42, h2 = d * .3, ux = dx / d, uy = dy / d;
         const x1 = c.x + (ux * ca - uy * sa) * h1, y1 = c.y + (uy * ca + ux * sa) * h1;
-        const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = q.aim[0] - (ux * cb + uy * sb) * h2, y2 = q.aim[1] - (uy * cb - ux * sb) * h2;
+        const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = tx - (ux * cb + uy * sb) * h2, y2 = ty - (uy * cb - ux * sb) * h2;
         const p = q.p ??= Array.from({length: NODES}, () => ({x: c.x, y: c.y}));
         let long = 0;
         for (let i = 0; i < NODES; i++) {
             const t = i / (NODES - 1) * q.f, s = 1 - t, a = s * s * s, b = 3 * s * s * t, e = 3 * s * t * t, g = t * t * t;
-            p[i].x = a * c.x + b * x1 + e * x2 + g * q.aim[0]; p[i].y = a * c.y + b * y1 + e * y2 + g * q.aim[1];
+            p[i].x = a * c.x + b * x1 + e * x2 + g * tx; p[i].y = a * c.y + b * y1 + e * y2 + g * ty;
+            if (q.waves?.length) { let w = 0; const u = i / (NODES - 1); for (const g of q.waves) w += Math.exp(-(((u - 1 + g * 2.3) / .09) ** 2)) * (1 - 2 * g); w *= 8 * Math.min(1, (1 - u) * 6) * Math.min(1, u * 4); p[i].x -= uy * w; p[i].y += ux * w; }
             if (i) long += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
         }
         q.long = long;

@@ -1,7 +1,7 @@
 // Menggambar massa serat menjadi piksel RGBA (premultiplied). Setiap serat adalah tabung bulat mengilap
 // dengan ketinggian sendiri, jadi serat saling menindih dan meninggalkan celah gelap di antaranya.
 import {NEST, LAIR} from './nest.js';
-import {NODES} from './reach.js';
+import {NODES, press} from './reach.js';
 
 let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0), whole = new Uint32Array(0);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -103,16 +103,74 @@ function trunk(q, mass, t) {
         }
         if (q.open > .03 && q.splay) { // ujung terurai dan mencengkeram permukaan
             lx = tip.x; ly = tip.y; lz = 7; lr = 1.9; has = true;
-            const wide = q.splay < 0, n = 7;
-            const row = wide ? (s.fan / 6.3 - .5) * 17 : 0, side = Math.sin(s.seed * 7) < 0 ? -1 : 1, l = Math.abs(q.splay) * s.far * q.open;
+            const n = 7, l = q.splay * s.far * q.open;
             for (let i = 1; i <= n; i++) {
-                const u = i / n, r = (wide ? 3.6 : 2) * (1 - u) ** .6 + .35;
-                if (wide) go(tip.x + side * l * u * 1.15, tip.y + row * Math.min(1, u * 3.5) + 1.8 * Math.sin(u * 8 + s.seed), 7 - 4 * u, r, .9);
-                else { const a = s.fan + .5 * Math.sin(u * 3 + s.seed); go(tip.x + Math.cos(a) * l * u, tip.y + Math.sin(a) * l * u, 7 - 5 * u, r, .9); }
+                const u = i / n, r = 2 * (1 - u) ** .6 + .35, a = s.fan + .5 * Math.sin(u * 3 + s.seed);
+                go(tip.x + Math.cos(a) * l * u, tip.y + Math.sin(a) * l * u, 7 - 5 * u, r, .9);
             }
         }
     }
 }
+
+// Tabung berkelok lewat titik-titik, mengilap terputus-putus seperti serat lainnya.
+function vine(points, seed, lit = .9) {
+    let l = null, g0 = 0, along = 0;
+    for (const p of points) {
+        if (l) along += Math.hypot(p[0] - l[0], p[1] - l[1]);
+        const g = glint(along, seed);
+        if (l) tube(l[0], l[1], l[2], l[3], p[0], p[1], p[2], p[3], lit, g, g0);
+        l = p; g0 = g;
+    }
+}
+
+// Ujung yang mengetik: lima jari berbuku. Jari yang mengetuk menjulur ke huruf yang baru muncul.
+function hand(q, mass) {
+    const tip = q.p[NODES - 1], [cx, cy] = q.aim, k = q.open;
+    if (k < .03) return;
+    q.tips.forEach((age, i) => {
+        const hit = press(age), side = i - 2, rx = tip.x + side * 9.5, ry = tip.y + 1 - 7 * press(age - .16) + Math.abs(side) * 2.5 + 1.4 * Math.sin(mass.veno.t * 3 + i * 1.9);
+        const ex = tip.x + (rx + (cx - 15 - rx) * hit - tip.x) * k, ey = tip.y + (ry + (cy - 13 - ry) * hit - tip.y) * k; // hurufnya di kiri atas ujung tentakel
+        const mx = (tip.x + ex) / 2 + side * 4, my = Math.min(tip.y, ey) - 9 + 6 * hit, pts = []; // buku jarinya terangkat, ujungnya menunjuk ke bawah
+        for (let j = 0; j <= 7; j++) { const u = j / 7, s = 1 - u; pts.push([s * s * tip.x + 2 * s * u * mx + u * u * ex, s * s * tip.y + 2 * s * u * my + u * u * ey, 9 + 5 * Math.sin(Math.PI * u) + 3 * hit, 3.5 - 1.9 * u + (j === 7 ? .6 + 1.1 * hit : 0)]); }
+        vine(pts, i * 1.7 + q.seed, .95);
+    });
+}
+
+// Bercak tempat tentakelnya mendarat: massanya memipih dan menjulurkan akar pendek ke segala arah.
+function splat(q, b) {
+    const [rx, ry] = q.aim, k = smoothly(q.open * 2.6) * (1 - .1 * q.flinch), half = b.h * .62;
+    for (let i = 0; i < 26; i++) {
+        const a = i * 2.4 + q.seed, l = (13 + 15 * Math.abs(Math.sin(i * 5.3 + q.seed))) * k, pts = [];
+        for (let j = 0; j <= 5; j++) { const u = j / 5, w = a + .9 * Math.sin(u * 2.4 + i) * u; pts.push([rx + Math.cos(w) * l * u * 1.35, ry + Math.sin(w) * Math.min(l, half + 5) * u, 8.5 - 3 * u, (3.4 * (1 - u) ** .5 + .4) * k]); }
+        vine(pts, i + q.seed, .85);
+    }
+}
+// Sulur yang merambat di atas tulisan: tiap sulur punya jalur, jangkauan, dan kelambatannya sendiri.
+function creep(q, mass) {
+    const b = q.box(), [rx, ry] = q.aim, t = mass.veno.t, open = q.open * (1 - .16 * q.flinch), wide = Math.min(b.w, 420);
+    const x0 = Math.max(b.x - 6, rx - wide * .7), x1 = Math.min(b.x + b.w + 8, rx + wide * .4);
+    if (open <= 0) return;
+    splat(q, b);
+    q.web.forEach((s, i) => {
+        const grow = clamp(open * 1.42 - s.late, 0, 1), end = rx + ((s.side < 0 ? x0 : x1) - rx) * s.far, long = Math.abs(end - rx), g = grow * grow * (3 - 2 * grow);
+        if (g < .02 || long < 4) return;
+        const lane = b.y + b.h * s.lane, n = Math.max(4, Math.min(34, Math.ceil(long * g / 8))), jerk = 2.2 * q.flinch * Math.sin(t * 46 + i), root = rx + s.from, start = ry + (lane - ry) * .55, pts = []; // berangkat dari bercak yang lebar, bukan dari satu simpul
+        const at = u => { const d = u * long, join = 1 - (1 - Math.min(1, d / 34)) ** 2, amp = b.h * (s.vein ? .16 : .34) * s.curl; return [root + (end - root) * u + 3 * Math.sin(d / 13 + s.seed * 3), start + (lane - start) * join + (amp * Math.sin(d / (17 + 13 * s.curl) + s.seed + t * .55) + 1.6 * Math.sin(d / 7 + s.seed * 2) + jerk) * (.35 + .65 * join)]; };
+        for (let j = 0; j <= n; j++) { const v = j / n, [x, y] = at(v * g); pts.push([x, y, 6 + 3 * Math.sin(v * 9 + s.seed) - 2 * v, s.r * (1.25 - .75 * v) * (j === n ? 1.25 : 1) + .3]); } // ujungnya menggembung: bagian yang sedang mencari jalan
+        vine(pts, s.seed, .85);
+        const side = (g - s.fork) / .35; // cabang tumbuh setelah sulur induknya lewat
+        if (s.fork && side > 0) {
+            const [x, y] = at(s.fork), l = (9 + 13 * s.curl) * Math.min(1, side), c = [];
+            for (let j = 0; j <= 7; j++) { const u = j / 7, a = s.out * (1.1 - 1.7 * u * s.curl); c.push([x + s.side * l * u * Math.cos(a) * 1.2, y + l * u * Math.sin(a) + 1.2 * Math.sin(u * 6 + s.seed), 7 - 3 * u, s.r * .72 * (1 - .75 * u) + .25]); }
+            vine(c, s.seed * 1.3, .85);
+        }
+        if (s.drip && open > .75) { // lendirnya menetes setelah cukup lama menempel
+            const [x, y] = at(g * .7), l = s.drip * smoothly((open - .75) * 4) * (.8 + .2 * Math.sin(t * 1.3 + s.seed));
+            vine([[x, y, 5, 1.7], [x + .5, y + l * .6, 4, 1], [x, y + l, 4, 1.9]], s.seed, .9);
+        }
+    });
+}
+const smoothly = x => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
 
 function body(mass) {
     const {veno} = mass, t = veno.t, now = veno.mood.now, buzz = now.shake;
@@ -173,12 +231,12 @@ export function draw(mass, reach, view) {
     const add = (x, y, m) => { x0 = Math.min(x0, x - m); y0 = Math.min(y0, y - m); x1 = Math.max(x1, x + m); y1 = Math.max(y1, y + m); };
     for (const p of mass.veno.spine) add(p.x, p.y, 54);
     for (const c of mass.clumps) add(c.x, c.y, 16);
-    for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.2 * q.open + 14); }
+    for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.2 * q.open + (q.tips ? 40 : 14)); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
     x0 = Math.floor(clamp(x0, view.x, view.x + view.width - 1)); y0 = Math.floor(clamp(y0, view.y, view.y + view.height - 1));
     x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
     begin(x0, y0, x1 - x0, y1 - y0);
     body(mass);
-    for (const q of reach.arms) trunk(q, mass, mass.veno.t);
+    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4)};
 }
 

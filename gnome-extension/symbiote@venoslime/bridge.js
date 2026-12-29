@@ -325,6 +325,7 @@ export class Bridge {
         const all = enter ? `${clean}\n` : clean, chars = [...all];
         let i = 0, rest = 0, was = false, first = replace ? this._chord([Clutter.KEY_Control_L], Clutter.KEY_a) : null;
         const go = () => {
+            const r = win.get_frame_rect(), area = this.ext._in({x: r.x, y: r.y, width: r.width, height: r.height});
             this.ext._tell('ketik');
             this._hands(win, done, () => {
                 if (this._secret) return 'Itu kolom kata sandi. Veno tidak mengisinya.';
@@ -333,6 +334,7 @@ export class Bridge {
                 const odd = chars[i].codePointAt(0) > 126 && !!Main.inputMethod.currentFocus;
                 if (odd !== was) { was = odd; rest = 6; }
                 if (rest > 0) { rest--; return false; }
+                if (i % 2 === 0) this.ext._do('tap', area); // tentakel pengetik bergerak mengikuti hurufnya
                 const c = chars[i++], key = c === '\n' ? Clutter.KEY_Return : c === '\t' ? Clutter.KEY_Tab : Clutter.unicode_to_keysym(c.codePointAt(0));
                 if (odd) Main.inputMethod.commit(c);
                 else { this._tap(key, Clutter.KeyState.PRESSED); this._tap(key, Clutter.KeyState.RELEASED); }
