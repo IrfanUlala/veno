@@ -26,7 +26,7 @@ import * as web from './web.js';
 
 // Pengaturan yang boleh diubah lewat obrolan: hanya tubuh, bahasa, dan interaksi. Kunci, otak, dan izin tidak pernah.
 export const TUNABLE = {
-    'body-size': [.7, 1.3], 'body-speed': [.5, 1.5], 'body-color': ['biru', 'merah', 'hijau', 'ungu', 'emas', 'putih'], outings: ['jarang', 'sedang', 'sering'],
+    'body-size': [.7, 1.3], 'body-speed': [.5, 1.5], 'body-color': ['biru', 'merah', 'hijau', 'ungu', 'emas', 'putih', 'toska', 'jingga', 'mawar', 'limau', 'nila', 'perak'], outings: ['jarang', 'sedang', 'sering'],
     typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['ikut', 'id', 'en', 'jv', 'su'],
     startle: 'bool', social: 'bool', draggable: 'bool', 'ctrl-strike': 'bool', 'watch-comments': 'bool',
 };

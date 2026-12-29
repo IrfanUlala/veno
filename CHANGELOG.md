@@ -60,3 +60,5 @@
 - Veno responds to you: it chases a pointer that circles it, sulks when startled too often, greets you when you come back and suggests a break after fifty minutes; one switch turns this off
 - Every session belongs to a project folder: the sidebar groups sessions by project, the header names both, a general chat can move into a project with its messages, and Veno offers to do so when a request needs files
 - Veno is pulled along only by tentacles that reach ahead and stick; side ones balance, turning round takes less than half the time, it struggles while held and swung, and tendrils covering text stay put and grow after the typing
+- Six more body colours: teal, orange, rose, lime, indigo and silver
+- Veno checks its work in proportion to the change instead of running every test for a small edit

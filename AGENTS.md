@@ -1,0 +1,30 @@
+# Petunjuk untuk agen koding
+
+Kode jendela ada di `apps/gnome`, tubuh di `gnome-extension/preview`, dan penyambungnya ke desktop di `gnome-extension/symbiote@venoslime`. Semuanya GJS tanpa tahap build. Tubuh Veno tidak punya wajah.
+
+## Memeriksa
+
+Jalankan hanya tes yang terkait dengan berkas yang diubah: `gjs -m <berkas>`. Jangan menjalankan semuanya untuk perubahan kecil, dan paling banyak dua tes sekaligus.
+
+| Yang diubah | Tesnya |
+|---|---|
+| `preview/tint.js`, warna, `style.css`, teks | `apps/gnome/tests/test.js` |
+| gerak di `preview/` | `gnome-extension/tests/` `physics`, `pull`, `path`, `bond`, `visit` |
+| alat dan izin di `agent/` | `apps/gnome/tests/` `gate`, `loop`, `agent` |
+| proyek dan riwayat | `apps/gnome/tests/proyek.js` |
+
+Di dalam kurungan Veno, `links`, `setara`, dan `kerangka` selalu gagal karena Sampah tidak tersedia di sana. Itu bukan akibat perubahanmu. `ui.js` butuh layar virtual; jangan dicoba di dalam kurungan.
+
+## Menambah warna tubuh
+
+Nama warnanya harus sama di lima tempat; `test.js` memeriksanya:
+
+1. `TINT` di `gnome-extension/preview/tint.js`
+2. `COLORS` di `apps/gnome/body.js`
+3. `.warna.<nama>` di `apps/gnome/style.css`
+4. `body-color` di `TUNABLE`, `apps/gnome/agent/tools.js`
+5. `body-color` di `apps/gnome/schemas/io.github.irfanulala.veno.gschema.xml`
+
+## Selesai
+
+Perubahan baru terlihat setelah `apps/gnome/install.sh` dan `gnome-extension/install-symbiote.sh`, lalu keluar dan masuk lagi. Memasang, commit, dan push hanya bila pengguna memintanya.

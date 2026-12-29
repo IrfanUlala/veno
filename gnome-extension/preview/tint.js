@@ -5,6 +5,12 @@ export const TINT = {
     ungu: [[0, .1, 0], [.15, .9, 0], [.75, 0, 1]],
     emas: [[0, 0, 1], [0, .35, 0], [1, .6, 0]],
     putih: [[0, 0, 0], [0, 0, 0], [2.1, 2.1, 2.15]],
+    toska: [[.3, 0, 0], [0, .4, 0], [.15, .75, .95]],
+    jingga: [[.1, 0, .4], [0, .2, 0], [1, .5, 0]],
+    mawar: [[0, 0, 0], [.2, .15, .1], [1, .42, .75]],
+    limau: [[.1, 0, .3], [0, .2, 0], [.75, .93, .05]],
+    nila: [[.3, 0, 0], [0, .4, .1], [.3, .1, 1]],
+    perak: [[.4, .4, .42], [.4, .4, .42], [.4, .4, .42]],
 };
 // Terang dasar (0..1) untuk warna yang tubuhnya ikut terang; lipatannya tetap gelap supaya bentuknya terbaca di atas jendela putih.
 export const LIFT = {putih: [.33, .335, .36]};

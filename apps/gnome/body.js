@@ -6,7 +6,7 @@ import {textRow} from './row.js';
 import {canSpeak} from './agent/voice.js';
 import {LANGS} from '../../gnome-extension/preview/lines.js';
 
-const COLORS = {biru: 'Biru dingin', merah: 'Merah', hijau: 'Hijau', ungu: 'Ungu', emas: 'Emas', putih: 'Putih'};
+const COLORS = {biru: 'Biru dingin', merah: 'Merah', hijau: 'Hijau', ungu: 'Ungu', emas: 'Emas', putih: 'Putih', toska: 'Toska', jingga: 'Jingga', mawar: 'Merah mawar', limau: 'Hijau limau', nila: 'Nila', perak: 'Perak'};
 const OUT = {jarang: 'Jarang', sedang: 'Sedang', sering: 'Sering'};
 const TYPING = {diam: 'Dibiarkan', intip: 'Mengintip', usil: 'Mengintip dan usil'};
 const CONTROL = {mati: 'Tidak boleh', tanya: 'Tanya dulu di layar', bebas: 'Selalu boleh'};
@@ -59,14 +59,14 @@ function entries(settings, key, g, show, remove) {
 }
 
 export function bodyPage(settings) {
-    const color = new Adw.ActionRow({title: 'Warna'}), box = new Gtk.Box({spacing: 8, valign: Gtk.Align.CENTER});
+    const color = new Adw.ActionRow({title: 'Warna'}), box = new Gtk.Grid({column_spacing: 8, row_spacing: 8, margin_top: 10, margin_bottom: 10, valign: Gtk.Align.CENTER});
     let first = null;
-    const dots = Object.entries(COLORS).map(([id, name]) => {
+    const dots = Object.entries(COLORS).map(([id, name], i) => {
         const b = new Gtk.ToggleButton({css_classes: ['warna', id], tooltip_text: name, valign: Gtk.Align.CENTER});
         b.update_property([Gtk.AccessibleProperty.LABEL], [name]);
         if (first) b.group = first; else first = b;
         b.connect('toggled', () => { if (b.active) settings.set_string('body-color', id); });
-        box.append(b);
+        box.attach(b, i % 6, Math.floor(i / 6), 1, 1); // enam sebaris, supaya muat di jendela sempit
         return [id, b];
     });
     const sync = () => { const now = settings.get_string('body-color'); for (const [id, b] of dots) if (id === now) b.active = true; color.subtitle = COLORS[now]; };

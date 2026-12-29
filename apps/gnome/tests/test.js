@@ -1,6 +1,7 @@
 // Tes tanpa layar: gjs -m apps/gnome/tests/test.js
 import GLib from 'gi://GLib';
 import {PROVIDERS, cleanUrl, missing, modelOf, validUrl} from '../providers.js';
+import {TINT} from '../../../gnome-extension/preview/tint.js';
 import {Store, looksSecret} from '../store.js';
 const find = id => PROVIDERS.find(p => p.id === id);
 let n = 0;
@@ -42,4 +43,12 @@ GLib.file_set_contents(path, '{rusak');
 const bad = new Store(path);
 eq([bad.items.length, new TextDecoder().decode(GLib.file_get_contents(bad.damaged)[1])], [0, '{rusak'], 'berkas rusak diamankan');
 c; GLib.spawn_command_line_sync(`rm -r ${dir}`);
+// Warna tubuh harus sama di lima tempat, kalau tidak pilihannya ada tetapi tidak berpengaruh.
+{
+    const read = p => new TextDecoder().decode(GLib.file_get_contents(GLib.filename_from_uri(import.meta.url)[0].replace(/tests\/test\.js$/, p))[1]), names = (t, r) => [...t.matchAll(r)].map(m => m[1]).sort(), want = ['biru', ...Object.keys(TINT)].sort();
+    eq(names(read('style.css'), /^\.warna\.(\w+)/gm), want, 'warna di style.css');
+    eq(names(read('body.js').match(/COLORS = \{(.*?)\}/)[1], /(\w+): '/g), want, 'warna di body.js');
+    eq(names(read('agent/tools.js').match(/'body-color': \[(.*?)\]/)[1], /'(\w+)'/g), want, 'warna di tools.js');
+    eq(names(read('schemas/io.github.irfanulala.veno.gschema.xml').match(/name="body-color".*/)[0], /choice value="(\w+)"/g), want, 'warna di skema');
+}
 print(`${n} pemeriksaan lolos`);

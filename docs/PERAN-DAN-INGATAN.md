@@ -525,3 +525,12 @@ Permintaan pengguna: gerak berpindah tempat yang lebih natural, tambahan ekspres
 **Cara menguji:** laptop pengguna 4 inti dan 7,6 GB, dan pernah hang saat enam simulasi berjalan bersamaan (sebabnya tidak tercatat di log). Paling banyak dua uji sekaligus, dengan prioritas rendah dan batas memori.
 
 **Catatan pengguna sesudah dipasang:** tarikannya sudah pas, tetapi tentakel samping tampak mengambang seperti rambut dan badannya tidak bergulung. Sebabnya: ujung samping sengaja dibuat tidak menancap supaya tidak mendayung (menempel hanya 16% waktu, gulungan 0,4 ruas per rumpun). Kini 100% dan 2,0 ruas; versi yang disukai pengguna 100% dan 2,3. Pelajarannya: gulungan lahir dari ujung yang diam saat badan melewatinya, jadi dayung dicegah lewat panjangnya, bukan dengan melepas tempelannya.
+
+## 23. Pemeriksaan sebesar perubahannya (2026-12-30)
+
+**Catatan pengguna:** hanya meminta tambahan warna, tetapi Veno ke mana-mana. Warnanya sendiri sudah benar; sesudah itu ia menjalankan 20 berkas tes, menemukan tiga yang gagal, mau membandingkannya dengan kode lama, lalu menutup dengan pertanyaan.
+
+- **Sebab:** aturan kerjanya menyuruh menjalankan tes dan semua kasus batas tanpa ukuran, dan repo ini belum punya `AGENTS.md`. Ketiga tes itu (`links`, `setara`, `kerangka`) gagal hanya di dalam kurungan karena Sampah tidak ada di sana.
+- **Perbaikan:** pemeriksaan sebesar perubahannya, kegagalan di bagian yang tidak disentuh cukup disebut, dan yang sudah selesai ditutup sebagai selesai (`agent.js`, `loop.js`). `AGENTS.md` berisi tes per bagian. `test.js` menjaga nama warna tetap sama di lima tempat.
+- **Diulang dengan permintaan dan model yang sama (satu kali):** 191 menjadi 35 detik, 9 menjadi 5 putaran, 0,64 menjadi 0,27 dolar, dan berakhir "selesai", bukan "bertanya".
+- Warna baru: toska, jingga, mawar, limau, nila, perak.
