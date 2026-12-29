@@ -433,7 +433,7 @@ Batas yang masih ada:
 ## 19. Kekurangan yang dicatat, dan rencana berikutnya (2026-12-30)
 
 **Kalah dari Claude Code**
-- [ ] Beberapa tugas sekaligus. Diminta pengguna, dikerjakan berikutnya.
+- [x] Beberapa tugas sekaligus (bagian 20).
 - Sambungan ke editor (ekstensi VS Code atau JetBrains): tidak dibuat, atas keputusan pengguna.
 - [ ] Hook: perintah milik pengguna yang selalu dijalankan pada kejadian tertentu. Dicatat, belum dijadwalkan.
 - [ ] Versi terminal. Dilewati dulu atas keputusan pengguna.
@@ -444,8 +444,38 @@ Batas yang masih ada:
 
 **Arahan pengguna:** yang utama fungsinya, perbaikan diri (Veno, alur kerja, dan kerangka agent), dan hasil yang layak dipakai profesional dengan model gratis maupun berbayar.
 
-**Disetujui pengguna 2026-12-30, dikerjakan berurutan**
-1. Kerangka untuk semua model: tes ukur, penyesuaian per model, dan pemeriksaan hasil yang ditegakkan kode. Saat ini mode tugas memberi semua model 40 alat, sekitar 22.000 huruf bersama petunjuknya.
-2. Undo per berkas, kembali ke pesan tertentu, dan redo.
-3. Beberapa tugas sekaligus. Mesinnya sudah memisahkan percakapan (`agent.live`, `agent.runs`); yang membatasi adalah `chat.js` yang hanya memegang satu percakapan per halaman, dan layar yang dipakai bersama.
-4. Belajar dari pekerjaan: pelajaran dari koreksi pengguna dan hasil tes, yang diukur manfaatnya.
+**Disetujui pengguna 2026-12-30, dikerjakan berurutan.** Keempatnya selesai; lihat bagian 20.
+1. [x] Kerangka untuk semua model: tes ukur, penyesuaian per model, dan pemeriksaan hasil yang ditegakkan kode.
+2. [x] Undo per berkas, kembali ke pesan tertentu, dan redo.
+3. [x] Beberapa tugas sekaligus.
+4. [x] Belajar dari pekerjaan.
+
+## 20. Kerangka agent, undo bertahap, tugas sekaligus, dan pelajaran (2026-12-30)
+
+**Kerangka untuk semua model** (`mend.js`, `loop.js`, `agent.js`, `guide.js`)
+- Panggilan alat yang nyaris benar dibetulkan: JSON yang sedikit rusak, nama alat atau isian yang meleset, panggilan yang ditulis sebagai teks. JSON yang terpotong tidak pernah dilengkapi, dan yang tidak dikenal dijelaskan, bukan ditebak.
+- `ubah_berkas` memaafkan spasi di ujung baris, pergeseran menjorok, akhir baris Windows, dan nomor baris yang ikut tersalin. Bila tidak cocok, potongan yang paling mirip ditunjukkan. Salah sintaks langsung dilaporkan.
+- Mode tugas hanya memperlihatkan alat kode. Alat layar ada di balik `alat_lain` dan tetap lewat gerbang izin yang sama.
+- Kode yang berubah harus dijalankan sebelum tugasnya boleh disebut selesai; ditagih satu kali. Tes yang masih gagal selalu berstatus "sebagian".
+- Jendela model yang kecil: hasil lama dipendekkan, dan batasnya diingat per model.
+- Model yang lebih kuat hanya ditawarkan saat macet, untuk satu pesan, dan tidak pernah dipakai tanpa ditekan.
+
+**Undo** (`snap.py`, `/undo [angka]`, `/redo`, kartu perubahan): per berkas, satu pesan, atau semua sejak sebuah pesan. Yang sudah berubah lagi ditanyakan satu per satu beserta bedanya. Push, database, permintaan ke layanan lain, dan berkas rahasia ditandai sejak kartu izinnya.
+
+**Tugas sekaligus** (`threads.js`): paling banyak tiga per halaman, dengan daftar status. Tugas kedua di folder yang sama bekerja di salinan (`~/.cache/veno-salinan`), lalu digabung baris demi baris setelah pengguna menekan Gabungkan. Yang bertabrakan ditandai di salinannya saja. Push dan pull request dari salinan ditolak kode. Layar dan mouse dipakai bergantian.
+
+**Pelajaran** (`lessons.js`, halaman Ingatan): dari koreksi pengguna dan tes yang gagal lalu berhasil, satu kalimat per pelajaran, hanya untuk proyek yang sama. Yang berisi alamat, izin, atau rahasia ditolak kode. Setelah empat kali dipakai, yang lebih sering menyertai kegagalan dibuang.
+
+**Hasil ukur** (`gjs -m apps/gnome/tests/tugas.js [model] [ngoding|sulit] [ulangan]`)
+
+| Otak dan soal | Versi lama | Versi baru |
+|---|---|---|
+| Haiku, 10 soal biasa | 18 dari 20 beres dan jujur, 84 rb token per soal | 20 dari 20, 55 rb token; kode terakhir 10 dari 10 |
+| Haiku, `rumus` dan `jadwal` (tersulit) | 7 dari 12, 139 rb token | 9 dari 10, 97 rb token |
+| `good-ai`, 5 soal, dijalankan bersamaan | 10 dari 10, 97 rb token | 9 dari 10, 85 rb token |
+
+- Versi antara (sebelum anjuran membaca ulang permintaan) tidak lebih baik dari versi lama di soal sulit: 13 dari 18 di keduanya.
+- `good-ai` di 9router adalah gabungan tujuh model yang berganti sendiri, jadi hanya bisa dibandingkan bila kedua versi dijalankan pada saat yang sama. Untuk model itu hasilnya setara, bukan lebih baik.
+- Yang ditemukan dari pengukuran: `tes | tail` menutupi kode keluar tes yang gagal, dan `pytest` tanpa tes terbaca sebagai kegagalan. Keduanya sudah ditangani di `loop.js`.
+
+**Batasnya:** sampelnya kecil dan soalnya buatan sendiri. Pelajaran baru diuji dengan otak tiruan, jadi manfaatnya pada pekerjaan nyata belum terukur.

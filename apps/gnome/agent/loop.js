@@ -40,7 +40,10 @@ export const PUSH_ON = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Jawaba
 
 // Berkas yang perlu dijalankan untuk tahu benar atau tidaknya, dan perintah yang memang menguji.
 const CODE = /\.(py|js|mjs|cjs|jsx|ts|tsx|vue|svelte|rs|go|java|kt|c|h|cc|cpp|hpp|cs|rb|php|sh|lua|swift|scala|dart|ex|exs|zig|pl|sql)$/i;
-const TESTS = /\b(assert\w*|unittest|pytest|tes(ts?)?|uji\w*|spec|check|clippy|lint|eslint|ruff|mypy|tsc|build|compile|vitest|jest|phpunit|rspec|tox|make|gradlew?|mvn)\b/i;
+const TESTS = /\b(unittest|pytest|tes(ts?)?|uji\w*|spec|check|clippy|lint|eslint|ruff|mypy|tsc|build|compile|vitest|jest|phpunit|rspec|tox|make|gradlew?|mvn)\b/i;
+const QUICK = /\bassert/i; // pemeriksaan singkat buatan modelnya sendiri
+// Keluaran tes yang gagal. Dibaca juga karena "tes | tail" selalu berkode keluar 0.
+const BROKE = /^FAILED\b|^FAIL\b|^--- FAIL|^not ok \d|test result: FAILED|\b[1-9]\d* (failed|failing|failures?)\b|\b(failures|errors)=[1-9]/m;
 // Hanya melihat-lihat; tidak membuktikan apa pun tentang kodenya.
 const LOOKS = /^\s*(cd\s+\S+\s*(&&|;)\s*)?(ls|cat|git|grep|rg|find|head|tail|wc|echo|pwd|tree|diff|stat|file|mkdir|which|sed|awk|cp|mv|touch|rm)\b/;
 const looking = cmd => cmd.split(/&&|\|\||;|\n/).every(p => !p.trim() || LOOKS.test(p) || /^\s*cd\s/.test(p));
@@ -89,8 +92,10 @@ export class Guard {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
         if (r.ok && name === 'buang_berkas') this.dirty.delete(args.letak);
         if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
-        if (TESTS.test(args.perintah) || this.check && !this.check.ok && r.code === 0 && args.perintah === this.check.cmd) { if (this.check && !this.check.ok && r.code === 0) this.turned = true; this.check = {cmd: args.perintah, ok: r.code === 0}; }
-        if (r.code === 0 || TESTS.test(args.perintah)) this.dirty.clear();
+        const cmd = args.perintah, suite = TESTS.test(cmd), ok = r.code === 0 && !(suite && BROKE.test(r.text ?? '')), was = this.check;
+        // Tes proyek yang gagal hanya bisa ditutup oleh tes proyek juga, atau perintah yang sama persis.
+        if (suite || cmd === was?.cmd || QUICK.test(cmd) && !(was?.suite && !was.ok)) { if (was && !was.ok && ok) this.turned = true; this.check = {cmd, ok, suite}; }
+        if (r.code === 0 || suite) this.dirty.clear();
     }
     // Yang masih harus dibuktikan sebelum boleh berhenti, atau null.
     owed(answer = '') {
