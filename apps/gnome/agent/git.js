@@ -65,8 +65,11 @@ export async function push({url, sha, branch, objects}, allow = 'https:ssh') {
 
 const gh = (argv, more = {}) => exec(['timeout', '60', 'gh', ...argv], {cwd: GLib.get_tmp_dir(), env: {...clean(), GH_PROMPT_DISABLED: '1', NO_COLOR: '1'}, whole: true, ...more});
 
+const COPIED = 'Folder ini salinan sementara. Pengguna perlu menggabungkan hasilnya ke folder aslinya dulu; commit dan push dilakukan dari sana.';
+
 export const run = {
     async kirim_git({ke}, ctx, {no, refused, root}) {
+        if (ctx.copied) return no(COPIED);
         const now = await state(root, ke || 'origin'), local = ctx.localGit === true || ctx.app?.localGit === true; // hanya tes
         if (!local && !safeRemote(now.url)) return no('Alamat remotenya bukan https atau ssh biasa, atau memuat kata sandi, jadi tidak dipakai.');
         const {log, files, leaks: bad} = await pending(root, now), place = `${now.url}\t${now.branch}`, trusted = ctx.session.pushes ??= [];
@@ -83,6 +86,7 @@ export const run = {
         return {ok: true, text: `Cabang ${now.branch} (${now.sha.slice(0, 7)}) terkirim ke ${now.url}.`};
     },
     async buat_pr({judul, isi, dasar}, ctx, {yes, no, refused, root}) {
+        if (ctx.copied) return no(COPIED);
         const now = await state(root), repo = slug(now.url);
         if (!repo) return no('Remote "origin" folder ini bukan GitHub.');
         const base = dasar || (await gh(['repo', 'view', repo, '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'])).trim();

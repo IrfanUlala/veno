@@ -19,5 +19,18 @@ export const able = () => !!GLib.find_program_in_path('git');
 export const take = async (base, folder) => (await ask(base, folder, {aksi: 'foto'})).id;
 // Hasil: {dari, ke, berkas: [{nama, jenis, tambah, kurang, beda}], lebih}. ke kosong: keadaan sekarang.
 export const diff = async (base, folder, dari, ke = null) => ({dari, ...await ask(base, folder, {aksi: 'beda', dari, ke})});
-// Mengembalikan semua yang berubah di antara dua potret. Yang sudah berubah lagi setelahnya dibiarkan dan disebut di "sisa"; berkas baru masuk Sampah.
-export const back = (base, folder, dari, ke) => ask(base, folder, {aksi: 'balik', dari, ke});
+// Mengembalikan yang berubah di antara dua potret; berkas baru masuk Sampah. hanya: sebagian berkas saja. paksa: juga bila sudah berubah lagi setelahnya.
+// Hasil: {balik, sisa (tidak bisa disentuh), bentrok: [{nama, beda}] (sudah berubah lagi), sebelum, sesudah}. Dari sebelum dan sesudah pengembaliannya bisa dibatalkan.
+export const back = (base, folder, dari, ke, {hanya = null, paksa = []} = {}) => ask(base, folder, {aksi: 'balik', dari, ke, hanya, paksa});
+
+// Salinan terpisah untuk tugas kedua di folder yang sama.
+const COPIES = () => `${GLib.get_user_cache_dir()}/veno-salinan`;
+export const isCopy = path => path.startsWith(`${COPIES()}/`) && /^[\w-]+$/.test(path.slice(COPIES().length + 1).split('/')[0]);
+export async function copy(base, folder) {
+    const at = `${COPIES()}/${GLib.uuid_string_random().slice(0, 8)}/${GLib.path_get_basename(folder)}`;
+    return {folder: at, asal: folder, dari: (await ask(base, folder, {aksi: 'salin', salinan: at}, 300)).id};
+}
+// Hasil: {masuk, tabrak, sisa, dari, ke}
+export const merge = (base, copied) => ask(base, copied.asal, {aksi: 'gabung', dari: copied.dari, salinan: copied.folder, lewati: copied.sisa ?? []}, 120);
+// Hanya salinan buatan sendiri yang bisa dibuang.
+export const drop = path => { const dir = GLib.path_get_dirname(path); if (isCopy(path) && dir !== COPIES() && dir.startsWith(`${COPIES()}/`)) Gio.Subprocess.new(['rm', '-rf', '--', dir], 0); };

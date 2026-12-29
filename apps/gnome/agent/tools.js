@@ -15,6 +15,8 @@ import * as recall from './recall.js';
 import * as scout from './scout.js';
 import * as upload from './upload.js';
 import {write} from './backup.js';
+import {computerGuide} from './guide.js';
+import {fix, linter, splice} from './mend.js';
 import {checkPlan, planText} from './loop.js';
 import {keying, needsFocus, pointing, pressing} from './gate.js';
 import {caged, needsRoot, peeks, risky, run, shell, sleep} from './run.js';
@@ -37,7 +39,19 @@ const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} hu
 const MORE = [form, upload, recall, health, habit, links, files, jobs, git, scout];
 const INSIDE = [files, jobs, git]; // bekerja di folder kerja
 // Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
-const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
+export const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
+
+// Di halaman Tugas alat layar dan alat pribadi disembunyikan di balik "alat_lain", supaya daftar yang dibaca model tetap pendek.
+const ASIDE = new Set([...LOUD, 'daftar_jendela', 'buka_aplikasi', 'tubuh', 'periksa_diri', 'jadwalkan', 'lihat_jadwal', 'hapus_jadwal', 'cari_dokumen', 'buka_dokumen']);
+ASIDE.delete('pakai_alat');
+// Yang diperlihatkan ke modelnya. Alat yang tersembunyi tetap lewat pintu izin yang sama.
+export const shown = ctx => toolsFor(ctx).filter(t => ctx.mode === 'work' && !ctx.scouting ? !ASIDE.has(t.name) : t.name !== 'alat_lain');
+// Membuka bungkus "alat_lain" dan membetulkan bentuk panggilannya. Hasil: {name, args, why?}
+export function prepare(name, args, ctx) {
+    const defs = toolsFor(ctx);
+    if (name === 'alat_lain' && args?.nama) { name = args.nama; args = typeof args.isian === 'string' ? fix('alat_lain', args, defs).args.isian : args.isian ?? {}; }
+    return fix(name, args, defs);
+}
 
 export function toolsFor(ctx) {
     const {mode, settings, skills} = ctx;
@@ -82,11 +96,13 @@ export function toolsFor(ctx) {
         T('cari_teks', 'Mencari teks di semua berkas dalam folder kerja (ungkapan reguler grep -E).', {pola: S('Pola'), folder: S('Folder relatif, "." untuk semuanya')}, ['pola']),
         T('baca_berkas', 'Membaca berkas teks.', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
         T('tulis_berkas', 'Membuat berkas baru atau mengganti seluruh isinya.', {letak: S('Letak berkas'), isi: S('Isi lengkapnya')}),
-        T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama dan hanya muncul sekali.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya')}),
-        T('jalankan', 'Menjalankan perintah bash di folder kerja sampai selesai, tanpa masukan. Untuk server atau perintah yang terus berjalan pakai "jalankan_latar".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}, detik: N('Batas waktunya, bawaan 120, paling lama 600. Naikkan untuk build dan tes yang lama')}, ['perintah', 'alasan']));
+        T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama, tanpa nomor baris, dan hanya muncul sekali kecuali "semua" diisi true.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya'), semua: {type: 'boolean', description: 'Ganti semua kemunculannya, misalnya untuk mengganti nama'}}, ['letak', 'lama', 'baru']),
+        T('jalankan', 'Menjalankan perintah bash di folder kerja sampai selesai, tanpa masukan. /tmp selalu kosong di awal setiap perintah, jadi buat dan pakai berkas sementara dalam satu perintah. Untuk server atau perintah yang terus berjalan pakai "jalankan_latar".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}, detik: N('Batas waktunya, bawaan 120, paling lama 600. Naikkan untuk build dan tes yang lama')}, ['perintah', 'alasan']));
     const all = [...list, ...MORE.flatMap(m => m.tools(ctx))];
     if (ctx.scouting) return all.filter(t => scout.MAY.has(t.name));
-    return ctx.quiet ? all.filter(t => !LOUD.has(t.name)) : all;
+    const may = ctx.quiet ? all.filter(t => !LOUD.has(t.name)) : all, aside = may.filter(t => ASIDE.has(t.name));
+    if (mode === 'work' && aside.length) may.push(T('alat_lain', `Alat di luar ngoding: ${aside.map(t => t.name).join(', ')}. Panggil tanpa isian untuk melihat cara memakainya, lalu panggil lagi dengan "nama" dan "isian".`, {nama: S('Nama alatnya'), isian: {type: 'object', description: 'Isian alat itu'}}, []));
+    return may;
 }
 
 // Kalimat singkat untuk pengguna tentang apa yang dikerjakan.
@@ -97,7 +113,7 @@ export function describe(name, args) {
         ketik: () => `Mengetik "${a.teks}" di ${a.jendela}`, cari_web: () => `Mencari "${a.kata}" di internet`, baca_web: () => `Membaca ${a.alamat}`, buka_web: () => `Membuka ${a.alamat}`,
         lihat_jendela: () => `Melihat isi ${a.jendela}`, klik: () => a.nomor ? `Mengklik unsur ${a.nomor}` : `Mengklik titik ${a.x}, ${a.y}`, tekan: () => `Menekan ${a.tombol} di ${a.jendela}`, gulir: () => `Menggulir ke ${a.arah}`,
         rencana: () => 'Menyusun rencana', baca_pilihan: () => a.dari === 'disorot' ? 'Membaca teks yang disorot' : 'Membaca papan klip', perbesar: () => 'Melihat lebih dekat',
-        beruntun: () => (Array.isArray(a.langkah) ? a.langkah : []).map(s => describe(s?.alat, s?.isian)).join(', lalu '), cari_skill: () => `Mencari skill ${a.kata}`, pakai_skill: () => `Memakai skill ${a.nama}`, daftar_berkas: () => `Melihat folder ${a.folder}`, cari_teks: () => `Mencari "${a.pola}"`,
+        alat_lain: () => 'Melihat alat lain', beruntun: () => (Array.isArray(a.langkah) ? a.langkah : []).map(s => describe(s?.alat, s?.isian)).join(', lalu '), cari_skill: () => `Mencari skill ${a.kata}`, pakai_skill: () => `Memakai skill ${a.nama}`, daftar_berkas: () => `Melihat folder ${a.folder}`, cari_teks: () => `Mencari "${a.pola}"`,
         baca_berkas: () => `Membaca ${a.letak}`, tulis_berkas: () => `Menulis ${a.letak}`, ubah_berkas: () => `Mengubah ${a.letak}`, jalankan: () => `Menjalankan ${a.perintah}`,
     }[name] ?? (() => { const f = MORE.find(m => Object.hasOwn(m.say, name)); return f && (() => f.say[name](a)); })();
     return (t ? t() : name).replace(/\s+/g, ' ').slice(0, 160);
@@ -359,6 +375,7 @@ async function perform(name, args, ctx) {
         Object.assign(work, {plan: r.plan, touched: true, strict: true});
         return yes(`Tercatat.\n${planText(r.plan)}`);
     }
+    case 'alat_lain': return yes(`${computerGuide(settings)}\n\nAlatnya:\n${toolsFor(ctx).filter(t => ASIDE.has(t.name)).map(t => JSON.stringify({nama: t.name, guna: t.description, isian: t.parameters.properties, wajib: t.parameters.required})).join('\n')}`);
     case 'cari_skill': { const f = skills.search(args.kata); return f.length ? yes(f.map(s => `${s.id}: ${s.about.slice(0, 200)}`).join('\n')) : no('Tidak ada skill aktif yang cocok.'); }
     case 'pakai_skill': { const s = skills.open(args.nama); return s ? yes(`Folder skill: ${s.path}\n\n${s.text}`) : no('Skill itu tidak ada atau tidak aktif.'); }
     }
@@ -427,11 +444,10 @@ async function perform(name, args, ctx) {
     }
     if (name === 'ubah_berkas') {
         if (!exists) return no('Berkasnya tidak ada.');
-        const old = load(path), i = old.indexOf(args.lama);
-        if (!args.lama || i < 0) return no('Teks lamanya tidak ditemukan. Baca dulu berkasnya.');
-        if (old.indexOf(args.lama, i + 1) >= 0) return no('Teks lamanya muncul lebih dari sekali. Sertakan lebih banyak konteks.');
-        body = old.slice(0, i) + args.baru + old.slice(i + args.lama.length);
-        shown = [...args.lama.split('\n').map(l => `− ${l}`), ...args.baru.split('\n').map(l => `+ ${l}`)].join('\n');
+        const r = splice(load(path), args.lama, args.baru, args.semua === true);
+        if (r.why) return no(SECRET.test(path) ? 'Teks lamanya tidak ditemukan.' : r.why); // isi berkas rahasia tidak ikut keluar lewat pesan kesalahan
+        body = r.body;
+        shown = `${r.count > 1 ? `Di ${r.count} tempat:\n` : ''}${[...r.old.split('\n').map(l => `− ${l}`), ...r.fresh.split('\n').map(l => `+ ${l}`)].join('\n')}`;
     }
     if (!ctx.session.edits || SECRET.test(path)) {
         const said = await ctx.approve({title: `${exists ? name === 'ubah_berkas' ? 'Ubah' : 'Ganti seluruh isi' : 'Buat'} ${short(path)}?`, detail: shown, always: 'Izinkan semua perubahan di tugas ini'});
@@ -440,5 +456,9 @@ async function perform(name, args, ctx) {
     }
     ctx.begin();
     const undo = write(path, body, SECRET.test(path) ? null : ctx.backups); // isi berkas rahasia tidak disalin ke folder lain
-    return {ok: true, text: `${short(path)} tersimpan.`, undo};
+    // Kesalahan sintaks langsung diberitahukan, supaya tidak baru ketahuan beberapa langkah kemudian. Berkasnya hanya diurai, tidak dijalankan.
+    const lint = SECRET.test(path) ? null : linter(path, GLib.shell_quote, p => !!GLib.find_program_in_path(p));
+    let wrong = '';
+    if (lint) try { const r = await shell(lint, root, {cancel, inside: caged(), secs: 10}); if (r.code > 0 && r.code < 124 && !/Cannot use import statement|Unexpected token 'export'/.test(r.text)) wrong = `\nPERINGATAN: berkasnya sekarang salah sintaks. Perbaiki dulu:\n${r.text.trim().split('\n').filter(l => !/^\s*(File "<string>"|at |Node\.js|Traceback)/.test(l)).slice(-8).join('\n').slice(0, 800)}`; } catch (e) { if (cancel?.is_cancelled()) throw e; }
+    return {ok: true, text: `${short(path)} tersimpan.${wrong}`, undo};
 }

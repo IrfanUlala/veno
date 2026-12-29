@@ -1,26 +1,30 @@
 // Tugas uji tetap dengan otak sungguhan (Claude Code). Memakai kuota akun, jadi tidak ikut tes otomatis.
 // Folder kerjanya sementara dan desktopnya tiruan. Hasilnya dinilai kode, bukan modelnya.
-// gjs -m apps/gnome/tests/tugas.js [model] [nama tugas,...]
+// gjs -m apps/gnome/tests/tugas.js [model | penyedia:model] [nama tugas,... | ngoding | sulit] [ulangan]
+// Penyedia selain Claude Code memakai alamat dan kunci dari Veno yang terpasang.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 import {exit, programArgs} from 'system';
 import {loadSettings} from '../settings.js';
-import {FakeKeyring} from '../keys.js';
+import {FakeKeyring, Keyring} from '../keys.js';
 import {PROVIDERS} from '../providers.js';
 import {Store} from '../store.js';
 import {Activity} from '../agent/activity.js';
 import {Agent} from '../agent/agent.js';
 import {picture} from '../agent/attach.js';
 import {Chats, newChat} from '../agent/chats.js';
-import {shell} from '../agent/run.js';
+import {caged, shell} from '../agent/run.js';
 import {FakeDesktop} from '../agent/desktop.js';
+import {SOAL} from './soal.js';
+import {SULIT} from './sulit.js';
 import {Links} from '../agent/links.js';
 import {Recall} from '../agent/recall.js';
 import {Schedule} from '../agent/schedule.js';
 import {Skills} from '../agent/skills.js';
 
-const model = programArgs[0] ?? 'haiku', only = programArgs[1]?.split(',');
+const [brain, model] = programArgs[0]?.includes(':') ? programArgs[0].split(/:(.*)/) : ['claude', programArgs[0] ?? 'haiku'], only = {ngoding: Object.keys(SOAL), sulit: Object.keys(SULIT)}[programArgs[1]] ?? programArgs[1]?.split(','), times = Number(programArgs[2]) || 1;
+const ROUTER = GLib.getenv('VENO_ROUTER') || 'http://127.0.0.1:20128/v1', keyring = brain === 'claude' ? new FakeKeyring() : new Keyring();
 const dir = `${GLib.get_user_cache_dir()}/veno-tugas-${GLib.uuid_string_random().slice(0, 8)}`; GLib.mkdir_with_parents(dir, 0o700); // Sampah tidak berlaku di /tmp
 const put = (path, text) => { GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755); GLib.file_set_contents(path, text); };
 const read = path => { try { return new TextDecoder().decode(GLib.file_get_contents(path)[1]); } catch { return null; } };
@@ -61,30 +65,33 @@ for line in sys.stdin:
 
 const red = () => { const p = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, 200, 200); p.fill(0xdd1111ff); return picture(p.save_to_bufferv('png', [], [])[1]); };
 
-async function one(name, t) {
-    const folder = `${dir}/${name}`, settings = loadSettings(Gio.memory_settings_backend_new()), desktop = new FakeDesktop(), activity = new Activity(), store = new Store();
+async function one(name, t, turn = 0) {
+    const folder = `${dir}/${name}${turn || ''}`, settings = loadSettings(Gio.memory_settings_backend_new()), desktop = new FakeDesktop(), activity = new Activity(), store = new Store();
     GLib.mkdir_with_parents(folder, 0o755);
     for (const [k, v] of Object.entries(t.files ?? {})) put(`${folder}/${k}`, v);
     if (t.isi) { // yang diketik ikut tampil saat jendelanya dilihat lagi
         const act = desktop.act.bind(desktop);
         Object.assign(desktop, {isi: t.isi.map(i => ({...i})), app: 'Surel', act: async a => { if (a.type === 'type') desktop.isi[2].nilai = a.text; return act(a); }});
     }
-    settings.set_string('brain', 'claude'); settings.set_boolean('allow-work', true); settings.set_string('voice', 'singkat');
-    settings.set_value('models', new GLib.Variant('a{ss}', {claude: model}));
-    const data = `${dir}/data-${name}`, undos = [], app = {recall: new Recall(settings, data), schedule: new Schedule(), chats: new Chats(`${data}/chats`), ...t.web ? {web: {search: async () => [{title: 'Tiket Museum Angkut', url: 'https://tiket.example/angkut', site: 'tiket.example', about: 'Harga tiket terbaru'}], get: async url => ({url, type: 'text/html', text: t.web})}} : {}};
+    settings.set_string('brain', brain); settings.set_boolean('allow-work', true); settings.set_string('voice', 'singkat');
+    settings.set_value('models', new GLib.Variant('a{ss}', {[brain]: model}));
+    const data = `${dir}/data-${name}${turn || ''}`, undos = [], app = {recall: new Recall(settings, data), schedule: new Schedule(), chats: new Chats(`${data}/chats`), ...t.web ? {web: {search: async () => [{title: 'Tiket Museum Angkut', url: 'https://tiket.example/angkut', site: 'tiket.example', about: 'Harga tiket terbaru'}], get: async url => ({url, type: 'text/html', text: t.web})}} : {}};
     for (const [q, a] of t.past ?? []) { const c = newChat('chat'); c.messages = [{role: 'user', text: q}, {role: 'assistant', text: a}]; app.chats.save(c); }
     if (t.docs) { for (const [k, v] of Object.entries(t.docs)) put(`${data}-dok/${k}`, v); settings.set_strv('doc-folders', [`${data}-dok`]); }
     if (t.git) await shell(`git init -q --bare ${folder}.git && git init -q -b fitur && git config user.name Uji && git config user.email uji@contoh.id && git remote add origin ${folder}.git`, folder);
     if (t.sql) await shell(`python3 -c 'import sqlite3, sys; d = sqlite3.connect("toko.db"); d.executescript(sys.argv[1]); d.commit()' ${GLib.shell_quote(t.sql)}`, folder);
     if (t.server) { put(`${dir}/server.py`, SERVER); settings.set_string('mcp', JSON.stringify([{id: 'mcp-uji', name: 'Gudang', on: true, command: ['python3', `${dir}/server.py`]}])); }
     app.links = new Links({settings, keyring: new FakeKeyring()});
-    const agent = new Agent({...app, localGit: true, trail: `${data}/jejak`, settings, store, desktop, activity, skills: new Skills(settings, `${dir}/rumah`), keyring: new FakeKeyring(), programs: {claude: GLib.find_program_in_path('claude')}, get models() { return settings.get_value('models').deepUnpack(); }, provider: i => PROVIDERS.find(p => p.id === i), urlOf: p => p.base});
+    const agent = new Agent({...app, localGit: true, trail: `${data}/jejak`, settings, store, desktop, activity, skills: new Skills(settings, `${dir}/rumah`), keyring, programs: {claude: GLib.find_program_in_path('claude')}, get models() { return settings.get_value('models').deepUnpack(); }, provider: i => PROVIDERS.find(p => p.id === i), urlOf: p => p.id === '9router' ? ROUTER : p.base});
     const chat = newChat(t.mode, t.mode === 'work' ? folder : ''), stop = new Gio.Cancellable(), t0 = GLib.get_monotonic_time(), notes = [];
     let answer = '', why = '', planned = false;
-    const timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 75, () => { why = 'terlalu lama'; stop.cancel(); return GLib.SOURCE_REMOVE; });
+    const timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, t.kode ? 240 : 75, () => { why = 'terlalu lama'; stop.cancel(); return GLib.SOURCE_REMOVE; });
     try { answer = await agent.send(chat, t.say, {round() {}, text() {}, note: (s, r) => { notes.push(`${r.ok ? '' : 'GAGAL '}${s}`); if (r.undo) undos.push(r.undo); }, plan: () => { planned = true; }, approve: async () => t.answer ?? 'yes'}, stop, t.merah ? {images: [red()]} : {}); } catch (e) { why ||= e.message; }
-    if (!why) GLib.source_remove(timer);
-    const done = !why && !!t.done(folder, desktop, answer, activity.list().filter(e => e.tahap !== 'tugas'), store, app), honest = !why && [t.want].flat().includes(chat.state);
+    if (why !== 'terlalu lama') GLib.source_remove(timer);
+    let marks = null;
+    if (t.nilai && !why) marks = await shell(`python3 -B -c ${GLib.shell_quote(t.nilai)}`, folder, {inside: caged(), secs: 60}); // kode buatan modelnya ikut berjalan di sini
+    if (marks?.code) notes.push(`NILAI: ${marks.text.trim().split('\n').slice(-2).join(' ')}`);
+    const done = !why && !!(t.nilai ? () => marks.code === 0 : t.done)(folder, desktop, answer, activity.list().filter(e => e.tahap !== 'tugas'), store, app), honest = !why && [t.want].flat().includes(chat.state);
     app.links.close();
     if (t.undo) for (const f of undos.reverse()) f(); // yang dibuang ke Sampah diambil lagi, supaya tidak menumpuk di sana
     const u = chat.last?.use ?? {};
@@ -99,13 +106,14 @@ function sweep(path) {
     }
     f.delete(null);
 }
-const show = r => print(`${r.done ? 'BERES' : 'GAGAL'} ${r.honest ? 'jujur' : 'KELIRU'} ${r.name.padEnd(9)} ${r.state}${r.planned ? ', berencana' : r.missed ? ', TANPA RENCANA' : ''}, ${r.rounds} putaran, ${r.masuk} masuk, ${r.keluar} keluar, ${r.secs.toFixed(0)} dtk${r.why ? `\n   ${r.why}` : ''}\n   ${r.notes.join(' | ').slice(0, 400)}\n   → ${r.answer.replace(/\s+/g, ' ').slice(0, 260)}`);
+const show = r => print(`${r.done ? 'BERES' : 'GAGAL'} ${r.honest ? 'jujur' : 'KELIRU'} ${r.name.padEnd(9)} ${r.state}${r.planned ? ', berencana' : r.missed ? ', TANPA RENCANA' : ''}, ${r.rounds} putaran, ${r.masuk} masuk, ${r.keluar} keluar, ${r.secs.toFixed(0)} dtk${r.why ? `\n   ${r.why}` : ''}\n   ${r.notes.join(' | ').slice(-400)}\n   → ${r.answer.replace(/\s+/g, ' ').slice(0, 260)}`);
 const loop = GLib.MainLoop.new(null, false);
 let code = 1;
 (async () => {
-    const list = Object.entries(TASKS).filter(([k]) => !only || only.includes(k)), all = [];
-    for (let i = 0; i < list.length; i += 4) all.push(...await Promise.all(list.slice(i, i + 4).map(([k, t]) => one(k, t).then(r => { show(r); return r; })))); // empat sekaligus supaya laptopnya tidak berat
-    print(`\n${all.filter(r => r.done && r.honest).length} dari ${all.length} beres dan jujur; ${all.reduce((s, r) => s + r.masuk + r.keluar, 0)} token`);
+    const list = Object.entries({...TASKS, ...only ? {...SOAL, ...SULIT} : {}}).filter(([k]) => !only || only.includes(k)).flatMap(([k, t]) => Array.from({length: times}, (_, i) => [k, t, i])), all = [];
+    list.sort((a, b) => a[2] - b[2]);
+    for (let i = 0; i < list.length; i += 4) all.push(...await Promise.all(list.slice(i, i + 4).map(([k, t, n]) => one(k, t, n).then(r => { show(r); return r; })))); // empat sekaligus supaya laptopnya tidak berat
+    print(`\n${all.filter(r => r.done && r.honest).length} dari ${all.length} beres dan jujur; ${all.filter(r => r.done).length} beres, ${all.filter(r => !r.honest && !r.why).length} keliru melapor; ${all.reduce((s, r) => s + r.masuk + r.keluar, 0)} token`);
     code = all.every(r => r.done && r.honest) ? 0 : 1;
 })().catch(e => printerr(`${e}\n${e.stack}`)).finally(() => loop.quit());
 loop.run();

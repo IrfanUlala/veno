@@ -7,6 +7,8 @@ Gio._promisify(Soup.Session.prototype, 'send_async', 'send_finish');
 Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish_utf8');
 const session = new Soup.Session({timeout: 300, idle_timeout: 60, user_agent: 'Veno'});
 
+// Riwayatnya melebihi yang sanggup dibaca modelnya.
+export const tooLong = e => e instanceof HttpError && (e.status === 413 || [400, 422, 500].includes(e.status) && /context.{0,24}(length|window|size|limit)|(prompt|input|request).{0,24}too (long|large)|maximum.{0,24}tokens|too many tokens|exceed.{0,40}tokens|reduce the length/i.test(e.message));
 // after: berapa detik penyedianya minta ditunggu.
 export class HttpError extends Error { constructor(status, text, after = 0) { super(text); this.status = status; this.after = after; } }
 export const cancelled = e => e instanceof GLib.Error && e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED);
