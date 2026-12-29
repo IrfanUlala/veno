@@ -160,6 +160,7 @@ export class Bridge {
     _hands(win, done, act, said) {
         if (this.typing) return done(false, 'Masih ada aksi lain yang berjalan.');
         let begun = false, waited = 0, calm = 0;
+        void this._keys; void this._pointer; // dibuat sebelum jeda tenang: tombol pertama dari perangkat yang baru lahir hilang
         const front = () => { const f = global.display.focus_window; return Main.modalCount === 0 && !!f && (f === win || win.is_ancestor_of_transient(f)); };
         const gone = win.connect('unmanaged', () => { this._endTyping('Jendelanya tertutup.'); });
         this._typed = (ok, text) => { win.disconnect(gone); done(ok, text); };

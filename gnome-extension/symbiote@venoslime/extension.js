@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -33,6 +34,7 @@ export default class SymbioteExtension extends Extension {
         this._back = image(); this._skin = image(); this._front = image();
         this._bubble = new St.Label({style_class: 'symbiote-bubble', visible: false});
         this._bubble.clutter_text.line_wrap = true;
+        this._bubble.clutter_text.ellipsize = Pango.EllipsizeMode.NONE; // tanpa ini hanya baris pertamanya yang tampil
         this._layer.add_child(this._bubble);
         this._shield = new St.Widget({width: NEST, height: NEST, reactive: true, visible: false});
         for (const s of ['button-press-event', 'button-release-event', 'motion-event']) this._shield.connect(s, () => Clutter.EVENT_STOP);
