@@ -1,0 +1,18 @@
+# Draft: usable once a v0.1.0 release with a .deb asset exists.
+# Run `updpkgsums` before building; do not publish with SKIP.
+pkgname=veno-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A living slime AI agent for your desktop"
+arch=('x86_64')
+url="https://github.com/IrfanUlala/veno"
+license=('GPL-2.0-or-later')
+depends=('gtk3' 'webkit2gtk-4.1')
+provides=('veno')
+conflicts=('veno')
+source=("$url/releases/download/v$pkgver/Veno_${pkgver}_amd64.deb")
+sha256sums=('SKIP')
+
+package() {
+  bsdtar -xf data.tar.* -C "$pkgdir"
+}

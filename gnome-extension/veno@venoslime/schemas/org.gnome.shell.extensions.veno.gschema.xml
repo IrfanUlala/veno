@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.veno" path="/org/gnome/shell/extensions/veno/">
+    <key name="open-command" type="as"><default>['&lt;Super&gt;&lt;Alt&gt;v']</default><summary>Open the command box</summary></key>
+    <key name="emergency-stop" type="as"><default>['&lt;Super&gt;&lt;Alt&gt;Escape']</default><summary>Stop Veno immediately</summary></key>
+  </schema>
+</schemalist>

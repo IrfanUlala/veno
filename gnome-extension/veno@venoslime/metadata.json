@@ -1,0 +1,8 @@
+{
+  "uuid": "veno@venoslime",
+  "name": "Veno",
+  "description": "A living slime agent for your desktop, inspired by Physarum polycephalum.",
+  "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.veno",
+  "version-name": "0.1.0"
+}

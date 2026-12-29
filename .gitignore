@@ -1,0 +1,10 @@
+node_modules/
+target/
+gen/schemas/
+gschemas.compiled
+apps/desktop/src-tauri/icons/android/
+apps/desktop/src-tauri/icons/ios/
+*.log
+.env
+.env.*
+/concepts/
