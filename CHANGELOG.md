@@ -41,3 +41,10 @@
 - Coding: one approval can cover every sandboxed, offline, low-risk command in a task; AGENTS.md and CLAUDE.md are followed; package installs work inside the sandbox; long-running commands such as dev servers; longer time and step limits
 - Import Claude Code conversations with `/import`: only the conversation itself, with likely secrets removed, searchable and ready to continue
 - `/perbaiki` reports a problem in your own words and lets Veno repair a copy of its code
+- Git and GitHub from task mode: push, open pull requests, and read pull requests, issues and failed CI logs. Credentials never enter the sandbox, repository hooks and settings are not run during the push, force pushes are impossible, and commits that look like they contain secrets are flagged.
+- Changed files are shown per file after each task, including changes made by commands. "Kembalikan semua" and `/undo` restore them; `/diff` shows the whole conversation.
+- Attach images and documents by button, drag and drop, or Ctrl+V.
+- A separate model for the task page, and up to four read-only investigators working in parallel.
+- Telegram: give orders and receive schedule results from a phone through your own bot. Approving from the phone is off by default.
+- Downloaded packages are kept per project, including Cargo and Go.
+- Fixed a crash when an HTTP reply was closed while another request started.

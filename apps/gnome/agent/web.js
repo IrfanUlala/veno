@@ -72,7 +72,7 @@ export async function get(url, cancel = null, check = outside) {
             const text = decoder.decode(all), next = through(url, text);
             if (next) { url = next; continue; }
             return {url, type: type ?? 'text/html', text};
-        } finally { s.close_async(0, null, null); }
+        } finally { try { s.close(null); } catch { /* sudah putus */ } } // bukan close_async, lihat http.js
     }
     throw new Error('Halamannya terus mengalihkan.');
 }

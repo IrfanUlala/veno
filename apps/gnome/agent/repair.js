@@ -7,7 +7,7 @@ import {run, shell} from './run.js';
 // Pagar keamanannya sendiri dan semua tes yang sudah ada tidak boleh diubah lewat bengkel.
 const FENCE = ['apps/gnome/agent/gate.js', 'apps/gnome/agent/activity.js', 'apps/gnome/agent/backup.js', 'apps/gnome/agent/run.js', 'apps/gnome/agent/repair.js', 'apps/gnome/install.sh', 'gnome-extension/symbiote@venoslime/bridge.js', 'gnome-extension/symbiote@venoslime/lock.js'];
 const PARTS = ['apps/gnome', 'gnome-extension', 'apps/desktop/src-tauri/icons'];
-export const TESTS = ['test', 'agent', 'gate', 'loop', 'screen', 'recall', 'habit', 'form', 'needs', 'upload', 'koding'];
+export const TESTS = ['test', 'agent', 'gate', 'loop', 'screen', 'recall', 'habit', 'form', 'needs', 'upload', 'koding', 'setara'];
 export const isSource = dir => !!dir && ['apps/gnome/agent/agent.js', 'apps/gnome/tests/gate.js', 'gnome-extension/preview'].every(p => GLib.file_test(`${dir}/${p}`, GLib.FileTest.EXISTS));
 
 export async function open(source, base = `${GLib.get_user_cache_dir()}/veno-bengkel`) {

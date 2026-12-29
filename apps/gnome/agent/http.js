@@ -22,6 +22,9 @@ function explain(status, body) {
     return `${why} (${status})${said ? `: ${said}` : ''}`;
 }
 
+// Ditutup di thread ini juga. close_async menutupnya di thread lain, dan libsoup mogok bila saat itu ada permintaan baru di sesi yang sama.
+const shut = input => { try { input.close(null); } catch { /* sambungannya sudah putus */ } };
+
 async function open(method, url, headers, body, cancel) {
     const m = Soup.Message.new(method, url);
     if (!m) throw new Error('Alamat penyedianya tidak valid.');
@@ -61,12 +64,12 @@ export async function request(method, url, headers, body, cancel = null) {
     let s;
     try { s = await session.send_async(m, GLib.PRIORITY_DEFAULT, cancel); } catch (e) { if (cancelled(e)) throw e; throw new Error(`Tidak bisa menghubungi ${GLib.Uri.parse(url, GLib.UriFlags.ENCODED).get_host()}: ${e.message}`); }
     const input = new Gio.DataInputStream({base_stream: s, newline_type: Gio.DataStreamNewlineType.ANY});
-    try { return {status: m.status_code, text: (await rest(input, cancel, 200000)).trimEnd()}; } finally { input.close_async(0, null, null); }
+    try { return {status: m.status_code, text: (await rest(input, cancel, 200000)).trimEnd()}; } finally { shut(input); }
 }
 
 export async function getJson(url, headers, cancel = null) {
     const {input} = await open('GET', url, headers, null, cancel);
-    try { return JSON.parse(await rest(input, cancel)); } finally { input.close_async(0, null, null); }
+    try { return JSON.parse(await rest(input, cancel)); } finally { shut(input); }
 }
 
 // Mengalirkan tiap potongan JSON. Penyedia yang menjawab sekaligus tetap menghasilkan satu potongan.
@@ -89,5 +92,5 @@ export async function* stream(url, headers, body, cancel, onHead = null) {
             }
             if (l === null) return;
         }
-    } finally { input.close_async(0, null, null); }
+    } finally { shut(input); }
 }

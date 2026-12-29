@@ -6,6 +6,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import {Tank} from './tank.js';
 import {ChatPage} from './chat.js';
+import {Telegram} from './agent/telegram.js';
 import {MemoryPage} from './memory.js';
 import {BrainPage} from './brain.js';
 import {AbilityPage} from './ability.js';
@@ -49,9 +50,11 @@ export class VenoWindow {
         this.desktop = desktop ?? new Desktop(() => this.agent.stopAll(), () => this._body());
         this.desktop.context = () => this.win.get_display().get_app_launch_context(); // supaya peramban yang dibuka langsung tampil di depan
         this.skills = new Skills(settings, undefined, data ? `${data}/skills` : null);
+        this.trail = data ? `${data}/jejak` : null; // potret folder kerja, untuk melihat dan mengembalikan perubahan
         this.recall = data ? new Recall(settings, data) : null;
         this.schedule = new Schedule(data ? `${data}/jadwal.json` : null);
         this.links = new Links(this);
+        this.telegram = new Telegram(this);
         this.background = new Background(this);
         // Teks yang disorot atau disalin, dibaca hanya saat alatnya dipanggil. Wayland hanya memberikannya ke jendela yang sedang dipakai.
         this.clip = primary => new Promise(done => { const d = this.win.get_display(), c = primary ? d.get_primary_clipboard() : d.get_clipboard(); c.read_text_async(null, (_c, r) => { try { done(c.read_text_finish(r)); } catch { done(null); } }); });
@@ -75,7 +78,7 @@ export class VenoWindow {
         this.win.insert_action_group('set', group);
         const page = new Gio.SimpleAction({name: 'page', parameter_type: new GLib.VariantType('s')}), model = new Gio.SimpleAction({name: 'model'});
         page.connect('activate', (_a, v) => this.go(v.unpack()));
-        model.connect('activate', () => { if (this.active) this.brain.pickModel(this.active); });
+        model.connect('activate', () => { if (this.active) this.brain.pickModel(this.active, this._talk === this.work && this.heavy(this.active.id) ? 'heavy' : ''); });
         const effort = this._effort = new Gio.SimpleAction({name: 'effort', parameter_type: new GLib.VariantType('s'), state: new GLib.Variant('s', '')});
         effort.connect('activate', (_a, v) => { if (this.active) this.setEffort(this.active.id, v.unpack()); });
         this.win.add_action(page); this.win.add_action(model); this.win.add_action(effort);
@@ -92,15 +95,15 @@ export class VenoWindow {
             if (this.agent.runs.size) this._notify('Veno masih bekerja', 'Jendelanya ditutup, tetapi tugasnya diteruskan.');
             return true;
         });
-        for (const k of ['brain', 'models', 'router-url', 'ollama-url', 'backup-brain', 'light-models', 'efforts']) settings.connect(`changed::${k}`, () => this.refresh());
+        for (const k of ['brain', 'models', 'router-url', 'ollama-url', 'backup-brain', 'light-models', 'work-models', 'efforts']) settings.connect(`changed::${k}`, () => this.refresh());
         settings.connect('changed::customs', () => { this.brain.build(); this.refresh(); });
         this.refresh(); this._body();
         this.ready = Promise.all([this._keys(), programs ? null : this.scan().catch(e => logError(e, 'Veno'))]).then(() => { this.refresh(); this._cut(); });
-        if (data) { settings.connect('changed::background', () => { try { autostart(settings.get_boolean('background')); } catch (e) { logError(e, 'Veno'); this.toast('Mulai otomatisnya tidak bisa diatur.'); } }); this.background.start(); }
+        if (data) { settings.connect('changed::background', () => { try { autostart(settings.get_boolean('background')); } catch (e) { logError(e, 'Veno'); this.toast('Mulai otomatisnya tidak bisa diatur.'); } }); this.background.start(); this.telegram.start().catch(e => logError(e, 'Veno')); }
         this.go('chat');
     }
 
-    close() { stopAll(); this.background.stop(); this.links.close(); hush(); }
+    close() { this.telegram.stop(); stopAll(); this.background.stop(); this.links.close(); hush(); }
     quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
     help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
     checkup() { return checkup(this); }
@@ -209,6 +212,9 @@ export class VenoWindow {
     setEffort(id, e) { const all = {...this.settings.get_value('efforts').deepUnpack(), [id]: e}; if (!e) delete all[id]; this.settings.set_value('efforts', new GLib.Variant('a{ss}', all)); }
     light(id) { return this.settings.get_value('light-models').deepUnpack()[id] ?? ''; }
     setLight(id, name) { const all = {...this.settings.get_value('light-models').deepUnpack(), [id]: name}; if (!name) delete all[id]; this.settings.set_value('light-models', new GLib.Variant('a{ss}', all)); }
+    // Model halaman Tugas; kosong berarti sama dengan model utama.
+    heavy(id) { return this.settings.get_value('work-models').deepUnpack()[id] ?? ''; }
+    setHeavy(id, name) { const all = {...this.settings.get_value('work-models').deepUnpack(), [id]: name}; if (!name) delete all[id]; this.settings.set_value('work-models', new GLib.Variant('a{ss}', all)); }
     setKey(id, on) { this.has[id] = on; this.refresh(); }
     lack(p) { return missing(p, {key: !!this.has[p?.id], program: !!this.programs[p?.id], url: p?.url ? this.settings.get_string(p.url) : '', models: this.models}); }
     brainMissing() { return this.lack(this.active); }

@@ -35,8 +35,8 @@ export const COMMANDS = [
         return out.join('\n');
     }},
     {name: 'context', alias: ['konteks'], about: 'Seberapa penuh percakapan ini', run: ({app, chat}) => app.agent.context(chat)},
-    {name: 'model', about: 'Ganti model', free: true, options: app => (app.active?.models ?? []).map(m => [m, modelOf(app.active, app.models) === m ? 'Sedang dipakai' : '']).concat(app.active?.models ? [['', 'Pilih atau tulis model lain']] : []),
-        run: ({app}, name) => { const p = need(app); if (!name) { app.brain.pickModel(p); return null; } app.setModel(p.id, name); return `Model ${p.name}: ${name}`; }},
+    {name: 'model', about: 'Ganti model; di halaman Tugas hanya untuk Tugas', free: true, options: app => (app.active?.models ?? []).map(m => [m, (app._talk?.mode === 'work' && app.heavy?.(app.active.id) || modelOf(app.active, app.models)) === m ? 'Sedang dipakai' : '']).concat(app.active?.models ? [['', 'Pilih atau tulis model lain']] : []),
+        run: ({app, mode}, name) => { const p = need(app), work = mode === 'work'; if (!name) { app.brain.pickModel(p, work ? 'heavy' : ''); return null; } if (work) app.setHeavy(p.id, name); else app.setModel(p.id, name); return `Model ${p.name}${work ? ' untuk Tugas' : ''}: ${name}`; }},
     {name: 'effort', alias: ['upaya'], about: 'Seberapa dalam modelnya berpikir', options: levels, run: ({app}, text) => {
         const p = need(app), e = effortOf(text);
         if (!text) return `Effort ${p.name}: ${level(app.effort(p.id))}. Pilihannya: ${levels().map(l => l[0]).join(', ')}.`;
@@ -60,6 +60,9 @@ export const COMMANDS = [
         const jejak = (app.activity?.list() ?? []).filter(e => e.hasil === 'gagal').slice(-8).map(e => `${e.waktu.slice(0, 16)} ${e.alat ?? 'satu pesan'}: ${e.sebab ?? 'tanpa keterangan'}`);
         app.care.fixing = app.care.fix({keluhan, jejak});
     }},
+    {name: 'diff', alias: ['perubahan'], about: 'Semua berkas yang berubah di percakapan ini', run: page => page.showChanges()},
+    {name: 'undo', alias: ['rewind', 'urungkan'], about: 'Kembalikan berkas ke keadaan sebelum pesan terakhir yang mengubahnya', run: async page => { await page.rewind(); }},
+    {name: 'telegram', about: 'Sambungkan Veno ke Telegram', run: go('link')},
     {name: 'rename', alias: ['judul'], about: 'Ganti judul percakapan ini', free: true, run: ({app, chat}, title) => {
         if (!title) throw new Error('Tulis judulnya, misalnya /rename Formulir kantor.');
         chat.title = title.slice(0, 60);
@@ -74,7 +77,7 @@ export const COMMANDS = [
     {name: 'export', alias: ['simpan'], about: 'Simpan percakapan ini ke berkas', run: page => { if (!page.chat.messages.length) throw new Error('Percakapannya masih kosong.'); page.export(markdown(page.chat)); }},
     {name: 'status', about: 'Otak, model, dan izin yang sedang berlaku', run: ({app, chat}) => {
         const p = app.active, s = app.settings;
-        return [`Otak: ${p ? `${p.name}${app.lack(p) ? `, ${app.lack(p)}` : ''}` : 'belum dipilih'}`, ...p ? [`Model: ${modelOf(p, app.models) || 'belum dipilih'}`, `Effort: ${level(app.effort(p.id))}`] : [], `Tubuh di desktop: ${app.desktop.alive ? 'aktif' : 'tidak aktif'}`,
+        return [`Otak: ${p ? `${p.name}${app.lack(p) ? `, ${app.lack(p)}` : ''}` : 'belum dipilih'}`, ...p ? [`Model: ${modelOf(p, app.models) || 'belum dipilih'}${app.heavy?.(p.id) ? `, untuk Tugas ${app.heavy(p.id)}` : ''}`, `Effort: ${level(app.effort(p.id))}`] : [], `Tubuh di desktop: ${app.desktop.alive ? 'aktif' : 'tidak aktif'}`,
             `Memakai komputer: ${{mati: 'dimatikan', tanya: 'ditanyakan dulu', bebas: 'selalu boleh'}[s.get_string('control')]}`, `Mode tugas: ${s.get_boolean('allow-work') ? 'menyala' : 'mati'}`, ...chat.folder ? [`Folder kerja: ${chat.folder}`] : [], `Skill aktif: ${app.skills.active.length}`].join('\n');
     }},
     {name: 'doctor', alias: ['periksa'], about: 'Periksa apa yang bermasalah', run: async ({app}) => report(await app.checkup(), repeats(app.activity?.list() ?? []))},

@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import {parseApis, parseServers, safeUrl, splitCommand} from './agent/links.js';
+import {telegramGroup} from './remote.js';
 import {textRow} from './row.js';
 import {bin, boxed, padded, pressed, sheet, small} from './sheet.js';
 
@@ -16,7 +17,7 @@ export class LinkPage {
         this.apis = new Adw.PreferencesGroup({title: 'Layanan API', description: 'Veno hanya bisa memanggil alamat yang Anda daftarkan. Kuncinya tidak pernah dikirim ke otak.'});
         this.trust = new Adw.PreferencesGroup({title: 'Yang selalu diizinkan'});
         const more = (title, run) => { const g = new Adw.PreferencesGroup(); g.add(pressed(title, run, {start_icon_name: 'list-add-symbolic'})); return g; };
-        for (const g of [this.servers, more('Tambah server MCP', () => this.editServer()), this.apis, more('Tambah layanan API', () => this.editApi()), this.trust]) this.widget.add(g);
+        for (const g of [this.servers, more('Tambah server MCP', () => this.editServer()), this.apis, more('Tambah layanan API', () => this.editApi()), this.telegram = telegramGroup(app), this.trust]) this.widget.add(g);
         for (const k of ['mcp', 'apis', 'link-trust']) app.settings.connect(`changed::${k}`, () => this.refresh());
         this.refresh();
     }

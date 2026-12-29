@@ -13,6 +13,9 @@
     <key name="used" type="s"><default>''</default><summary>Messages sent today, as date and count</summary></key>
     <key name="backup-brain" type="s"><default>''</default><summary>Provider used when the chosen one is temporarily unavailable; empty means never switch</summary></key>
     <key name="light-models" type="a{ss}"><default>{}</default><summary>Cheaper model per provider for summaries; the main model when missing</summary></key>
+    <key name="work-models" type="a{ss}"><default>{}</default><summary>Model per provider for the task page; the main model when missing</summary></key>
+    <key name="telegram" type="s"><default>''</default><summary>Paired Telegram account as JSON: id, name, bot, on. The bot token lives in the keyring</summary></key>
+    <key name="telegram-approve" type="b"><default>false</default><summary>Allow approving actions from Telegram; otherwise they are declined there</summary></key>
     <key name="task-tokens" type="i"><range min="0" max="100000"/><default>0</default><summary>Thousands of uncached tokens allowed per message; 0 means no limit</summary></key>
     <key name="speak" type="b"><default>false</default><summary>Read chat answers aloud with the local speech engine</summary></key>
     <key name="background" type="b"><default>false</default><summary>Start hidden at login and keep running so schedules work</summary></key>

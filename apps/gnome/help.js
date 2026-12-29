@@ -13,6 +13,10 @@ const TOPICS = [
         ['Beri perintah biasa', 'Tulis seperti berbicara, misalnya "carikan resep soto" atau "isi formulir di Firefox dengan data contoh".', 'chat'],
         ['Unggah video', 'Siapkan satu folder berisi video, thumbnail, dan meta.txt, lalu tulis "unggah video <nama folder> ke YouTube, jadwalkan besok jam 7 malam, bukan untuk anak".', 'chat'],
         ['Kerjakan kode dan berkas', 'Halaman Tugas bekerja di satu folder pilihan Anda dan mengikuti AGENTS.md atau CLAUDE.md di dalamnya.', 'work'],
+        ['Lihat dan kembalikan perubahan', 'Setelah tiap tugas ada kartu berkas yang berubah. /diff menampilkan semuanya, /undo mengembalikan pesan terakhir. Yang diabaikan .gitignore tidak ikut.', 'work'],
+        ['Kirim ke GitHub', 'Tulis "commit lalu push" atau "buat pull request". Veno memakai login gh Anda tanpa memperlihatkan kuncinya ke perintah di folder kerja.', 'work'],
+        ['Lampirkan gambar atau dokumen', 'Tempel dengan Ctrl+V, seret ke kotak tulis, atau pakai tombol penjepit.', 'chat'],
+        ['Pakai dari ponsel', 'Sambungkan bot Telegram, lalu beri perintah dari mana saja selama Veno berjalan di komputer ini.', 'link'],
         ['Bawa riwayat Claude Code', 'Ketik /import, lalu pilih percakapannya. Isinya bisa dicari dan dilanjutkan di Veno.', 'chat'],
     ]],
     ['Bila ada masalah', [

@@ -30,12 +30,26 @@ const HIDE = ['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.password
     '.local/share/keyrings', '.local/share/veno', '.var/app', '.netrc', '.npmrc', '.pypirc', '.git-credentials', '.claude.json', '.bash_history', '.zsh_history'];
 // Tautan simbolis diikuti, supaya yang ditutup adalah isi aslinya.
 export function follow(p) { for (let i = 0; i < 9 && GLib.file_test(p, GLib.FileTest.IS_SYMLINK); i++) p = GLib.canonicalize_filename(GLib.file_read_link(p), GLib.path_get_dirname(p)); return p; }
-const STORES = {npm_config_cache: 'npm', npm_config_store_dir: 'pnpm', YARN_CACHE_FOLDER: 'yarn', BUN_INSTALL_CACHE_DIR: 'bun', PIP_CACHE_DIR: 'pip', UV_CACHE_DIR: 'uv'};
+const STORES = {npm_config_cache: 'npm', npm_config_store_dir: 'pnpm', YARN_CACHE_FOLDER: 'yarn', BUN_INSTALL_CACHE_DIR: 'bun', PIP_CACHE_DIR: 'pip', UV_CACHE_DIR: 'uv', CARGO_HOME: 'cargo', GOMODCACHE: 'go-mod', GOCACHE: 'go-build', DENO_DIR: 'deno'};
+// Paket yang diunduh disimpan per folder kerja, jadi paket jahat di satu proyek tidak bisa mengotori proyek lain. Yang sebulan tidak dipakai dibuang.
+function pantry(cwd, net, home) {
+    const base = `${home}/.cache/veno-paket`, name = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, cwd, -1).slice(0, 24), dir = `${base}/${name}`;
+    if (!GLib.file_test(dir, GLib.FileTest.IS_DIR)) {
+        if (!net || GLib.mkdir_with_parents(dir, 0o700) !== 0) return null; // tanpa internet tidak ada yang perlu disimpan
+        try {
+            const e = Gio.File.new_for_path(base).enumerate_children('standard::name,time::modified', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null), old = Date.now() / 1000 - 30 * 86400;
+            for (let i; (i = e.next_file(null));) if (/^[0-9a-f]{24}$/.test(i.get_name()) && i.get_name() !== name && i.get_modification_date_time().to_unix() < old) Gio.Subprocess.new(['rm', '-rf', '--', `${base}/${i.get_name()}`], 0);
+        } catch (e) { logError(e, 'Veno'); }
+    }
+    if (GLib.file_test(dir, GLib.FileTest.IS_SYMLINK)) return null;
+    try { Gio.File.new_for_path(dir).set_attribute_uint64('time::modified', Math.floor(Date.now() / 1000), 0, null); } catch { /* hanya penanda umur */ }
+    return dir;
+}
 export const caged = () => !!GLib.find_program_in_path('bwrap');
 export function cage(command, cwd, net = false, home = GLib.get_home_dir()) {
     const out = ['bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/var/tmp', '--tmpfs', '/run/user'];
-    if (GLib.file_test(`${home}/.cache`, GLib.FileTest.IS_DIR)) out.push('--tmpfs', `${home}/.cache`);
-    // Penyimpanan paket bawaannya hanya bisa dibaca, jadi memasang paket memakai yang sementara.
+    if (GLib.file_test(`${home}/.cache`, GLib.FileTest.IS_DIR)) { const store = pantry(cwd, net, home); out.push(...store ? ['--bind', store] : ['--tmpfs'], `${home}/.cache`); }
+    // Penyimpanan paket bawaannya hanya bisa dibaca, jadi memasang paket memakai milik Veno sendiri.
     for (const [v, d] of Object.entries(STORES)) out.push('--setenv', v, `${home}/.cache/${d}`);
     for (const h of HIDE) { const p = follow(`${home}/${h}`); if (GLib.file_test(p, GLib.FileTest.IS_DIR)) out.push('--tmpfs', p); else if (GLib.file_test(p, GLib.FileTest.EXISTS)) out.push('--ro-bind', '/dev/null', p); }
     return [...out, '--bind', cwd, cwd, '--chdir', cwd, '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', ...net ? [] : ['--unshare-net'], '--die-with-parent', '--new-session', 'bash', '-c', command];
@@ -72,11 +86,15 @@ export async function shell(command, cwd, {secs = 120, cancel = null, inside = f
     return {code, text: code === 124 ? `${text}\n(dihentikan setelah ${secs} detik)` : text};
 }
 
-// Program tanpa shell. Hasil: teks keluarannya; gagal = kesalahan.
-export async function run(argv, {cwd = GLib.get_home_dir(), ok = [0]} = {}) {
-    const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE});
+// Lingkungan tanpa rahasia dan tanpa pengaturan git yang menyelinap lewat variabel.
+export const clean = () => Object.fromEntries(GLib.listenv().filter(v => !/KEY|TOKEN|SECRET|PASSW|^GIT_/i.test(v)).map(v => [v, GLib.getenv(v)]));
+
+// Program tanpa shell. Hasil: teks keluarannya; gagal = kesalahan. env: menggantikan seluruh lingkungannya. whole: sertakan semua keluarannya di kesalahannya.
+export async function run(argv, {cwd = GLib.get_home_dir(), ok = [0], env = null, input = null, whole = false} = {}) {
+    const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE | (input === null ? 0 : Gio.SubprocessFlags.STDIN_PIPE)});
     l.set_cwd(cwd);
-    const p = l.spawnv(argv), [out, err] = await p.communicate_utf8_async(null, null);
-    if (!p.get_if_exited() || !ok.includes(p.get_exit_status())) throw new Error(err.trim().split('\n').at(-1) || `${argv[0]} gagal`);
+    if (env) l.set_environ(Object.entries(env).map(([k, v]) => `${k}=${v}`));
+    const p = l.spawnv(argv), [out, err] = await p.communicate_utf8_async(input, null);
+    if (!p.get_if_exited() || !ok.includes(p.get_exit_status())) throw new Error((whole ? `${out}\n${err}`.trim() : err.trim().split('\n').at(-1)) || `${argv[0]} gagal`);
     return out;
 }
