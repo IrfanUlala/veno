@@ -1,4 +1,4 @@
-// Petunjuk memakai layar dan aplikasi. Di halaman Tugas baru dibaca modelnya saat ia membuka alat layar.
+// Petunjuk memakai layar dan aplikasi. Di dalam proyek baru dibaca modelnya saat ia membuka alat layar.
 export const computerGuide = settings =>
     `Memakai komputer:\n- Minta dicarikan sesuatu: "cari_web", lalu "baca_web" pada hasil yang paling cocok, baru jawab dengan sumbernya. Hasil pencarian ikut tampil di peramban pengguna.${settings.get_string('control') === 'mati' ? '\n- Melihat isi jendela, mengklik, dan mengetik sedang dimatikan pengguna di halaman Izin. Katakan itu bila tugasnya membutuhkannya.' : `
 - Bekerja di dalam aplikasi: "lihat_jendela", lalu "klik", "ketik", "tekan", atau "gulir", dan periksa hasilnya sebelum langkah berikutnya. Nomor unsur berubah setiap kali dilihat.

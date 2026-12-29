@@ -69,22 +69,14 @@ for (const name of Object.keys(BODY)) {
     w.v.sleeping = true; w.go(2); w.v.sleeping = false; w.go(.2); ok(w.v.mood.name === 'meregang', `bangun tidur: ${w.v.mood.name}`);
 }
 
-// Dielus: mendengkur, tidak lari, membentuk hati, dan jadi lebih percaya.
-for (let k = 0; k < 8; k++) {
-    const w = make(400 + 60 * k, 300); w.stroke(1.5);
-    ok(w.v.mood.name === 'manja' && w.v.bond.petting, `dielus tetapi ${w.v.mood.name}`);
-    const at = [w.v.x, w.v.y]; w.stroke(5);
-    ok(w.said.includes('sayang'), 'tidak membalas elusan'); ok(Math.hypot(w.v.x - at[0], w.v.y - at[1]) < 60, 'pergi saat dielus');
-    ok(w.v.bond.trust > .4 && w.v.bond.limit === Infinity, 'tidak bertambah percaya');
-    w.pointer = [20, 60]; w.go(4); ok(!w.v.bond.petting && w.v.mood.name !== 'manja', 'terus mendengkur');
-}
-{ // sekadar dilewati bukan elusan
-    const w = make(); w.go(.4, t => { w.pointer = [w.v.x - 60 + 300 * t, w.v.y]; }); w.go(.2); ok(!w.v.bond.petting, 'dilewati dianggap elusan');
-    const s = make(); s.v.sleeping = true; s.go(1); s.stroke(2); ok(s.v.sleeping && s.v.mood.purr > 0 && s.v.lively, 'elusan saat tidur');
+// Diusap pelan: tidak ada tanggapan khusus, apalagi belalai atau ucapan. Digulir: kegelian.
+{
+    const w = make(400, 300); w.stroke(6); ok(!w.said.length && !w.r.arms.length, `usapan masih ditanggapi: ${w.said}`);
+    const s = make(); s.v.sleeping = true; s.go(1); s.stroke(2); ok(s.v.sleeping && !s.said.length, 'usapan membangunkannya');
     const g = make(); g.v.bond.tickle(g.v); g.go(.3); ok(g.v.mood.name === 'geli' && g.said.includes('geli'), 'digelitik'); g.go(3); ok(g.v.mood.name !== 'geli', 'geli terus');
 }
 
-// Kaget, lalu merajuk kalau keterlaluan; elusan memaafkannya.
+// Kaget, lalu merajuk kalau keterlaluan; reda sendiri.
 const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w.v.x + 60, w.v.y]; w.go(.08); };
 {
     const w = make(); scare(w); ok(w.v.fear > 0, 'tidak kaget');
@@ -92,7 +84,7 @@ const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w
     for (let i = 0; i < 6 && !w.v.bond.sulking; i++) { w.pointer = [20, 60]; w.go(2.2); scare(w); w.go(2); }
     ok(w.said.includes('merajuk') && w.v.bond.sulking > 0, 'tidak pernah merajuk');
     w.go(1); ok(w.v.mood.name === 'merajuk', w.v.mood.name);
-    w.pointer = [w.v.x + 120, w.v.y]; w.go(.3); w.stroke(2.5); ok(w.said.includes('maaf') && w.v.bond.sulking === 0, `elusan tidak memaafkan: ${w.said}`);
+    w.pointer = [20, 60]; w.go(10); ok(w.v.bond.sulking === 0, 'merajuk terus');
 }
 
 // Dikitari penunjuk: mengejar dan menepuk, lalu selesai sendiri.
@@ -111,14 +103,14 @@ const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w
 
 // Menyapa, mencolek, malu ditatap, dan penunjuk yang tidak ada.
 {
-    const w = make(); w.v.bond.greet(w.v, 'kembali'); let hand = 0; w.go(2, () => { hand = Math.max(hand, w.v.y - (w.r.arms.find(q => q.tag === 'lambai')?.p?.at(-1).y ?? w.v.y)); });
-    ok(w.said.includes('kembali') && hand > 70, `tidak melambai: ${hand}`); w.go(3); ok(!w.r.arms.length, 'tangannya tertinggal');
+    const w = make(); w.v.pause = 0; w.v.bond.greet(w.v, 'kembali'); let arms = 0; w.go(2, () => { arms += w.r.arms.length; });
+    ok(w.said.includes('kembali') && !arms, 'menyapa masih dengan lambaian');
     const z = make(); z.v.sleeping = true; z.v.bond.greet(z.v, 'kembali'); z.go(1); ok(!z.said.length && z.v.sleeping, 'menyapa sambil tidur');
     const n = make(); n.v.bond.nudge = 0; n.go(7, () => { n.v.pause = 9; n.v.walk = 9; }); n.pointer = [n.v.x + 150, n.v.y]; n.go(8, () => { n.v.pause = 9; n.v.walk = 9; }); ok(n.said.includes('colek'), 'tidak mencolek');
     const s = make(); s.go(1, () => { s.v.pause = 9; }); s.pointer = [s.v.x + 90, s.v.y]; s.go(.5); s.go(4, () => { s.v.pause = 9; s.v.walk = 9; s.pointer = [Math.round(s.pointer[0] + (s.v.x - s.pointer[0]) * .1), Math.round(s.pointer[1] + (s.v.y - s.pointer[1]) * .1)]; });
     s.go(3, () => { s.v.pause = 9; s.v.walk = 9; }); ok(s.v.mood.name === 'malu', `ditatap: ${s.v.mood.name}`);
-    const g = make(); g.pointer = [-9999, -9999]; g.go(1); g.pointer = [g.v.x + 100, g.v.y]; g.go(.04); ok(g.v.fear === 0 && !g.v.bond.petting, 'kaget oleh penunjuk yang baru muncul');
+    const g = make(); g.pointer = [-9999, -9999]; g.go(1); g.pointer = [g.v.x + 100, g.v.y]; g.go(.04); ok(g.v.fear === 0, 'kaget oleh penunjuk yang baru muncul');
 }
 for (const lang of Object.keys(LANGS)) if (lang !== 'ikut') for (const voice of ['kita', 'ramah'])
-    for (const key of ['geli', 'sayang', 'maaf', 'merajuk', 'main', 'kena', 'colek', 'kembali', 'pagi', 'malam', 'istirahat']) ok(lines(lang, key, voice).length, `ucapan ${key} (${lang}, ${voice}) kosong`);
+    for (const key of ['geli', 'merajuk', 'main', 'kena', 'colek', 'kembali', 'pagi', 'malam', 'istirahat']) ok(lines(lang, key, voice).length, `ucapan ${key} (${lang}, ${voice}) kosong`);
 print(`Gerak dan hubungan: ${count} lulus`);

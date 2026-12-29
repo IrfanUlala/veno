@@ -1,5 +1,6 @@
 // Perintah garis miring di kotak tulis, seperti di Claude Code. Dijalankan jendelanya sendiri, bukan oleh model, jadi tidak memakai kuota kecuali /compact.
 import GLib from 'gi://GLib';
+import {nameOf, homeOf} from './projects.js';
 import {EFFORTS, effortOf, modelOf} from './providers.js';
 import {report, repeats} from './agent/health.js';
 import {claudeUsage} from './agent/claude.js';
@@ -38,8 +39,8 @@ export const COMMANDS = [
         return out.join('\n');
     }},
     {name: 'context', alias: ['konteks'], about: 'Seberapa penuh percakapan ini', run: ({app, chat}) => app.agent.context(chat)},
-    {name: 'model', about: 'Ganti model; di halaman Tugas hanya untuk Tugas', free: true, options: app => (app.active?.models ?? []).map(m => [m, (app._talk?.mode === 'work' && app.heavy?.(app.active.id) || modelOf(app.active, app.models)) === m ? 'Sedang dipakai' : '']).concat(app.active?.models ? [['', 'Pilih atau tulis model lain']] : []),
-        run: ({app, mode}, name) => { const p = need(app), work = mode === 'work'; if (!name) { app.brain.pickModel(p, work ? 'heavy' : ''); return null; } if (work) app.setHeavy(p.id, name); else app.setModel(p.id, name); return `Model ${p.name}${work ? ' untuk Tugas' : ''}: ${name}`; }},
+    {name: 'model', about: 'Ganti model; di dalam proyek hanya untuk proyek', free: true, options: app => (app.active?.models ?? []).map(m => [m, (app._talk?.mode === 'work' && app.heavy?.(app.active.id) || modelOf(app.active, app.models)) === m ? 'Sedang dipakai' : '']).concat(app.active?.models ? [['', 'Pilih atau tulis model lain']] : []),
+        run: ({app, mode}, name) => { const p = need(app), work = mode === 'work'; if (!name) { app.brain.pickModel(p, work ? 'heavy' : ''); return null; } if (work) app.setHeavy(p.id, name); else app.setModel(p.id, name); return `Model ${p.name}${work ? ' untuk proyek' : ''}: ${name}`; }},
     {name: 'effort', alias: ['upaya'], about: 'Seberapa dalam modelnya berpikir', options: levels, run: ({app}, text) => {
         const p = need(app), e = effortOf(text);
         if (!text) return `Effort ${p.name}: ${level(app.effort(p.id))}. Pilihannya: ${levels().map(l => l[0]).join(', ')}.`;
@@ -57,6 +58,12 @@ export const COMMANDS = [
     {name: 'clear', alias: ['new', 'reset', 'baru'], about: 'Mulai percakapan baru; yang lama tetap ada di riwayat', run: page => { page.clear(); }},
     {name: 'compact', alias: ['ringkas'], about: 'Ringkas percakapan supaya lebih hemat', free: true, run: (page, note) => page.compact(note)},
     {name: 'resume', alias: ['riwayat', 'history'], about: 'Buka percakapan lama', run: ({app}) => { app.past.popup(); }},
+    {name: 'project', alias: ['proyek'], about: 'Pindah ke proyek lain', options: app => app.projects().map(p => [p.name, p.root]), run: ({app, folder}, text) => {
+        if (!text) { folder.popup(); return; }
+        const q = text.toLowerCase(), all = app.projects(), p = all.find(x => x.name.toLowerCase() === q || x.root === text);
+        if (!p) throw new Error(`Proyek "${text}" tidak ada. Buka foldernya lewat daftar proyek di kiri.`);
+        app.toProject(p.root);
+    }},
     {name: 'import', alias: ['impor'], about: 'Bawa percakapan Claude Code ke Veno', run: ({app}) => { app.bringIn(); }},
     {name: 'perbaiki', alias: ['fix', 'lapor'], about: 'Laporkan masalah Veno; Veno memperbaiki salinan kodenya', free: true, run: ({app}, keluhan) => {
         if (!keluhan) throw new Error('Tulis masalahnya, misalnya /perbaiki tombol salin tidak bekerja.');
@@ -86,8 +93,8 @@ export const COMMANDS = [
     {name: 'export', alias: ['simpan'], about: 'Simpan percakapan ini ke berkas', run: page => { if (!page.chat.messages.length) throw new Error('Percakapannya masih kosong.'); page.export(markdown(page.chat)); }},
     {name: 'status', about: 'Otak, model, dan izin yang sedang berlaku', run: ({app, chat}) => {
         const p = app.active, s = app.settings;
-        return [`Otak: ${p ? `${p.name}${app.lack(p) ? `, ${app.lack(p)}` : ''}` : 'belum dipilih'}`, ...p ? [`Model: ${modelOf(p, app.models) || 'belum dipilih'}${app.heavy?.(p.id) ? `, untuk Tugas ${app.heavy(p.id)}` : ''}`, `Effort: ${level(app.effort(p.id))}`] : [], `Tubuh di desktop: ${app.desktop.alive ? 'aktif' : 'tidak aktif'}`,
-            `Memakai komputer: ${{mati: 'dimatikan', tanya: 'ditanyakan dulu', bebas: 'selalu boleh'}[s.get_string('control')]}`, `Mode tugas: ${s.get_boolean('allow-work') ? 'menyala' : 'mati'}`, ...chat.folder ? [`Folder kerja: ${chat.folder}`] : [], `Skill aktif: ${app.skills.active.length}`].join('\n');
+        return [`Otak: ${p ? `${p.name}${app.lack(p) ? `, ${app.lack(p)}` : ''}` : 'belum dipilih'}`, ...p ? [`Model: ${modelOf(p, app.models) || 'belum dipilih'}${app.heavy?.(p.id) ? `, untuk proyek ${app.heavy(p.id)}` : ''}`, `Effort: ${level(app.effort(p.id))}`] : [], `Tubuh di desktop: ${app.desktop.alive ? 'aktif' : 'tidak aktif'}`,
+            `Memakai komputer: ${{mati: 'dimatikan', tanya: 'ditanyakan dulu', bebas: 'selalu boleh'}[s.get_string('control')]}`, `Mode tugas: ${s.get_boolean('allow-work') ? 'menyala' : 'mati'}`, `Proyek: ${nameOf(homeOf(chat))}${chat.folder ? `, ${chat.folder}` : ''}`, `Skill aktif: ${app.skills.active.length}`].join('\n');
     }},
     {name: 'doctor', alias: ['periksa'], about: 'Periksa apa yang bermasalah', run: async ({app}) => report(await app.checkup(), repeats(app.activity?.list() ?? []))},
     {name: 'needs', alias: ['kebutuhan'], about: 'Periksa apakah kebutuhan Veno di komputer ini terpenuhi', run: go('needs')},

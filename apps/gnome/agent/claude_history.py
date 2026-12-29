@@ -15,6 +15,7 @@ LONGEST = 20_000
 TAIL = 200_000
 SELF = re.compile(r"/veno/claude/?$|^/tmp/|/veno-bengkel/")  # percakapan yang dibuat Veno sendiri dan folder percobaan
 NOISE = re.compile(r"^\s*(<task-notification|<command-name|<command-message|<local-command|\[Request interrupted|Caveat: The messages below)")
+ROBOT = re.compile(r"^\s*Below is a conversation log from a Claude Code")  # ditulis pengaya, bukan pengguna
 REMIND = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 KEYS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S),
@@ -87,7 +88,7 @@ def sessions(home):
             continue
         try:
             folder, first = head(path)
-            if not first or SELF.search(folder):
+            if not first or SELF.search(folder) or ROBOT.match(first):
                 continue
             out.append({"id": os.path.basename(path)[:-6], "judul": label(title_in(path), first), "folder": folder, "waktu": int(os.path.getmtime(path) * 1000), "letak": path})
         except OSError:

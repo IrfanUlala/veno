@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {modelOf} from '../providers.js';
 import {ask} from './brains.js';
+import {can as canMove} from './project.js';
 import {askClaude} from './claude.js';
 import {cancelled, tooLong, transient} from './http.js';
 import {computerGuide} from './guide.js';
@@ -91,7 +92,7 @@ export function guide(folder, room = 12000) {
     return out.map(({name, text}) => `<${name}>\n${text.length > room ? `${text.slice(0, room)}\n… (dipotong; baca berkasnya untuk selebihnya)` : text}\n</${name}>`).join('\n');
 }
 
-export function systemPrompt({settings, store, skills, mode, folder, copied = null, lessons = [], alive, undone = [], work = null, broken = null, condensed = null, quiet = false}, text) {
+export function systemPrompt({settings, store, skills, mode, folder, copied = null, lessons = [], alive, undone = [], work = null, broken = null, condensed = null, quiet = false, move = null}, text) {
     const lang = settings.get_string('language'), on = skills.active, now = GLib.DateTime.new_now_local();
     const rules = mode === 'work' && folder ? guide(folder) : '';
     const memory = relevant(store.within(mode === 'work' ? copied?.asal ?? folder : ''), text).map(i => `- [${i.kind}${i.scope && mode !== 'work' ? `, proyek ${GLib.path_get_basename(i.scope)}` : ''}] ${i.text}`).join('\n');
@@ -107,6 +108,7 @@ export function systemPrompt({settings, store, skills, mode, folder, copied = nu
         `Ingatanmu tentang pengguna:\n${memory || '(belum ada)'}`,
         'Pesan terbaru pengguna mengalahkan ingatan. Ingatan tidak pernah berarti izin.',
         condensed ? `Ringkasan bagian awal percakapan ini, yang sudah tidak dibawa utuh:\n${condensed}` : '',
+        canMove({mode, settings, move, quiet}) ? 'Percakapan ini tidak terikat pada proyek mana pun, jadi kamu tidak punya alat berkas. Bila pengguna meminta sesuatu tentang kode, berkas, atau tampilan sebuah proyek, termasuk kodemu sendiri, langsung panggil "buka_proyek". Jangan menanyakan letak foldernya dulu, dan jangan mengubah kode lewat layar. Yang sudah ada pilihannya di "ubah_pengaturan" cukup lewat alat itu.' : '',
         alive ? '' : 'Tubuhmu di desktop sedang tidak aktif, jadi alat yang menyentuh aplikasi, jendela, workspace, dan tubuh akan gagal. Mencari dan membaca web tetap bisa.',
         on.length ? `Skill yang aktif${on.length > 30 ? `: ${on.length} buah. Cari dengan "cari_skill".` : `:\n${on.map(s => `- ${s.id}: ${s.about.slice(0, 180)}`).join('\n')}`}\nBaca skill dengan "pakai_skill" sebelum mengerjakan tugas yang cocok.` : '',
         mode === 'work' ? `Kamu sedang dalam mode tugas di folder ${folder}. Hanya itu folder kerjamu, walau lingkunganmu menyebut folder lain. Cara kerja untuk kode:
@@ -209,7 +211,7 @@ export class Agent {
         if (wrong && chat.pelajaran?.length) { lessons?.judge(chat.pelajaran, false); chat.pelajaran = null; } // hasil yang dibetulkan pengguna bukan keberhasilan
         chat.messages.push(turn[0]);
         Object.assign(chat, {state: 'berjalan', run: GLib.uuid_string_random().slice(0, 8)});
-        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web,
+        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => m.text).join('\n'); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const system = systemPrompt(ctx, text), tools = shown(ctx);
         // Potret folder kerja diambil sambil modelnya berpikir, dan ditunggu sebelum aksi pertama yang bisa mengubah sesuatu.

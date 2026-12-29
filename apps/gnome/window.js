@@ -17,10 +17,12 @@ import {importer} from './importer.js';
 import {LinkPage} from './link.js';
 import {NeedsPage} from './needs.js';
 import {accessPage, bodyPage, interactPage} from './body.js';
+import {ProjectList, exists, group, homeOf, nameOf, robot, tilde} from './projects.js';
 import {EFFORTS, PROVIDERS, missing, parseCustoms} from './providers.js';
 import {Agent} from './agent/agent.js';
 import {Desktop} from './agent/desktop.js';
 import {checkup} from './agent/health.js';
+import {relabel} from './agent/import.js';
 import {stopAll} from './agent/jobs.js';
 import {Lessons} from './agent/lessons.js';
 import {Links} from './agent/links.js';
@@ -28,11 +30,14 @@ import {Recall} from './agent/recall.js';
 import {Schedule} from './agent/schedule.js';
 import {Skills} from './agent/skills.js';
 import {hush, speak} from './agent/voice.js';
+import {folderProblem} from './agent/tools.js';
 import * as laptop from './agent/find.js';
 import {HERE} from './settings.js';
 
+// Dua yang pertama adalah percakapan dan dibuka lewat daftar proyek; selebihnya ada di bagian Pengaturan.
+const TALKS = 2;
 const PAGES = [
-    ['chat', 'Obrolan', 'chat-message-new-symbolic'], ['work', 'Tugas', 'utilities-terminal-symbolic'], ['memory', 'Ingatan', 'user-bookmarks-symbolic'], ['brain', 'Otak', 'network-server-symbolic'],
+    ['chat', 'Obrolan', ''], ['work', 'Proyek', ''], ['memory', 'Ingatan', 'user-bookmarks-symbolic'], ['brain', 'Otak', 'network-server-symbolic'],
     ['ability', 'Kemampuan', 'application-x-addon-symbolic'], ['link', 'Sambungan', 'network-wired-symbolic'], ['care', 'Aktivitas', 'view-list-symbolic'], ['needs', 'Kebutuhan', 'computer-symbolic'], ['body', 'Tubuh', 'preferences-desktop-appearance-symbolic'], ['interact', 'Interaksi', 'input-mouse-symbolic'], ['access', 'Izin', 'security-high-symbolic'],
 ];
 
@@ -71,6 +76,7 @@ export class VenoWindow {
         this.link = new LinkPage(this);
         this.care = new CarePage(this);
         this.needs = new NeedsPage(this);
+        this.side = new ProjectList(this); chats.changed = () => this.side.refresh();
         this.stack = new Gtk.Stack({transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 120, vexpand: true});
         const views = {chat: this.chat.widget, work: this.work.widget, memory: this.memory.widget, brain: this.brain.widget, ability: this.ability.widget, link: this.link.widget, care: this.care.widget, needs: this.needs.widget, body: bodyPage(settings), interact: interactPage(settings), access: accessPage(settings)};
         for (const [id] of PAGES) this.stack.add_named(views[id], id);
@@ -101,8 +107,10 @@ export class VenoWindow {
         settings.connect('changed::customs', () => { this.brain.build(); this.refresh(); });
         this.refresh(); this._body();
         this.ready = Promise.all([this._keys(), programs ? null : this.scan().catch(e => logError(e, 'Veno'))]).then(() => { this.refresh(); this._cut(); });
+        if (data) relabel(chats).catch(e => logError(e, 'Veno'));
         if (data) { settings.connect('changed::background', () => { try { autostart(settings.get_boolean('background')); } catch (e) { logError(e, 'Veno'); this.toast('Mulai otomatisnya tidak bisa diatur.'); } }); this.background.start(); this.telegram.start().catch(e => logError(e, 'Veno')); }
-        this.go('chat');
+        // Dilanjutkan di proyek yang terakhir dipakai, bukan di obrolan yang tidak bisa menyentuh berkas.
+        this.go(settings.get_boolean('allow-work') && !folderProblem(settings.get_string('work-folder')) ? 'work' : 'chat');
     }
 
     close() { this.telegram.stop(); stopAll(); this.background.stop(); this.links.close(); hush(); }
@@ -120,21 +128,25 @@ export class VenoWindow {
         this.asleep = new Gtk.Label({label: 'Tubuhnya di desktop tidak aktif', css_classes: ['caption', 'dimmed'], margin_bottom: 6, wrap: true, justify: Gtk.Justification.CENTER,
             tooltip_text: 'Pasang dan nyalakan ekstensi symbiote@venoslime, lalu keluar dan masuk lagi ke sesi.'});
         this.nav = new Gtk.ListBox({css_classes: ['navigation-sidebar']});
-        for (const [id, name, icon] of PAGES) {
+        for (const [id, name, icon] of PAGES.slice(TALKS)) {
             const box = new Gtk.Box({spacing: 12});
             box.append(new Gtk.Image({icon_name: icon})); box.append(new Gtk.Label({label: name}));
             this.nav.append(new Gtk.ListBoxRow({child: box, name: id}));
         }
         this.nav.connect('row-activated', (_l, r) => this.go(r.name));
         const side = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
-        for (const w of [this.tank, state, this.asleep, this.nav]) side.append(w);
+        this.tabs = new Gtk.Stack({vhomogeneous: false});
+        this.tabs.add_titled(this.side.widget, 'proyek', 'Proyek'); this.tabs.add_titled(this.nav, 'atur', 'Pengaturan');
+        // Kembali ke daftar proyek berarti kembali ke percakapan yang tadi dibuka.
+        this.tabs.connect('notify::visible-child-name', () => { if (this.tabs.visible_child_name !== 'proyek' || this._talk) return; const {show_content} = this.split; this.go(this.talk.mode); this.split.show_content = show_content; });
+        for (const w of [this.tank, state, this.asleep, new Gtk.StackSwitcher({stack: this.tabs, halign: Gtk.Align.CENTER, margin_top: 4, margin_bottom: 6}), this.tabs]) side.append(w);
         const left = new Adw.ToolbarView({content: new Gtk.ScrolledWindow({child: side, hscrollbar_policy: Gtk.PolicyType.NEVER})});
         left.add_top_bar(new Adw.HeaderBar());
 
-        const bar = new Adw.HeaderBar();
+        const bar = new Adw.HeaderBar({title_widget: this.heading = new Adw.WindowTitle()});
         this.fresh = new Gtk.Button({icon_name: 'document-new-symbolic'});
         this.fresh.connect('clicked', () => this._talk?.clear());
-        this.past = new Gtk.MenuButton({icon_name: 'document-open-recent-symbolic', tooltip_text: 'Riwayat', popover: new Gtk.Popover()});
+        this.past = new Gtk.MenuButton({icon_name: 'document-open-recent-symbolic', tooltip_text: 'Semua sesi', popover: new Gtk.Popover()});
         this.past.popover.connect('show', () => this._history());
         bar.pack_start(this.fresh); bar.pack_start(this.past);
         bar.pack_end(new Gtk.Button({icon_name: 'help-browser-symbolic', tooltip_text: 'Bantuan (F1)', action_name: 'win.help'}));
@@ -152,38 +164,73 @@ export class VenoWindow {
 
     // Halaman percakapan yang sedang dibuka, bila ada.
     get _talk() { return {chat: this.chat, work: this.work}[this.stack.visible_child_name]; }
+    // Halaman percakapan yang sedang atau terakhir dibuka.
+    get talk() { return this._talk ?? this._last ?? this.chat; }
+
+    // Judul jendela: sesi yang dibuka, dan di proyek mana ia bekerja.
+    title() {
+        const page = this._talk, c = page?.shown.chat, home = c && homeOf(c);
+        this.page.title = this.heading.title = c ? (page.shown.title || c.title || 'Sesi baru').replace(/\s+/g, ' ') : PAGES.find(p => p[0] === this.stack.visible_child_name)[1];
+        this.heading.subtitle = !c ? '' : home ? `${nameOf(home)}${c.salinan ? ' (salinan)' : ''} · ${tilde(home)}` : 'Tanpa proyek';
+        this.side.refresh();
+    }
+
+    // Proyek yang foldernya masih ada, terakhir dipakai lebih dulu. Hasil: [{name, root}]
+    projects() {
+        const now = GLib.get_monotonic_time();
+        if (!this._known || now > this._known.until) this._known = {until: now + 3e6, list: group(this.chats.heads(), ['work-folder', 'source-folder'].map(k => this.settings.get_string(k)).filter(exists)).filter(p => p.root && !p.gone).slice(0, 15).map(({name, root}) => ({name, root}))};
+        return this._known.list;
+    }
+    // Nama proyek yang berisi kode Veno sendiri, bila foldernya sudah dipilih.
+    get source() { const f = this.settings.get_string('source-folder'); return exists(f) ? nameOf(f) : ''; }
+
+    // Membuka sebuah sesi, di halaman mana pun tempatnya.
+    openChat(id) {
+        const mode = this.work.threads.find(id) ? 'work' : this.chat.threads.find(id) ? 'chat' : this.chats.load(id)?.mode === 'work' ? 'work' : 'chat';
+        this.go(mode); this[mode].open(id);
+    }
+    // Memilih proyek; root kosong berarti tanpa proyek. Obrolan umum yang sudah berisi ikut pindah, selain itu dimulai sesi baru. Yang sedang diketik tidak hilang.
+    toProject(root, fresh = false) {
+        const from = this.talk, c = from.shown.chat, to = root ? this.work : this.chat;
+        if (!fresh && from.mode === to.mode && homeOf(c) === root) { this.go(to.mode); return; }
+        if (!fresh && root && from.mode === 'chat' && c.messages.length) { from.move(from.shown, root); return; }
+        if (root ? !to.setFolder(root) : to.clear()) return;
+        to.take(from); this.go(to.mode);
+    }
 
     go(id) {
         const i = PAGES.findIndex(p => p[0] === id);
         if (i < 0) return;
         this.stack.visible_child_name = id;
-        this.nav.select_row(this.nav.get_row_at_index(i));
-        this.page.title = PAGES[i][1];
+        if (this._talk) this._last = this._talk;
+        if (i < TALKS) this.nav.unselect_all(); else this.nav.select_row(this.nav.get_row_at_index(i - TALKS));
+        this.tabs.visible_child_name = i < TALKS ? 'proyek' : 'atur';
+        this.title();
         this.fresh.visible = this.past.visible = !!this._talk;
-        this.fresh.tooltip_text = id === 'work' ? 'Tugas baru' : 'Obrolan baru';
+        this.fresh.tooltip_text = id === 'work' ? 'Sesi baru di proyek ini' : 'Obrolan baru';
         this.split.show_content = true;
         if (id === 'memory') this.memory.lessons();
         this._talk?.focus();
     }
 
     _history() {
-        const list = new Gtk.ListBox({css_classes: ['navigation-sidebar'], selection_mode: Gtk.SelectionMode.NONE}), page = this._talk, pop = this.past.popover;
-        const chats = this.chats.list(page.mode).slice(0, 50);
+        const list = new Gtk.ListBox({css_classes: ['navigation-sidebar'], selection_mode: Gtk.SelectionMode.NONE}), pop = this.past.popover;
+        const chats = this.chats.heads().filter(c => !robot(c)).sort((a, b) => b.at - a.at).slice(0, 50);
         for (const c of chats) {
             const row = new Gtk.Box({spacing: 8}), text = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, hexpand: true});
             text.append(new Gtk.Label({label: c.title || 'Tanpa judul', xalign: 0, ellipsize: 3, max_width_chars: 34}));
-            text.append(new Gtk.Label({label: `${GLib.DateTime.new_from_unix_local(Math.floor(c.at / 1000)).format('%d/%m/%Y %H:%M')}${c.folder ? ` · ${GLib.path_get_basename(c.folder)}` : ''}`, xalign: 0, css_classes: ['caption', 'dimmed']}));
+            text.append(new Gtk.Label({label: `${GLib.DateTime.new_from_unix_local(Math.floor(c.at / 1000)).format('%d/%m/%Y %H:%M')} · ${nameOf(homeOf(c))}`, xalign: 0, css_classes: ['caption', 'dimmed']}));
             const del = new Gtk.Button({icon_name: 'user-trash-symbolic', tooltip_text: 'Hapus obrolan ini', css_classes: ['flat'], valign: Gtk.Align.CENTER});
             del.connect('clicked', () => {
-                if (c.salinan && GLib.file_test(c.folder, GLib.FileTest.IS_DIR)) { pop.popdown(); page.open(c.id); this.toast('Gabungkan atau buang dulu salinannya.'); return; }
-                this.chats.remove(c.id); page.forget(c.id); this._history();
+                if (c.salinan && GLib.file_test(c.folder, GLib.FileTest.IS_DIR)) { pop.popdown(); this.openChat(c.id); this.toast('Gabungkan atau buang dulu salinannya.'); return; }
+                this.chats.remove(c.id); this.chat.forget(c.id); this.work.forget(c.id); this._history();
             });
             row.append(text); row.append(del);
             const r = new Gtk.ListBoxRow({child: row});
-            r.connect('activate', () => { pop.popdown(); page.open(c.id); });
+            r.connect('activate', () => { pop.popdown(); this.openChat(c.id); });
             list.append(r);
         }
-        list.connect('row-activated', (_l, r) => { pop.popdown(); page.open(chats[r.get_index()].id); });
+        list.connect('row-activated', (_l, r) => { pop.popdown(); this.openChat(chats[r.get_index()].id); });
         const more = new Gtk.Button({label: 'Impor dari Claude Code…', css_classes: ['flat']}), all = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
         more.connect('clicked', () => { pop.popdown(); this.bringIn(); });
         all.append(chats.length ? new Gtk.ScrolledWindow({child: list, propagate_natural_height: true, max_content_height: 420, min_content_width: 320, hscrollbar_policy: Gtk.PolicyType.NEVER})
@@ -195,7 +242,7 @@ export class VenoWindow {
     _cut() {
         const cut = ['chat', 'work'].flatMap(m => this.chats.list(m)).filter(c => c.state === 'berjalan' && !this.agent.live.has(c.id)).sort((a, b) => b.at - a.at);
         for (const c of cut) { c.state = 'terputus'; try { this.chats.save(c, false); } catch (e) { logError(e, 'Veno'); } }
-        if (cut.length) this.toast(`Terputus tadi: ${cut[0].title}`, 'Buka', () => { this.go(cut[0].mode); this[cut[0].mode].open(cut[0].id); });
+        if (cut.length) this.toast(`Terputus tadi: ${cut[0].title}`, 'Buka', () => this.openChat(cut[0].id));
     }
 
     toast(title, button = null, run = null) {
@@ -218,7 +265,7 @@ export class VenoWindow {
     setEffort(id, e) { const all = {...this.settings.get_value('efforts').deepUnpack(), [id]: e}; if (!e) delete all[id]; this.settings.set_value('efforts', new GLib.Variant('a{ss}', all)); }
     light(id) { return this.settings.get_value('light-models').deepUnpack()[id] ?? ''; }
     setLight(id, name) { const all = {...this.settings.get_value('light-models').deepUnpack(), [id]: name}; if (!name) delete all[id]; this.settings.set_value('light-models', new GLib.Variant('a{ss}', all)); }
-    // Model halaman Tugas; kosong berarti sama dengan model utama.
+    // Model di dalam proyek; kosong berarti sama dengan model utama.
     heavy(id) { return this.settings.get_value('work-models').deepUnpack()[id] ?? ''; }
     setHeavy(id, name) { const all = {...this.settings.get_value('work-models').deepUnpack(), [id]: name}; if (!name) delete all[id]; this.settings.set_value('work-models', new GLib.Variant('a{ss}', all)); }
     setKey(id, on) { this.has[id] = on; this.refresh(); }

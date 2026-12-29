@@ -52,7 +52,7 @@ export class Threads {
         this.strip.visible = this.all.length > 1;
         if (!this.strip.visible) return;
         for (const t of this.all) {
-            const state = SAY[t.state] ?? 'Baru', name = (t.title || t.chat.title || 'Tugas baru').replace(/\s+/g, ' '), text = new Gtk.Box({orientation: V}), box = new Gtk.Box({spacing: 8});
+            const state = SAY[t.state] ?? 'Baru', name = (t.title || t.chat.title || 'Sesi baru').replace(/\s+/g, ' '), text = new Gtk.Box({orientation: V}), box = new Gtk.Box({spacing: 8});
             box.append(t.state === 'jalan' ? new Adw.Spinner() : new Gtk.Image({icon_name: ICON[t.state] ?? 'document-new-symbolic'}));
             text.append(new Gtk.Label({label: name, xalign: 0, ellipsize: 3, max_width_chars: 20}));
             text.append(new Gtk.Label({label: `${state}${t.chat.salinan ? ', di salinan' : ''}`, xalign: 0, css_classes: ['caption', 'dimmed']}));

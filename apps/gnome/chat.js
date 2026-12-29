@@ -6,6 +6,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import {card as changed, clash, reach} from './changes.js';
 import {find, parse, skillOf, suggest} from './commands.js';
+import {NONE, chooser, homeOf, nameOf, tilde} from './projects.js';
 import {EFFORTS, modelOf} from './providers.js';
 import {MOST, pack, picture, read} from './agent/attach.js';
 import {newChat} from './agent/chats.js';
@@ -28,7 +29,7 @@ const reveal = s => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\
 export class ChatPage {
     // app: VenoWindow
     constructor(app, mode = 'chat') {
-        Object.assign(this, {app, mode, items: []});
+        Object.assign(this, {app, mode, items: [], home: mode === 'work' ? app.settings.get_string('work-folder') : ''}); // home: folder untuk sesi berikutnya
         this.threads = new Threads(this);
         this.now = this.shown = this.threads.add(new Thread(this._new()));
         this.pane = new Adw.Bin({child: this.shown.scroll});
@@ -51,7 +52,7 @@ export class ChatPage {
     get done() { return this.now.done; } set done(v) { this.now.done = v; }
     toBottom() { this.now.toBottom(); }
     on(t, f) { const was = this.now; this.now = t; try { return f(); } finally { this.now = was; } }
-    _new() { return newChat(this.mode, this.mode === 'work' ? this.app.settings.get_string('work-folder') : ''); }
+    _new() { return newChat(this.mode, this.home); }
 
     // Menampilkan percakapan lain. Yang ditinggalkan tetap bekerja.
     show(t) {
@@ -60,9 +61,11 @@ export class ChatPage {
         if (old !== t) this.threads.leave(old);
         this.pane.child = t.scroll;
         this.tips.visible = false;
+        const home = this.mode === 'work' && !t.chat.proyek && (t.chat.salinan?.asal ?? t.chat.folder);
+        if (home && home !== this.home && !folderProblem(home)) { this.home = home; this.app.settings.set_string('work-folder', home); } // sesi baru mengikuti proyek yang dibuka
         this.refresh(); this._button(); this._strip();
     }
-    _strip() { this.threads.draw(this.shown); }
+    _strip() { this.threads.draw(this.shown); this.app.title?.(); }
     _state(t, state) { t.state = state; this._strip(); }
     // Dihapus dari riwayat: pekerjaannya ikut berhenti.
     forget(id) {
@@ -74,14 +77,15 @@ export class ChatPage {
 
     _intro(title, text) {
         const box = new Gtk.Box({orientation: V, spacing: 8, valign: Gtk.Align.CENTER, halign: Gtk.Align.CENTER, margin_start: 18, margin_end: 18});
-        box.append(new Gtk.Label({label: title, css_classes: ['title-1'], wrap: true, justify: Gtk.Justification.CENTER}));
+        box.append(box.head = new Gtk.Label({label: title, css_classes: ['title-1'], wrap: true, justify: Gtk.Justification.CENTER}));
         box.append(new Gtk.Label({label: text, css_classes: ['dimmed'], wrap: true, max_width_chars: 52, justify: Gtk.Justification.CENTER, margin_bottom: 10}));
         return box;
     }
 
     _empty() {
-        const box = this.mode === 'work' ? this._intro('Beri perintah. Kita menonton.', 'Veno membaca dan mengubah berkas di folder yang Anda pilih. Setiap perintah terminal dan perubahan diperlihatkan dulu. Misalnya:')
-            : this._intro('Kita mendengarkan.', 'Tulis dengan bahasa Anda sendiri. Misalnya:');
+        const box = this.mode === 'work' ? this._intro('Beri perintah. Kita menonton.', 'Veno membaca dan mengubah berkas di folder proyek ini. Setiap perintah terminal dan perubahan diperlihatkan dulu. Misalnya:')
+            : this._intro('Kita mendengarkan.', 'Obrolan umum, tanpa proyek. Untuk mengerjakan kode atau berkas, pilih proyeknya di kotak tulis. Misalnya:');
+        this.hero = box.head;
         for (const t of TRY[this.mode]) {
             const b = new Gtk.Button({label: t, halign: Gtk.Align.CENTER, css_classes: ['pill', 'saran']});
             b.connect('clicked', () => { this.text.buffer.text = t; this.focus(); });
@@ -91,7 +95,7 @@ export class ChatPage {
     }
 
     _locked() {
-        const box = this._intro('Mode tugas masih mati', 'Jika dinyalakan, otak yang aktif bisa membaca berkas, mengubahnya, dan menjalankan perintah terminal di satu folder pilihan Anda. Isi berkas yang dibaca dikirim ke penyedia otak itu. Perintah dan perubahan selalu menunggu persetujuan Anda.');
+        const box = this._intro('Mode tugas masih mati', 'Jika dinyalakan, otak yang aktif bisa membaca berkas, mengubahnya, dan menjalankan perintah terminal di folder proyek yang Anda buka. Isi berkas yang dibaca dikirim ke penyedia otak itu. Perintah dan perubahan selalu menunggu persetujuan Anda.');
         this.unlock = new Gtk.Button({label: 'Nyalakan mode tugas', halign: Gtk.Align.CENTER, css_classes: ['pill', 'suggested-action']});
         this.unlock.connect('clicked', () => this.app.settings.set_boolean('allow-work', true));
         box.append(this.unlock);
@@ -123,13 +127,10 @@ export class ChatPage {
 
         this.brain = new Gtk.MenuButton({css_classes: ['flat', 'otak'], tooltip_text: 'Pilih otak', always_show_arrow: true, direction: Gtk.ArrowType.UP});
         const row = new Gtk.Box({margin_start: 6, margin_end: 6, margin_bottom: 6, spacing: 2});
-        if (this.mode === 'work') {
-            const b = new Gtk.Box({spacing: 6});
-            b.append(new Gtk.Image({icon_name: 'folder-symbolic'})); b.append(this.where = new Gtk.Label({ellipsize: 1, max_width_chars: 22}));
-            this.folder = new Gtk.Button({child: b, css_classes: ['flat', 'folder']});
-            this.folder.connect('clicked', () => this.pickFolder());
-            row.append(this.folder);
-        }
+        const at = new Gtk.Box({spacing: 6});
+        at.append(new Gtk.Image({icon_name: 'folder-symbolic'})); at.append(this.where = new Gtk.Label({ellipsize: 1, max_width_chars: 22}));
+        this.folder = new Gtk.MenuButton({child: at, css_classes: ['flat', 'otak'], direction: Gtk.ArrowType.UP, popover: chooser(this.app)});
+        row.append(this.folder);
         const clip = new Gtk.Button({icon_name: 'mail-attachment-symbolic', tooltip_text: 'Lampirkan gambar atau dokumen', css_classes: ['flat', 'circular']});
         clip.connect('clicked', () => this.pickFiles());
         row.append(this.brain); row.append(new Gtk.Box({hexpand: true})); row.append(clip); row.append(this.go);
@@ -276,38 +277,63 @@ export class ChatPage {
         this.brain.menu_model = menu;
         const m = p ? this.mode === 'work' && app.heavy?.(p.id) || modelOf(p, app.models) : '', e = p && app.effort(p.id);
         this.brain.label = !p ? 'Pilih otak' : lack ? `${p.name} · belum lengkap` : `${p.name} · ${m.length > 26 ? `${m.slice(0, 25)}…` : m}${e ? ` · ${e}` : ''}`;
+        const {chat} = this.shown, home = homeOf(chat), lost = this.mode === 'chat' && home; // lost: proyek asalnya sudah tidak ada
+        this.where.label = home ? `${nameOf(home)}${chat.salinan ? ' (salinan)' : ''}` : this.mode === 'work' ? 'Pilih proyek' : NONE;
+        this.folder.tooltip_text = lost ? `Dulu di ${tilde(home)}. Pilih proyek untuk melanjutkannya di sana` : chat.salinan ? `Salinan dari ${tilde(home)}` : home ? `Proyek di ${tilde(home)}` : 'Pilih proyek yang dikerjakan';
         if (this.mode !== 'work') { this.stack.visible_child_name = this.shown.empty ? 'empty' : 'list'; return; }
-        const on = app.settings.get_boolean('allow-work'), {folder, salinan} = this.shown.chat;
+        const on = app.settings.get_boolean('allow-work');
+        this.hero.label = home ? `Sesi baru di ${nameOf(home)}` : 'Pilih proyeknya dulu';
         this.composer.visible = on;
         this.stack.visible_child_name = !on ? 'locked' : this.shown.empty ? 'empty' : 'list';
-        this.where.label = folder ? `${GLib.path_get_basename(folder)}${salinan ? ' (salinan)' : ''}` : 'Pilih folder';
-        this.folder.tooltip_text = salinan ? `Salinan dari ${salinan.asal}` : folder || 'Folder tempat Veno boleh bekerja';
     }
 
     focus() { this.text.grab_focus(); const b = this.text.buffer; b.place_cursor(b.get_end_iter()); }
 
     pickFolder() {
-        const d = new Gtk.FileDialog({title: 'Folder tempat Veno boleh bekerja', modal: true});
+        const d = new Gtk.FileDialog({title: 'Folder proyek', modal: true});
         const at = this.chat.salinan?.asal ?? this.chat.folder;
         if (at) d.initial_folder = Gio.File.new_for_path(at);
         d.select_folder(this.app.win, null, (_d, r) => {
             let path;
             try { path = d.select_folder_finish(r)?.get_path(); } catch { return; } // dibatalkan
-            if (path) this.setFolder(path);
+            if (path) this.app.toProject(path);
         });
     }
-    // Berganti folder berarti tugas baru: izin dan riwayatnya tidak ikut pindah.
+    // Berganti proyek berarti sesi baru: izin dan riwayatnya tidak ikut pindah. Hasil: berhasil atau tidak.
     setFolder(path) {
         const bad = folderProblem(path);
-        if (bad) { this.app.toast(bad); return; }
-        this.app.settings.set_string('work-folder', path);
+        if (bad) { this.app.toast(bad); return false; }
+        this.home = path; this.app.settings.set_string('work-folder', path);
         this.clear();
+        return true;
+    }
+    // Yang sedang ditulis di halaman lain dibawa ke sini.
+    take(from) {
+        if (from === this) return;
+        const {text} = from.text.buffer, {items} = from;
+        if (text) { this.text.buffer.text = text; from.text.buffer.text = ''; }
+        if (items.length) { this.items = items; from.items = []; this._shelf(); from._shelf(); }
+    }
+    // Obrolan umum menjadi sesi di sebuah proyek, beserta isinya. carry: langsung melanjutkan permintaan tadi di sana.
+    move(t, path, carry = false) {
+        const {app} = this, {chat} = t, bad = t.cancel ? 'Tunggu sampai jawabannya selesai, atau hentikan dulu.' : folderProblem(path);
+        if (bad) { app.toast(bad); return; }
+        const was = {...chat};
+        Object.assign(chat, {mode: 'work', folder: path, session: {}}); delete chat.claude; delete chat.maju; // sesi model di luar proyek tidak berlaku di sini
+        try { app.chats.save(chat, false); } catch (e) { Object.assign(chat, was); app.toast(`Tidak bisa dipindahkan: ${e.message}`); return; }
+        this.threads.drop(t);
+        if (!carry) app.work.take(this);
+        if (t === this.shown) this.clear();
+        app.openChat(chat.id);
+        app.work.note(`Percakapan ini sekarang di proyek ${nameOf(path)}.`);
+        if (carry) app.work.send({said: 'Lanjutkan permintaan tadi di proyek ini.'});
     }
 
     // Tugas baru yang dimulai Veno sendiri atas permintaan pengguna, misalnya perbaikan. Folder pilihan pengguna tidak berubah.
-    start(folder, text, session = {}) {
+    // proyek: folder aslinya, bila yang dikerjakan sebuah salinan.
+    start(folder, text, session = {}, proyek = undefined) {
         this.clear();
-        Object.assign(this.chat, {folder, session});
+        Object.assign(this.chat, {folder, session, proyek});
         this.text.buffer.text = text; this.refresh(); this.send();
     }
 
@@ -334,7 +360,7 @@ export class ChatPage {
         }
         const {app} = this, p = pick ? app.provider(pick.id) : app.active, lack = app.lack(p), bad = this.mode === 'work' ? folderProblem(this.chat.folder) : null;
         if (this.threads.running.length >= TASKS) { app.toast(`Paling banyak ${TASKS} pekerjaan sekaligus. Tunggu salah satunya selesai, atau hentikan.`); return; }
-        if (bad) { app.toast(bad, 'Pilih folder', () => this.pickFolder()); return; }
+        if (bad) { app.toast(bad, 'Pilih proyek', () => this.folder.popup()); return; }
         wipe();
         this.toBottom(); hush();
         const items = said === null ? this.items : [], load = pack(text, items);
@@ -352,7 +378,7 @@ export class ChatPage {
 
     async _run(text, load = {text, show: null, images: []}, items = [], pick = null) {
         const {app} = this, t = this.now, {chat} = t, cancel = t.cancel = new Gio.Cancellable();
-        let live = null, shown = '', timer = 0, ok = false, answer = '', card = null, sick = false;
+        let live = null, shown = '', timer = 0, ok = false, answer = '', card = null, sick = false, to = null;
         // Semua kabar ditulis ke percakapan ini, walau pengguna sedang membuka yang lain.
         const at = f => (...a) => this.on(t, () => f(...a)), away = () => t !== this.shown, name = () => chat.title || text.replace(/\s+/g, ' ').slice(0, 60), doing = (label, state = 'jalan') => { t.doing.label = label; if (t.state !== state) this._state(t, state); };
         const save = () => { if (sick) return; try { if (chat.messages.length) app.chats.save(chat); } catch (e) { sick = true; logError(e, 'Veno'); this.on(t, () => this.note('Riwayat obrolan ini tidak bisa disimpan.')); } };
@@ -374,6 +400,7 @@ export class ChatPage {
             wait: secs => doing(`Penyedianya terganggu. Mencoba lagi dalam ${secs} detik…`),
             waiting: s => doing(s, 'layar'),
             saved: save,
+            move: this.mode === 'chat' ? root => { to = root; } : null, // dipindahkan setelah jawabannya selesai
             changes: at(d => { flush(); live = null; const step = chat.jejak?.at(-1); this._add(changed(d, this._back(t, step))); }),
             learned: at(l => { this.note(`Dipelajari untuk proyek ini: ${l.teks}`, 'Buang', () => { app.lessons.remove(l.id); app.toast('Pelajarannya dibuang.'); }); save(); }),
             left: texts => { if (!away() && !this.text.buffer.text) this.text.buffer.text = texts.join('\n'); else this.on(t, () => this.note(`Belum sempat dibaca: ${texts.join(' / ')}`)); }, // jangan sampai hilang
@@ -424,6 +451,7 @@ export class ChatPage {
         if (this.mode === 'work' && !this.threads.running.length) app.watching(false, state === 'selesai' || state === 'bertanya');
         this._state(t, state);
         save();
+        if (to && ok && !chat.gone) { this.move(t, to, true); return; }
         if (away() && !chat.gone) app.toast(`${{selesai: 'Selesai', sebagian: 'Belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Berhenti'}: ${name()}`, 'Buka', () => { app.go(this.mode); this.show(t); });
         if (!chat.gone) app.finished(this.mode, state, plain(answer), {id: chat.id, title: this.threads.all.length > 1 ? name() : ''});
     }

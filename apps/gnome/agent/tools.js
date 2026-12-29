@@ -11,6 +11,7 @@ import * as habit from './habit.js';
 import * as health from './health.js';
 import * as jobs from './jobs.js';
 import * as links from './links.js';
+import * as project from './project.js';
 import * as recall from './recall.js';
 import * as scout from './scout.js';
 import * as upload from './upload.js';
@@ -36,12 +37,12 @@ const MAX = 40000;
 const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} huruf berikutnya dipotong` : t;
 
 // Kelompok alat di berkas lain. Masing-masing: tools(ctx), say (kalimat untuk pengguna), aim (sasaran untuk log), dan run.
-const MORE = [form, upload, recall, health, habit, links, files, jobs, git, scout];
+const MORE = [form, upload, recall, health, habit, links, files, jobs, git, scout, project];
 const INSIDE = [files, jobs, git]; // bekerja di folder kerja
 // Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
 export const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
 
-// Di halaman Tugas alat layar dan alat pribadi disembunyikan di balik "alat_lain", supaya daftar yang dibaca model tetap pendek.
+// Di dalam proyek alat layar dan alat pribadi disembunyikan di balik "alat_lain", supaya daftar yang dibaca model tetap pendek.
 const ASIDE = new Set([...LOUD, 'daftar_jendela', 'buka_aplikasi', 'tubuh', 'periksa_diri', 'jadwalkan', 'lihat_jadwal', 'hapus_jadwal', 'cari_dokumen', 'buka_dokumen']);
 ASIDE.delete('pakai_alat');
 // Yang diperlihatkan ke modelnya. Alat yang tersembunyi tetap lewat pintu izin yang sama.
@@ -381,7 +382,7 @@ async function perform(name, args, ctx) {
     }
 
     const other = MORE.find(m => !INSIDE.includes(m) && Object.hasOwn(m.run, name));
-    if (other) return other.run[name](args, ctx, {yes, no, refused, act, may, clip, pick, settled});
+    if (other) return other.run[name](args, ctx, {yes, no, refused, act, may, clip, pick, settled, problem: folderProblem});
 
     // Sisanya bekerja di dalam folder kerja.
     const root = ctx.folder ? await real(ctx.folder) : '', bad = folderProblem(root);

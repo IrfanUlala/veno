@@ -9,7 +9,7 @@ const PACE = {capek: .7, ngantuk: .6, bosan: .75, sedih: .55, merajuk: .8, waspa
 
 export class Gait {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, phase: 'diam', left: 0, rest: 0, long: 1, pull: 0, arc: 0, sniff: 3, beat: rand() * TAU, boost: 0, side: 1, line: null, look: null, throws: 0, stops: 0});
+        Object.assign(this, {rand, phase: 'diam', left: 0, rest: 0, long: 1, pull: 0, arc: 0, sniff: 3, beat: rand() * TAU, boost: 0, plan: false, side: 1, line: null, look: null, throws: 0, stops: 0});
     }
 
     get slinging() { return this.phase === 'lontar' || this.phase === 'tarik'; }
@@ -47,7 +47,8 @@ export class Gait {
         if (this.phase === 'siap') { // menengok dan menghimpun badan, seperti kucing sebelum melompat
             this.look = goal; this._spring(dt, .74);
             if (this.left > 0) return [goal[0], goal[1], 0];
-            if (!calm && d > FAR && rand() < (keen ? .85 : .6)) this._throw(v, goal, d); else this._go(.45);
+            this.plan = !calm && d > FAR && rand() < (keen ? .85 : .6);
+            this._go(.45);
         }
         if (this.phase === 'lontar') { // badannya merendah sampai ujung belalainya menempel
             this._spring(dt, .72);
@@ -67,6 +68,10 @@ export class Gait {
             if (this.left <= 0) { this.phase = 'siap'; this.left = .2; }
             return [goal[0], goal[1], 0];
         }
+        // Belalai panjang hanya dilempar bila tujuannya sudah di depan kepala; tarikannya selalu searah badan.
+        const off = Math.atan2(goal[1] - lead.y, goal[0] - lead.x) - v.heading;
+        if (this.plan && (calm || d < FAR)) this.plan = false;
+        if (this.plan && Math.cos(off) > .92) { this._throw(v, goal, d); return [...this.line.at, 0]; }
         this.look = null;
         // Mendorong lalu meluncur, tidak pernah dengan irama yang persis sama.
         const wave = Math.sin(v.t * 2.3 + this.beat) * .6 + Math.sin(v.t * 3.7 + this.beat * 2.1) * .4, kick = this.boost > 0 ? 1 : 0;
@@ -87,12 +92,13 @@ export class Gait {
 
     // Melontarkan belalai ke depan, menempel, lalu menarik seluruh badannya ke sana.
     _throw(v, goal, d) {
+        this.plan = false;
         const {rand} = this, lead = v.trail?.[0] ?? v.spine[0], b = v.world.bounds, l = Math.min(d - 70, ANCHOR[0] + (ANCHOR[1] - ANCHOR[0]) * rand());
         this.side = -this.side;
-        const a = Math.atan2(goal[1] - lead.y, goal[0] - lead.x) + this.side * (.12 + .2 * rand());
+        const a = Math.atan2(goal[1] - lead.y, goal[0] - lead.x) + this.side * (.03 + .09 * rand());
         const at = [clamp(lead.x + Math.cos(a) * l, b.x + 24, b.x + b.width - 24), clamp(lead.y + Math.sin(a) * l, b.y + 24, b.y + b.height - 24)];
         const line = this.line = {at, hit: false};
         this.phase = 'lontar'; this.left = 1.2; this.look = at; this.throws++;
-        v.cast.push({at: () => at, hold: 1.6, fat: .95, tag: 'lontar', splay: 18, bend: this.side, root: 1, on: () => { line.hit = true; }, until: () => this.line !== line});
+        v.cast.push({at: () => at, hold: 1.6, fat: .95, tag: 'lontar', splay: 18, bend: this.side * .35, root: 0, on: () => { line.hit = true; }, until: () => this.line !== line});
     }
 }

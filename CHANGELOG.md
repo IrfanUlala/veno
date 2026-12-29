@@ -57,4 +57,6 @@
 - Veno learns short lessons per project from your corrections and from tests that failed and then passed. They are listed on the memory page and can be removed or turned off.
 - Veno travels like a living thing: it looks at where it is going, gathers itself, springs off, glides, stops to sniff around, and on long trips throws a tentacle ahead and pulls its body after it
 - Nine new moods told through movement: joyful, cuddly, ticklish, shy, sulking, proud, alert, stretching and sad
-- Veno responds to you: it purrs when stroked, answers with a heart, chases a pointer that circles it, sulks when startled too often, waves when you come back and suggests a break after fifty minutes; one switch turns this off
+- Veno responds to you: it chases a pointer that circles it, sulks when startled too often, greets you when you come back and suggests a break after fifty minutes; one switch turns this off
+- Every session belongs to a project folder: the sidebar groups sessions by project, the header names both, a general chat can move into a project with its messages, and Veno offers to do so when a request needs files
+- Veno is pulled along only by tentacles that reach ahead and stick; side ones balance, turning round takes less than half the time, it struggles while held and swung, and tendrils covering text stay put and grow after the typing

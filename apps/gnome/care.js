@@ -78,14 +78,14 @@ export class CarePage {
         });
     }
 
-    // Perbaikan dikerjakan di salinan lewat halaman Tugas, jadi setiap langkahnya terlihat dan bisa dihentikan.
+    // Perbaikan dikerjakan di salinan sebagai sesi di proyek Veno, jadi setiap langkahnya terlihat dan bisa dihentikan.
     async fix(p) {
         const {app} = this;
         if (this.shop) { app.toast('Masih ada perbaikan yang belum diputuskan.', 'Lihat', () => this.check()); return; }
         if (!app.settings.get_boolean('allow-work')) { app.toast('Nyalakan dulu mode tugas.', 'Buka', () => app.go('work')); return; }
         if (app.work.threads.running.length >= MOST) { app.toast('Tunggu salah satu tugas yang sedang berjalan selesai.'); return; }
         try { this.shop = await repair.open(app.settings.get_string('source-folder')); } catch (e) { app.toast(e.message, 'Pilih folder', () => this._pick()); return; }
-        app.go('work'); app.work.start(this.shop.work, repair.prompt(p), {edits: true, runs: true});
+        app.go('work'); app.work.start(this.shop.work, repair.prompt(p), {edits: true, runs: true}, this.shop.source);
         const t = app.work.now; // pengguna bisa membuka tugas lain sementara ini berjalan
         await t.done;
         app.work.on(t, () => app.work.note('Perbaikannya baru ada di salinan. Periksa dan jalankan semua tesnya sebelum memasangnya.', 'Periksa', () => this.check()));

@@ -489,13 +489,37 @@ Permintaan pengguna: gerak berpindah tempat yang lebih natural, tambahan ekspres
 **Suasana hati baru** (`preview/mood.js`): gembira, manja, geli, malu, merajuk, bangga, waspada, meregang, sedih. Semuanya lewat gerak dan bentuk badan, tetap tanpa wajah.
 
 **Kedekatan** (`preview/bond.js`)
-- Dielus (penunjuk bergerak pelan bolak-balik di atas badannya): mendengkur, lalu membentuk hati. Makin sering dielus, makin sulit kaget.
+- Dielus: **dihapus** atas permintaan pengguna, beserta dengkuran dan bentuk hatinya (bagian 22).
 - Digulir di atas badannya: kegelian. Penunjuk diam di atasnya: malu.
 - Dikitari penunjuk hampir dua putaran: mengejar dan menepuk. Penunjuknya sendiri tidak pernah digeser.
-- Terlalu sering dikagetkan atau dilempar: merajuk, dan elusan memaafkannya.
-- Kembali setelah sepuluh menit: melambai. Setelah lima puluh menit bekerja: mengingatkan beristirahat.
+- Terlalu sering dikagetkan atau dilempar: merajuk, lalu reda sendiri.
+- Kembali setelah sepuluh menit: menyapa dengan kata saja; lambaiannya **dihapus** (bagian 22). Setelah lima puluh menit bekerja: mengingatkan beristirahat.
 - Yang diketahui hanya letak penunjuk dan lamanya komputer tidak disentuh. Tidak ada yang disimpan. Saklarnya "Bermain dan menyapa" di halaman Interaksi.
 
 **Diperbaiki sekalian:** isi gelap yang menonjol saat badannya setengah meringkuk, dan laju penunjuk yang terbaca berlipat saat Veno digambar lebih jarang.
 
 **Hasil ukur:** beban prosesor rata-rata 19,9% menjadi 20,7% dari satu inti (tiga simulasi masing-masing 150 detik). Uji baru `tests/bond.js`, 224 pemeriksaan. Ekstensinya aktif di GNOME Shell 50.7 yang terpisah. Rasanya di tangan pengguna belum dinilai.
+
+## 22. Proyek dan sesi, tarikan dari depan, rontaan, dan penutup teks (2026-12-30, branch `tampilan-proyek`)
+
+**Permintaan pengguna:** setiap obrolan jelas milik proyek dan sesi mana; lambaian saat komputer menyala dan elusan yang membentuk hati dihapus; meronta saat dipegang dan akan dilempar; sulur penutup teks jangan bergeser; yang menarik badan tentakel depan, yang samping hanya penyeimbang.
+
+**Sebab Veno gagal mengubah dirinya:** obrolannya dibuka tanpa folder, jadi alat berkasnya memang tidak ada.
+
+**Proyek dan sesi**
+- Proyek = akar git dari folder tempat sesi bekerja; salinan dan bengkel dihitung sebagai folder aslinya. Bilah kiri: proyek, lalu sesinya. Judul jendela menyebut keduanya. Dibuka lagi: langsung di proyek terakhir.
+- Pemilih proyek ada di kotak tulis. Obrolan umum bisa dipindah beserta isinya, dan yang sedang ditulis tidak hilang. Alat `buka_proyek` membuat Veno menawarkan sendiri pemindahan itu, dengan persetujuan.
+- Impor lama dilengkapi folder asalnya. Catatan otomatis pengaya Claude Code disembunyikan, tidak dihapus.
+- Uji: `apps/gnome/tests/proyek.js` dan bagian `proyek` di `ui.js`.
+
+**Gerak**
+- Tiga tentakel penarik (`_haul` di `symbiote.js`): menjulur ke depan kepala, menempel, lalu badan ditarik sampai kepalanya tiba. Tanpa pegangan di depan badannya hanya meluncur. Rumpun samping ikut terseret dan tidak pernah menancap saat berjalan. Belalai panjang dilempar hanya bila tujuannya sudah di depan kepala.
+- Berbalik arah: median 2,24 menjadi 0,92 detik. Laju di tikungan 51,7 dan lurus 54,7 px/dtk (dulu 51,4 dan 49,3, jadi dulu malah lebih cepat di tikungan).
+- Meronta (`_struggle`): sentakan bergantian, menyambar permukaan ke arah asalnya, makin lama makin lelah, dan melawan lagi saat diayun kencang. Dorongannya gaya dalam yang berjumlah nol.
+- Penutup teks: titik tempelnya tetap; ujungnya memanjang dan bertunas mengejar tulisan. Surutnya tunas dulu, baru induknya.
+- Beban per bingkai: diam 4,5, berjalan 5,8, dipegang 7,8 (dulu 5,5), menutup teks 8,4 ms dari jatah 40 ms.
+- Uji: `tests/pull.js` dan tambahan di `tests/path.js`.
+
+**Belum:** langkah kaki belum seirama dengan gelombang badan (0,28; satu berarti seirama), dan badannya belum condong di tikungan. Belum dicoba dengan otak sungguhan dan belum dinilai pengguna.
+
+**Cara menguji:** laptop pengguna 4 inti dan 7,6 GB, dan pernah hang saat enam simulasi berjalan bersamaan (sebabnya tidak tercatat di log). Paling banyak dua uji sekaligus, dengan prioritas rendah dan batas memori.

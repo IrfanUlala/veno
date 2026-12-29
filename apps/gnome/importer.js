@@ -32,8 +32,8 @@ export function importer(app, home = undefined) {
         try {
             const r = await bring(app.chats, list.map(x => x.id), home), c = open && r.ids[0] ? app.chats.load(r.ids[0]) : null;
             s.close();
-            if (c && !app[c.mode].cancel) { app.go(c.mode); app[c.mode].open(c.id); } // tugas yang sedang berjalan tidak digusur
-            else app.toast(`${r.baru} percakapan diimpor${r.lama ? `, ${r.lama} sudah ada` : ''}. Lihat di Riwayat.`);
+            if (c && !app[c.mode].cancel) app.openChat(c.id); // tugas yang sedang berjalan tidak digusur
+            else app.toast(`${r.baru} percakapan diimpor${r.lama ? `, ${r.lama} sudah ada` : ''}. Lihat di daftar proyek.`);
         } catch (e) { busy = false; hold.sensitive = true; draw(); status.label = e.message; }
     };
     search.connect('search-changed', () => { if (!busy) draw(); });

@@ -18,6 +18,15 @@ const idOf = id => `cc-${id}`;
 // Hasil: [{id, judul, folder, waktu}], terbaru dulu.
 export const sessions = async (home = claudeHome()) => JSON.parse(await ask({aksi: 'daftar'}, home)).sesi;
 
+// Yang diimpor sebelum folder asalnya dicatat: dicari lagi di riwayat aslinya, supaya jelas milik proyek mana.
+export async function relabel(chats, home = claudeHome()) {
+    const lost = chats.heads().filter(c => c.mode === 'chat' && c.asal?.dari === 'claude-code' && c.asal.folder === undefined);
+    if (!lost.length) return 0;
+    const all = new Map((await sessions(home)).map(s => [idOf(s.id), s.folder]));
+    for (const {id} of lost) { const c = chats.load(id); if (c) { c.asal.folder = all.get(id) ?? ''; chats.save(c, false); } }
+    return lost.length;
+}
+
 // ids: sesi yang dibawa. Hasil: {baru, lama, ids}. lama: tidak ditimpa karena sama saja, atau sudah dilanjutkan di Veno.
 export async function bring(chats, ids, home = claudeHome()) {
     const done = {baru: 0, lama: 0, ids: []};
@@ -26,9 +35,9 @@ export async function bring(chats, ids, home = claudeHome()) {
         if (!s.pesan.some(m => m.role === 'user')) continue;
         done.ids.push(id);
         if (was && (was.messages.length !== was.asal?.jumlah || was.asal.waktu >= s.waktu)) { done.lama++; continue; }
-        // Folder yang sudah hilang atau terlalu luas tidak bisa menjadi folder kerja; percakapannya tetap bisa dibaca di Obrolan.
+        // Folder yang sudah hilang atau terlalu luas tidak bisa menjadi folder kerja; percakapannya tetap bisa dibaca, dan asalnya dicatat.
         const work = !folderProblem(s.folder);
-        chats.save({id, mode: work ? 'work' : 'chat', folder: work ? s.folder : '', title: s.judul, at: s.waktu, messages: s.pesan.map(m => m.role === 'assistant' ? {...m, calls: []} : m), asal: {dari: 'claude-code', waktu: s.waktu, jumlah: s.pesan.length}}, false);
+        chats.save({id, mode: work ? 'work' : 'chat', folder: work ? s.folder : '', title: s.judul, at: s.waktu, messages: s.pesan.map(m => m.role === 'assistant' ? {...m, calls: []} : m), asal: {dari: 'claude-code', waktu: s.waktu, jumlah: s.pesan.length, folder: s.folder}}, false);
         done.baru++;
     }
     return done;

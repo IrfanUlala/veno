@@ -1,6 +1,6 @@
 // Tes jendela dengan data karangan; keyring dan pengaturan asli tidak disentuh.
-// dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 -- gjs -m apps/gnome/tests/ui.js [utama|sambungan] [folder gambar]
-// Kedua bagiannya tidak saling bergantung, jadi bisa dijalankan bersamaan. Tanpa nama bagian: keduanya.
+// dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 -- gjs -m apps/gnome/tests/ui.js [utama|sambungan|proyek] [folder gambar]
+// Bagiannya tidak saling bergantung, jadi bisa dijalankan bersamaan. Tanpa nama bagian: utama dan sambungan.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
@@ -18,7 +18,7 @@ import {Chats} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {assess, gather} from '../agent/needs.js';
 
-const part = ['utama', 'sambungan'].find(p => programArgs.includes(p)), out = programArgs.find(a => a !== part);
+const part = ['utama', 'sambungan', 'proyek'].find(p => programArgs.includes(p)), out = programArgs.find(a => a !== part);
 let n = 0, code = 1;
 const ok = (v, m) => { n++; if (!v) throw new Error(m); };
 const wait = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return GLib.SOURCE_REMOVE; }));
@@ -50,6 +50,7 @@ async function run() {
     w.tank.always = true; // layar virtual tidak pernah memberi fokus
     w.win.present();
     await w.ready;
+    if (part === 'proyek') { await projects({w, settings, store, keyring, chats, desktop, activity, shot}); return; }
     if (part !== 'utama') { await pages({w, settings, keyring, activity, shot}); if (part) return; for (const k of ['brain', 'models', 'apis', 'backup-brain', 'ignored-problems', 'link-trust']) settings.reset(k); w.go('chat'); }
     await shot('1-kosong', 1500);
     ok(w.chat.brain.label === 'Pilih otak', 'awalnya belum ada otak');
@@ -301,6 +302,25 @@ async function pages({w, settings, keyring, activity, shot}) {
     w.brain.spare.selected = w.brain.spareIds.indexOf('gemini'); ok(settings.get_string('backup-brain') === 'gemini', 'cadangan dipilih'); w.refresh(); ok(settings.get_string('backup-brain') === 'gemini' && w.brain.spare.selected === w.brain.spareIds.indexOf('gemini'), 'dan tidak terhapus saat halaman disegarkan');
     const lm = w.brain.pickModel(w.active, 'light'); await lm.ready; await wait(300); lm.list.get_row_at_index(1).emit('activated'); ok(w.light('claude') === 'opus' && w.models.claude === 'claude-opus-5-6', 'model hemat terpisah dari model utama'); w.setLight('claude', ''); ok(w.light('claude') === '', 'dikembalikan');
     w.go('brain'); await shot('12-otak', 700);
+}
+// Setiap sesi jelas milik proyek mana, dan yang sedang ditulis tidak hilang saat pindah.
+async function projects({w, settings, store, keyring, chats, desktop, activity, shot}) {
+    const base = GLib.dir_make_tmp('veno-ui-XXXXXX'), one = `${base}/tukang-ngayoutube`, two = `${base}/veno`; for (const d of [one, two]) GLib.mkdir_with_parents(d, 0o755);
+    const side = () => labels(w.side.widget), sub = () => w.heading.subtitle;
+    const until = async (f, m) => { for (let i = 0; i < 30 && !f(); i++) await wait(100); ok(f(), m()); }; // daftarnya digambar saat senggang
+    ok(w.talk.mode === 'chat' && sub() === 'Tanpa proyek', 'awalnya tanpa proyek'); settings.set_boolean('allow-work', true);
+    w.chat.text.buffer.text = 'rapikan kodenya'; w.toProject(one); await wait(200);
+    ok(w.talk === w.work && sub().startsWith('tukang-ngayoutube'), `judul menyebut proyeknya: ${sub()}`); ok(w.work.text.buffer.text === 'rapikan kodenya' && !w.chat.text.buffer.text, 'tulisannya ikut pindah'); await until(() => side().includes('tukang-ngayoutube'), () => `proyeknya tampil di samping: ${side()}`);
+    w.toProject(''); ok(w.talk === w.chat && sub() === 'Tanpa proyek' && w.chat.text.buffer.text === 'rapikan kodenya', 'kembali tanpa proyek'); w.chat.text.buffer.text = '';
+    // Obrolan umum yang sudah berisi pindah beserta isinya.
+    const c = w.chat.shown.chat; c.messages.push({role: 'user', text: 'warnai veno'}, {role: 'assistant', text: 'Di mana kodenya?'}); chats.save(c); w.toProject(two); await wait(300);
+    const now = chats.load(c.id); ok(now.mode === 'work' && now.folder === two && now.messages.length >= 2, 'percakapannya menjadi sesi proyek'); ok(w.talk === w.work && w.work.shown.chat.id === c.id && sub().startsWith('veno'), 'dan langsung dibuka'); ok(w.chat.shown.chat.id !== c.id, 'tidak tertinggal di obrolan umum');
+    await until(() => side().includes('veno') && side().includes('warnai veno'), () => `sesinya tampil di bawah proyeknya: ${side()}`); await shot('19-proyek', 500);
+    w.toProject(two, true); ok(w.work.shown.chat.id !== c.id && sub().startsWith('veno'), 'sesi baru di proyek yang sama'); w.openChat(c.id); ok(w.work.shown.chat.id === c.id, 'sesi lama dibuka lagi');
+    ok(settings.get_string('work-folder') === two && w.projects().some(p => p.root === two), 'proyek terakhir diingat');
+    // Dibuka lagi: langsung di proyek terakhir.
+    const again = new VenoWindow(app, {settings, store, keyring, chats, desktop, activity, programs: demoPrograms(), demo: false}); await again.ready; ok(again.talk === again.work && again.heading.subtitle.startsWith('veno'), 'mulai di proyek terakhir'); again.win.destroy();
+    for (const d of [one, two, base]) GLib.rmdir(d);
 }
 app.run([]);
 exit(code);

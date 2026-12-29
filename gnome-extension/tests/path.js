@@ -1,7 +1,7 @@
 // Jalankan: gjs -m gnome-extension/tests/path.js
 import System from 'system';
 import {route} from '../symbiote@venoslime/path.js';
-import {Reach, press} from '../preview/reach.js';
+import {Reach, press, vineAt} from '../preview/reach.js';
 
 let bad = 0, n = 0;
 const ok = (c, name) => { n++; if (!c) { bad++; print(`GAGAL ${name}`); } };
@@ -67,6 +67,25 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
     let shown = 0, first = 0, top = 0, w = 300, drop = 0, last = 0;
     for (let i = 0; i < 700 && lid(); i++) { if (i % 12 === 0) { c.tease = 99; c.typed({...line, w: w += 2}); } run(c, .015); const o = lid()?.open ?? 0; if (o > 0) shown += .016; if (o > 0 && o < 1 && !top) first += .016; if (o === 1) top = 1; drop = Math.max(drop, last - o); last = o; }
     ok(top && shown > 3 && shown < 9, `bertahan cukup lama (${shown.toFixed(1)} dtk)`); ok(first > .8, `merambat, tidak muncul seketika (${first.toFixed(1)} dtk)`); ok(drop < .1, 'surut bertahap'); ok(!lid(), 'akhirnya pergi');
+
+    // Yang sudah menempel tidak bergeser saat tulisannya bertambah; sulurnyalah yang memanjang mengejar ujungnya.
+    for (let k = 1; k <= 12; k++) {
+        const e = new Reach(seeded(k * 31)); let w = 180, slid = 0, fell = 0, reached = 0, loose = 0, jump = 0; e.tease = 99; e.typed({...line, w}); run(e, 1); e.cover();
+        const lid = () => e.arms.find(a => a.tag === 'cover'), old = new Map(); let foot = null;
+        for (let i = 0; i < 700 && lid(); i++) {
+            if (i % 8 === 0) { e.tease = 99; e.typed({...line, w: w += 4}); }
+            run(e, .015); const q = lid(); if (!q || q.phase !== 'hold') continue;
+            foot ??= [...q.aim]; slid = Math.max(slid, near(foot, q.aim));
+            for (const s of q.web) {
+                if (s.len > 30) { const at = vineAt(q, s, 25, 0), was = old.get(s); if (was) slid = Math.max(slid, near(was, at)); else old.set(s, at); }
+                if (s.base && s.len > 4 && s.base.len < s.off - 1) loose++;
+                jump = Math.max(jump, Math.abs(s.len - (s.last ?? s.len))); s.last = s.len;
+            }
+            if (q.hold > 0 && q.open === 1) { reached = Math.max(...q.web.map(s => vineAt(q, s, s.len, 0)[0])); fell = Math.max(fell, line.x + w - reached); }
+        }
+        ok(slid < .01, `titik yang menempel tetap di tempatnya ${k} (${slid.toFixed(2)} px)`); ok(fell < 60, `sulurnya mengejar ujung tulisan ${k} (tertinggal ${fell.toFixed(0)} px)`);
+        ok(!loose, `tidak ada sulur yang melayang lepas ${k} (${loose})`); ok(jump < 40, `panjangnya tidak melompat ${k} (${jump.toFixed(0)} px)`);
+    }
 }
 print(bad ? `${bad} dari ${n} gagal` : `path: ${n} lulus`);
 System.exit(bad ? 1 : 0);

@@ -90,7 +90,7 @@ let says = null;
 function watch(dt) {
     says = watcher.step(dt) ?? says;
     veno.watching = watcher.on;
-    if (!watcher.on || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // dielus sambil menonton tetap terasa
+    if (!watcher.on || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
     if (veno.mode === 'roam') veno.goHome();
     else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8); // tidak keluyuran
     veno.mood.feel(watcher.mood, .3);

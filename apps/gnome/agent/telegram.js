@@ -107,7 +107,7 @@ export class Telegram {
             if (!['baru', 'obrolan', 'tugas'].includes(name)) { this._reply(HELP); return; }
             if (this.cancel) { this._reply('Masih bekerja. Kirim /stop dulu.'); return; }
             if (name === 'tugas') {
-                const bad = !app.settings.get_boolean('allow-work') ? 'Mode tugas masih dimatikan di halaman Tugas.' : folderProblem(folder);
+                const bad = !app.settings.get_boolean('allow-work') ? 'Mode tugas masih dimatikan. Nyalakan di halaman Izin.' : folderProblem(folder);
                 if (bad) { this._reply(bad); return; }
             }
             const want = name === 'tugas' ? 'work' : name === 'obrolan' ? 'chat' : mode;

@@ -42,7 +42,7 @@ export class BrainPage {
         this.spare.connect('notify::selected', () => { if (!this._filling && this.spareIds) app.settings.set_string('backup-brain', this.spareIds[this.spare.selected] ?? ''); });
         this.light = textRow(Adw.ActionRow, {title: 'Model hemat', activatable: true}); this.light.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
         this.light.connect('activated', () => { if (app.active) this.pickModel(app.active, 'light'); });
-        this.heavy = textRow(Adw.ActionRow, {title: 'Model untuk Tugas', activatable: true}); this.heavy.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+        this.heavy = textRow(Adw.ActionRow, {title: 'Model untuk pekerjaan proyek', activatable: true}); this.heavy.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
         this.heavy.connect('activated', () => { if (app.active) this.pickModel(app.active, 'heavy'); });
         const tiers = ['', ...Object.keys(EFFORTS)];
         this.tiers = tiers;
@@ -132,7 +132,7 @@ export class BrainPage {
         if (this.effort.selected !== tier) this.effort.selected = tier;
         this._filling = false;
         this.effort.visible = !!app.active; this.effort.subtitle = `Seberapa dalam ${app.active?.name ?? 'modelnya'} berpikir. Lebih tinggi lebih teliti, tetapi lebih lambat dan boros.`;
-        this.heavy.visible = !!app.active; this.heavy.subtitle = `Dipakai di halaman Tugas. ${app.heavy(active) || 'Sama dengan model utama'}`;
+        this.heavy.visible = !!app.active; this.heavy.subtitle = `Dipakai di dalam proyek. ${app.heavy(active) || 'Sama dengan model utama'}`;
         this.light.visible = !!app.active; this.light.subtitle = `Untuk meringkas percakapan panjang dan menyelidik. ${app.light(active) || 'Sama dengan model utama'}`;
         for (const {row, radio, state, p, key, del, model, start} of Object.values(this.rows)) {
             const on = p.id === active, lack = app.lack(p);
@@ -150,7 +150,7 @@ export class BrainPage {
     }
 
     // Daftar model diambil langsung dari penyedianya; nama apa pun juga bisa ditulis sendiri.
-    // kind: kosong untuk model utama, 'light' untuk model hemat, 'heavy' untuk model halaman Tugas.
+    // kind: kosong untuk model utama, 'light' untuk model hemat, 'heavy' untuk model di dalam proyek.
     pickModel(p, kind = '') {
         const {app} = this, now = () => kind ? app[kind](p.id) : modelOf(p, app.models), set = name => kind === 'light' ? app.setLight(p.id, name) : kind ? app.setHeavy(p.id, name) : app.setModel(p.id, name), search = new Gtk.SearchEntry({placeholder_text: 'Cari atau tulis nama model'}), list = new Gtk.ListBox({css_classes: ['boxed-list'], selection_mode: Gtk.SelectionMode.NONE});
         const status = new Gtk.Label({wrap: true, xalign: 0, css_classes: ['caption', 'dimmed'], label: 'Mengambil daftar model…'});

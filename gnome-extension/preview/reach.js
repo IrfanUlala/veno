@@ -12,6 +12,19 @@ const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10
 // Seberapa turun sebuah jari, 0 sampai 1, menurut lama sejak ketukannya.
 export const press = age => age < PRESS ? smooth(age / PRESS) : age < PRESS + LIFT ? 1 - smooth((age - PRESS) / LIFT) : 0;
 
+// Satu sulur baru. base dan off: tumbuh dari sulur lain, sejauh off dari pangkalnya.
+const sprig = (rand, i, more = {}) => ({side: rand() < .66 ? -1 : 1, far: 1.04 - .8 * rand() ** 1.7, lane: ((i * .618) % 1) * 1.3 - .15, vein: i % 5 === 0,
+    seed: rand() * TAU, late: .42 * rand() ** 1.4, r: i % 5 === 0 ? 3 + 1.1 * rand() : 1.1 + 1.5 * rand(), curl: .5 + rand(), from: (rand() - .5) * 26, fork: rand() < .7 ? .25 + .6 * rand() : 0, out: rand() < .5 ? -1 : 1, drip: rand() < .3 ? 6 + 14 * rand() : 0,
+    base: null, off: 0, len: 0, push: 0, peak: 0, span: 0, stiff: 16 + 34 * rand(), ...more});
+
+// Letak titik sejauh d dari pangkal sebuah sulur. Tidak bergantung pada panjang teks, jadi yang sudah menempel tidak pernah bergeser; hanya ujungnya yang memanjang.
+export function vineAt(q, s, d, t) {
+    const {y, h} = q.spot, lane = y + h * s.lane, [ox, oy] = s.base ? vineAt(q, s.base, s.off, t) : [q.aim[0] + s.from, q.aim[1] + (lane - q.aim[1]) * .55];
+    const join = 1 - (1 - Math.min(1, d / 34)) ** 2, amp = h * (s.vein ? .16 : .34) * s.curl, free = s.base ? Math.min(1, d / 14) : .35 + .65 * join;
+    return [ox + s.side * d + 3 * (Math.sin(d / 13 + s.seed * 3) - Math.sin(s.seed * 3)),
+        oy + (lane - oy) * join + (amp * Math.sin(d / (17 + 13 * s.curl) + s.seed + t * .55) + 1.6 * Math.sin(d / 7 + s.seed * 2)) * free];
+}
+
 export class Reach {
     constructor(rand = Math.random) {
         Object.assign(this, {rand, t: 0, arms: [], line: null, lastKey: -9, lastTap: -9, finger: 0, tease: 6 + 4 * rand(), covers: 0});
@@ -83,11 +96,32 @@ export class Reach {
     cover() {
         if (!this.line) return;
         this.covers++;
-        const {rand, line} = this, web = Array.from({length: Math.round(Math.min(64, 26 + line.w / 9))}, (_, i) => ({side: rand() < .66 ? -1 : 1, far: 1.04 - .8 * rand() ** 1.7, lane: ((i * .618) % 1) * 1.3 - .15, vein: i % 5 === 0,
-            seed: rand() * TAU, late: .42 * rand() ** 1.4, r: i % 5 === 0 ? 3 + 1.1 * rand() : 1.1 + 1.5 * rand(), curl: .5 + rand(), from: (rand() - .5) * 26, fork: rand() < .7 ? .25 + .6 * rand() : 0, out: rand() < .5 ? -1 : 1, drip: rand() < .3 ? 6 + 14 * rand() : 0}));
-        // Tetap di barisnya sendiri walau pengguna pindah baris.
-        const box = () => { if (Math.abs(this.line.y - line.y) < 4) { line.w = this.line.w; line.x = this.line.x; } return line; };
-        this.shoot({at: () => { const b = box(); return [b.x + b.w * .64, b.y + b.h / 2]; }, hold: 3.6 + 2.2 * rand(), tag: 'cover', more: {web, box, flinch: 0}});
+        const {rand} = this, spot = {...this.line}, web = Array.from({length: Math.round(Math.min(64, 26 + spot.w / 9))}, (_, i) => sprig(rand, i)), at = [spot.x + spot.w * .64, spot.y + spot.h / 2];
+        // Tempat menempelnya tetap. Hanya panjang tulisannya yang diikuti, selama pengguna masih di baris itu.
+        const box = () => { if (Math.abs(this.line.y - spot.y) < 4 && Math.abs(this.line.x - spot.x) < 4) spot.w = this.line.w; return spot; };
+        this.shoot({at: () => at, hold: 3.6 + 2.2 * rand(), tag: 'cover', more: {web, box, spot, edge: null, flinch: 0}});
+    }
+
+    // Tiap sulur memanjang sendiri mengejar ujung tulisan. Tulisan yang bertambah juga menumbuhkan tunas baru dari sulur yang sudah menempel.
+    _creep(q, dt) {
+        const {rand} = this, b = q.box(), [rx] = q.aim, left = Math.max(b.x - 6, rx - 294), right = Math.min(b.x + b.w + 8, rx + 380), going = q.hold > 0;
+        q.edge ??= right;
+        while (going && q.open > .5 && right - q.edge > 14) {
+            const old = q.web.filter(s => s.side > 0 && s.len > 26 && (s.base?.base ?? null) === null), base = old[Math.floor(rand() * old.length)];
+            q.edge += 14;
+            for (let n = 0; base && n < 2 && q.web.length < 104; n++) q.web.push(sprig(rand, q.web.length, {side: 1, base, off: base.len * (.72 + .22 * rand()), span: 40 + 60 * rand(), late: 0, from: 0}));
+        }
+        if (!going) for (let i = q.web.length - 1; i >= 0; i--) { // surut lewat jalan yang sama: tunasnya dulu, dan induknya menunggu sampai tunasnya habis
+            const s = q.web[i], deep = s.base ? s.base.base ? 2 : 1 : 0, grow = Math.max(0, Math.min(1, deep ? (q.open - .7 + .2 * (2 - deep)) / (.1 + .2 * (2 - deep)) : q.open * 1.42 - s.late)), g = grow * grow * (3 - 2 * grow);
+            s.len = Math.min(s.len, Math.max(s.peak * g, s.keep ?? 0)); s.keep = 0;
+            if (s.base && s.len > .5) s.base.keep = Math.max(s.base.keep ?? 0, s.off);
+        } else for (const s of q.web) {
+            const grow = Math.max(0, Math.min(1, q.open * 1.42 - s.late)), g = grow * grow * (3 - 2 * grow);
+            const root = s.base ? vineAt(q, s.base, s.off, 0)[0] : rx + s.from, far = Math.max(0, s.base ? Math.min(s.span, right - root) : s.side < 0 ? root - rx + (rx - left) * s.far : rx + (right - rx) * s.far - root);
+            s.first ??= far; // letak cabang dan tetesannya tidak ikut memanjang
+            s.push = (s.push + (far * g - s.len) * s.stiff * dt) / (1 + 2 * Math.sqrt(s.stiff) * dt); s.len = Math.max(0, s.len + s.push * dt);
+            s.peak = g > .05 ? s.len / g : s.len;
+        }
     }
 
     thrash(veno, n = 1, reach = 170) {
@@ -114,18 +148,18 @@ export class Reach {
         const dx = q.aim[0] - c.x, dy = q.aim[1] - c.y, d = Math.hypot(dx, dy) || 1;
         const ease = r => 1 - Math.exp(-dt * r);
         if (q.phase === 'go') { // mengumpul pelan, melesat, lalu mengerem sebelum menyentuh
-            q.k = Math.min(1, q.k + dt / (.36 + d / 1150)); q.f = smooth(q.k);
+            q.k = Math.min(1, q.k + dt * (q.fast ?? 1) / (.36 + d / 1150)); q.f = smooth(q.k);
             if (q.k >= 1) { q.phase = 'hold'; q.on?.(); q.on = null; }
         } else if (q.phase === 'hold') {
             q.held += dt; q.hold -= dt;
-            if (q.web) { q.open = q.hold > 0 ? Math.min(1, q.open + dt / 1.1) : q.open - dt / .75; q.flinch *= 1 - ease(7); } // merambat pelan, dan surutnya juga sulur demi sulur
-            else q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease(q.tag === 'seize' ? 5 : 2.5);
+            if (q.web) { q.open = q.hold > 0 ? Math.min(1, q.open + dt / 1.1) : q.open - dt / .75; q.flinch *= 1 - ease(7); this._creep(q, dt); } // merambat pelan, dan surutnya juga sulur demi sulur
+            else q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease({seize: 5, lontar: 9, ronta: 9}[q.tag] ?? 2.5);
             if (q.tag === 'under' && this.t - this.lastKey > 1.6) q.hold = 0;
             if (q.until?.() || q.rest && Math.hypot(to[0] - q.rest[0], to[1] - q.rest[1]) > 14) q.hold = 0;
             if (q.hold <= 0 && !(q.web && q.open > 0)) { q.phase = 'back'; q.k = 1; q.open = Math.max(0, q.open); }
         } else {
             q.open *= 1 - ease(14); q.tense *= 1 - ease(3);
-            q.k = Math.max(0, q.k - dt / (.3 + d / 1500)); q.f = smooth(q.k);
+            q.k = Math.max(0, q.k - dt * (q.fast ?? 1) / (.3 + d / 1500)); q.f = smooth(q.k);
             if (q.k <= 0) { q.phase = 'gone'; q.long = 0; return; }
         }
         let tx = q.aim[0], ty = q.aim[1];
@@ -138,9 +172,8 @@ export class Reach {
         // Lengkung kubik: keluar menyamping dari massa, lalu melengkung masuk ke sasaran.
         const bow = q.bend * (1 - .8 * q.tense) * Math.min(1, d / 130), ca = Math.cos(bow), sa = Math.sin(bow);
         const h1 = d * .42, h2 = d * .3, ux = dx / d, uy = dy / d;
-        const own = q.via?.([c.x, c.y], [tx, ty]); // lengkung khusus, misalnya bentuk hati
-        const x1 = own?.[0] ?? c.x + (ux * ca - uy * sa) * h1, y1 = own?.[1] ?? c.y + (uy * ca + ux * sa) * h1;
-        const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = own?.[2] ?? tx - (ux * cb + uy * sb) * h2, y2 = own?.[3] ?? ty - (uy * cb - ux * sb) * h2;
+        const x1 = c.x + (ux * ca - uy * sa) * h1, y1 = c.y + (uy * ca + ux * sa) * h1;
+        const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = tx - (ux * cb + uy * sb) * h2, y2 = ty - (uy * cb - ux * sb) * h2;
         const p = q.p ??= Array.from({length: NODES}, () => ({x: c.x, y: c.y}));
         let long = 0;
         for (let i = 0; i < NODES; i++) {

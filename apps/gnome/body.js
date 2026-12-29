@@ -97,7 +97,7 @@ export function interactPage(settings) {
             choice(settings, 'chatter', 'Celetukan di desktop', CHATTER), toggle(settings, 'watch-comments', 'Berkomentar saat menonton tugas', 'Makin lama tugasnya, makin bosan ia'),
             toggle(settings, 'speak', 'Membacakan jawaban', canSpeak() ? 'Dengan suara yang ada di komputer ini' : 'Pasang espeak-ng atau speech-dispatcher dulu')),
         group('Saat Anda mengetik', 'Veno hanya tahu letak kursor teks. Isi ketikan tidak pernah dibaca.', choice(settings, 'typing', 'Reaksinya', TYPING, 'Usil berarti sesekali menutupi tulisan Anda')),
-        group('Kursor dan kedekatan', 'Veno hanya tahu letak kursor dan lamanya komputer tidak disentuh.', toggle(settings, 'social', 'Bermain dan menyapa', 'Mendengkur saat dielus, mengejar kursor yang mengitarinya, dan melambai saat Anda kembali'), toggle(settings, 'startle', 'Kaget oleh gerakan cepat', 'Mengerut saat kursor melesat di dekatnya. Kalau terlalu sering, ia merajuk'), toggle(settings, 'draggable', 'Bisa ditarik', 'Tubuhnya melar saat diseret'), toggle(settings, 'ctrl-strike', 'Ctrl dan klik memancing serangan', 'Tentakelnya menyambar, dan sarangnya bisa dirobek')),
+        group('Kursor dan kedekatan', 'Veno hanya tahu letak kursor dan lamanya komputer tidak disentuh.', toggle(settings, 'social', 'Bermain dan menyapa', 'Mengejar kursor yang mengitarinya, dan menyapa saat Anda kembali'), toggle(settings, 'startle', 'Kaget oleh gerakan cepat', 'Mengerut saat kursor melesat di dekatnya. Kalau terlalu sering, ia merajuk'), toggle(settings, 'draggable', 'Bisa ditarik', 'Tubuhnya melar saat diseret'), toggle(settings, 'ctrl-strike', 'Ctrl dan klik memancing serangan', 'Tentakelnya menyambar, dan sarangnya bisa dirobek')),
         visits, avoid);
 }
 
@@ -114,7 +114,7 @@ export function accessPage(settings) {
         group('Memakai aplikasi lain', 'Melihat isi jendela, mengklik, mengetik, dan menekan tombol. Isi jendela yang dilihat dikirim ke otak yang aktif. Super+Alt+Esc menghentikannya kapan saja.',
             choice(settings, 'control', 'Memakai komputer', CONTROL, 'Izin di layar berlaku sampai 30 menit tidak dipakai')),
         group('Mode tugas', 'Mati sejak awal. Perintah dan perubahan meminta persetujuan, sampai Anda mengizinkan semuanya untuk satu tugas.',
-            toggle(settings, 'allow-work', 'Mode tugas', 'Berkas dan perintah terminal di satu folder pilihan Anda'),
+            toggle(settings, 'allow-work', 'Mode tugas', 'Berkas dan perintah terminal di folder proyek yang Anda buka'),
             toggle(settings, 'sandbox', 'Kurung perintah terminal', 'Perintah hanya bisa mengubah folder kerja, tidak melihat kunci dan profil peramban, dan tanpa internet kecuali Anda setujui')),
         always,
         fixed('Selalu bertanya dulu', [['Mengetik dan menekan Enter di terminal', 'Teks lengkapnya diperlihatkan dulu'], ['Menekan tombol seperti Kirim, Hapus, atau Bayar', 'Juga tombol tanpa nama dan titik yang tidak dikenali'], ['Menekan Enter di aplikasi lain', 'Kecuali di kolom pencarian, kolom alamat, dan penyunting teks'], ['Menutup jendela', 'Anda yang menekan tombol Tutup'], ['Perintah yang menghapus, memasang, atau mengirim sesuatu', 'Tidak bisa diizinkan seterusnya'], ['Membaca berkas rahasia', 'Misalnya .env dan kunci SSH']]),

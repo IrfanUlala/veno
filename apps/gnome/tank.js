@@ -16,7 +16,7 @@ const ZOOM = .6; // tubuh aslinya terlalu besar untuk ruang sekecil ini
 const MOODS = {
     netral: 'tenang', marah: 'marah', garang: 'bekerja', lapar: 'lapar', bingung: 'bingung', gatal: 'gatal', capek: 'capek', ngantuk: 'mengantuk',
     menguap: 'menguap', tidur: 'tidur', kaget: 'kaget', senang: 'senang', usil: 'ingin usil', penasaran: 'penasaran', bosan: 'bosan',
-    gembira: 'gembira', manja: 'manja', geli: 'kegelian', malu: 'malu', merajuk: 'merajuk', bangga: 'bangga', waspada: 'waspada', meregang: 'meregang', sedih: 'sedih',
+    gembira: 'gembira', geli: 'kegelian', malu: 'malu', merajuk: 'merajuk', bangga: 'bangga', waspada: 'waspada', meregang: 'meregang', sedih: 'sedih',
 };
 
 function matrix(rows) {

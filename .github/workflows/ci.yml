@@ -19,9 +19,11 @@ jobs:
       - run: gjs -m gnome-extension/tests/physics.js
       - run: gjs -m gnome-extension/tests/path.js
       - run: gjs -m gnome-extension/tests/bond.js
+      - run: gjs -m gnome-extension/tests/pull.js
       - run: glib-compile-schemas --strict --dry-run apps/gnome/schemas
       - run: gjs -m apps/gnome/tests/test.js
       - run: gjs -m apps/gnome/tests/agent.js
+      - run: gjs -m apps/gnome/tests/proyek.js
       - run: gjs -m apps/gnome/tests/gate.js
       - run: gjs -m apps/gnome/tests/loop.js
       - run: gjs -m apps/gnome/tests/screen.js
