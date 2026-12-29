@@ -16,7 +16,7 @@ import {toAnthropic, toOpenAI} from '../agent/brains.js';
 import {Chats, newChat} from '../agent/chats.js';
 import {askClaude} from '../agent/claude.js';
 import {FakeDesktop} from '../agent/desktop.js';
-import {pending, safeRemote, slug, state} from '../agent/git.js';
+import {leaks, pending, safeRemote, slug, state} from '../agent/git.js';
 import {caged, run, shell, sleep} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
 import * as snap from '../agent/snap.js';
@@ -40,6 +40,7 @@ async function gitTests() {
     eq(['https://github.com/a/b.git', 'git@github.com:a/b.git', 'ssh://git@github.com/a/b'].map(u => [safeRemote(u), slug(u)]), [[true, 'a/b'], [true, 'a/b'], [true, 'a/b']], 'alamat biasa');
     eq(['ext::sh -c id', 'https://user:sandi@github.com/a/b', '/tmp/x', 'file:///x', '-oProxyCommand=id', 'git@h:-x', 'http://github.com/a/b', '--upload-pack=x', 'https://github.com/a/b;id'].map(safeRemote), Array(9).fill(false), 'alamat berbahaya');
     eq([slug('https://github.com.jahat.id/a/b'), slug('https://gitlab.com/a/b')], [null, null], 'hanya GitHub');
+    ok(['key = "sk-' + 'ant-api03-abcdefghij1234567890"', 'password: "hunter2hunter2"', 'DB_PASSWORD=rahasia12345', 'postgres://ana:rahasiaku@db/x', '-----BEGIN ' + 'OPENSSH PRIVATE KEY-----'].every(leaks), 'rahasia dikenali'); ok(!['const token = await keyring.get(id);', "title: 'Token bot dari @BotFather'", 'password = os.environ["DB_PASSWORD"]', 'TOKEN=${TOKEN}', 'secret: "<isi di sini>"', 'token: "token-palsu"'].some(leaks), 'kode biasa tidak dicurigai');
     if (!caged()) { print('bwrap tidak ada; tes push dilewati'); return; }
     const root = `${dir}/repo`, far = `${dir}/jauh.git`; GLib.mkdir_with_parents(root, 0o755);
     const git = (...a) => run(['git', '-c', 'user.name=Uji', '-c', 'user.email=uji@contoh.id', ...a], {cwd: root});
