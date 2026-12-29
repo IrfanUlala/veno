@@ -1,0 +1,253 @@
+// Tes jendela dengan data karangan; keyring dan pengaturan asli tidak disentuh.
+// dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 -- gjs -m apps/gnome/tests/ui.js [utama|sambungan] [folder gambar]
+// Kedua bagiannya tidak saling bergantung, jadi bisa dijalankan bersamaan. Tanpa nama bagian: keduanya.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
+import Gtk from 'gi://Gtk?version=4.0';
+import Adw from 'gi://Adw?version=1';
+import {exit, programArgs} from 'system';
+import {VenoWindow, loadStyle} from '../window.js';
+import {loadSettings} from '../settings.js';
+import {demoChat, demoKeys, demoPrograms, demoStore} from '../demo.js';
+import {Activity} from '../agent/activity.js';
+import {Chats} from '../agent/chats.js';
+import {FakeDesktop} from '../agent/desktop.js';
+import {assess, gather} from '../agent/needs.js';
+
+const part = ['utama', 'sambungan'].find(p => programArgs.includes(p)), out = programArgs.find(a => a !== part);
+let n = 0, code = 1;
+const ok = (v, m) => { n++; if (!v) throw new Error(m); };
+const wait = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return GLib.SOURCE_REMOVE; }));
+function* walk(w) { yield w; for (let c = w.get_first_child(); c; c = c.get_next_sibling()) yield* walk(c); }
+const labels = w => [...walk(w)].filter(x => x instanceof Gtk.Label && x.get_mapped()).map(x => x.label);
+
+const app = new Adw.Application({application_id: 'io.github.irfanulala.Veno.Test', flags: Gio.ApplicationFlags.NON_UNIQUE});
+app.connect('activate', () => {
+    loadStyle();
+    run().then(() => { print(`${n} pemeriksaan jendela lolos`); code = 0; }, e => printerr(`${e}\n${e.stack}`)).finally(() => app.quit());
+});
+
+async function run() {
+    const settings = loadSettings(Gio.memory_settings_backend_new()), store = demoStore(), keyring = demoKeys(), chats = new Chats(), desktop = new FakeDesktop(), activity = new Activity();
+    const w = new VenoWindow(app, {settings, store, keyring, chats, desktop, activity, programs: demoPrograms(), demo: false});
+    const shot = async (name, ms = 500) => {
+        await wait(ms);
+        if (!out) return;
+        const p = new Gtk.WidgetPaintable({widget: w.win}), W = w.win.get_width(), H = w.win.get_height();
+        for (let i = 0; i < 20; i++) { // di antara dua bingkai gambarnya bisa kosong
+            const s = new Gtk.Snapshot();
+            p.snapshot(s, W, H);
+            const node = s.to_node();
+            if (node) { w.win.get_renderer().render_texture(node, new Graphene.Rect().init(0, 0, W, H)).save_to_png(`${out}/${name}.png`); return; }
+            await wait(15);
+        }
+        throw new Error(`gambar ${name} kosong`);
+    };
+    w.tank.always = true; // layar virtual tidak pernah memberi fokus
+    w.win.present();
+    await w.ready;
+    if (part !== 'utama') { await pages({w, settings, keyring, activity, shot}); if (part) return; for (const k of ['brain', 'models', 'apis', 'backup-brain', 'ignored-problems', 'link-trust']) settings.reset(k); w.go('chat'); }
+    await shot('1-kosong', 1500);
+    ok(w.chat.brain.label === 'Pilih otak', 'awalnya belum ada otak');
+    ok(w.tank._texture && w.tank._veno.t > .5, 'Veno hidup');
+    // Perintah garis miring dan effort
+    const buf = w.chat.text.buffer, tips = () => w.chat.tips.visible ? w.chat.found.map(s => s.put) : [], press = k => w.chat._pickTip(k, 0), D = 0xff54, TAB = 0xff09, ENTER = 0xff0d;
+    buf.text = '/'; ok(tips().includes('/usage') && tips().includes('/effort') && tips().length > 15, 'semua perintah'); await shot('13-perintah', 300);
+    press(D); ok(w.chat.tipList.get_selected_row().get_index() === 1, 'panah memilih'); buf.text = '/us'; press(TAB); ok(buf.text === '/usage ' && !tips().length, 'Tab melengkapi');
+    buf.text = '/xyz'; w.chat.send(); ok(buf.text === '/xyz' && w.chat.stack.visible_child_name === 'empty', 'perintah tak dikenal tidak dikirim');
+    settings.set_string('brain', 'claude'); buf.text = '/eff'; press(ENTER); ok(buf.text === '/effort ' && tips().includes('/effort high'), 'pilihan effort'); await shot('13-effort', 300);
+    buf.text = '/effort hi'; press(ENTER); await w.chat.done; ok(w.effort('claude') === 'high' && w.chat.brain.label.endsWith(' · high') && w._effort.state.unpack() === 'high' && buf.text === '', `effort tersimpan: ${w.chat.brain.label}`);
+    ok(labels(w.chat.list).some(l => l.startsWith('Effort Claude: high')) && !w.chat.chat.messages.length, 'hasilnya tampil, tidak masuk percakapan'); ok(w.brain.effort.selected === 3, 'halaman Otak ikut');
+    const [, act, to] = Gio.Action.parse_detailed_name('win.effort::'); ok(act === 'win.effort' && w.chat.brain.menu_model.get_n_items() === 2, 'menu effort'); w.win.lookup_action('effort').activate(to); ok(w.effort('claude') === '' && w.brain.effort.selected === 0, 'lewat menu'); w.brain.effort.selected = 5; ok(w.effort('claude') === 'max', 'lewat halaman Otak'); settings.reset('efforts');
+    buf.text = '/status'; w.chat.send(); await w.chat.done; ok(labels(w.chat.list).some(l => l.includes('Memakai komputer:')), 'status'); buf.text = '/context'; w.chat.send(); await w.chat.done; ok(labels(w.chat.list).some(l => l.startsWith('Petunjuk dan ingatan:')), 'konteks');
+    const claude = w.programs.claude; delete w.programs.claude; buf.text = '/usage'; w.chat.send(); await w.chat.done; w.programs.claude = claude; ok(labels(w.chat.list).some(l => l.includes('Veno hari ini')), 'pemakaian'); await shot('13-hasil', 300);
+    buf.text = '/izin'; w.chat.send(); await w.chat.done; ok(w.stack.visible_child_name === 'access', 'membuka halaman'); w.go('chat'); buf.text = '/clear'; w.chat.send(); await w.chat.done; ok(w.chat.stack.visible_child_name === 'empty', 'percakapan baru'); buf.text = ''; settings.reset('brain');
+
+    const send = t => { w.chat.text.buffer.text = t; w.chat.send(); };
+    send('   '); ok(w.chat.stack.visible_child_name === 'empty', 'pesan kosong tidak dikirim');
+    send('halo'); await wait(200);
+    ok(w.chat.text.buffer.text === 'halo', 'pesan yang belum terkirim tidak hilang');
+    ok(labels(w.chat.list).includes('halo') && labels(w.chat.list).includes('Belum ada otak yang dipilih.'), 'pesan dan kabarnya tampil');
+    [...walk(w.chat.list)].find(x => x instanceof Gtk.Button).emit('clicked');
+    ok(w.stack.visible_child_name === 'brain', 'tombol membuka halaman otak');
+
+    const {rows} = w.brain;
+    ok(Object.values(rows).every(r => !r.radio.active), 'tidak ada yang terpilih diam-diam');
+    rows.gpt.radio.active = true;
+    ok(settings.get_string('brain') === 'gpt' && rows.gpt.row.expanded, 'memilih GPT membuka isiannya');
+    ok(rows.gpt.state.label === 'Kunci API belum diisi', rows.gpt.state.label);
+    rows.gpt.key.text = 'kunci-palsu'; rows.gpt.key.emit('apply'); await wait(50);
+    ok(w.has.gpt && rows.gpt.key.text === '' && rows.gpt.state.label === 'Model belum dipilih', 'kunci tersimpan dan kolomnya dikosongkan');
+    w.setModel('gpt', 'model-uji');
+    ok(rows.gpt.state.label === 'Aktif' && w.chat.brain.label === 'GPT · model-uji', 'GPT lengkap');
+    const pick = w.brain.pickModel(w.provider('claude')); await pick.ready;
+    pick.search.text = 'claude-opus-5-6'; await wait(400);
+    await shot('2-model');
+    pick.list.get_first_child().emit('activated');
+    ok(w.models.claude === 'claude-opus-5-6', 'nama model ditulis sendiri');
+    await wait(300); await shot('2-otak');
+    const own = w.brain.editCustom();
+    own.name.text = 'Punyaku'; own.url.text = 'contoh.com'; own.ok.emit('clicked'); await own.done;
+    ok(own.why.visible, 'alamat keliru ditolak');
+    own.url.text = 'http://contoh.com/v1'; own.token.text = 'token-palsu'; own.ok.emit('clicked'); await own.done;
+    ok(own.why.label.includes('disadap') && !w.customs.length, 'token tidak lewat http ke internet');
+    await shot('2-kustom');
+    own.url.text = 'https://veno.invalid/v1/chat/completions'; own.ok.emit('clicked'); await own.done;
+    const mine = w.providers.at(-1);
+    ok(mine.name === 'Punyaku' && mine.base === 'https://veno.invalid/v1' && await keyring.get(mine.id) === 'token-palsu' && !settings.get_string('customs').includes('token'), 'penyedia sendiri tersimpan, tokennya di keyring');
+    ok(w.brain.rows[mine.id] && w.brain.rows.gpt.radio.active, 'daftar penyedia dibangun ulang');
+    w.win.visible_dialog?.force_close(); await wait(300);
+    w.chat.brain.activate_action('set.brain', new GLib.Variant('s', 'claude'));
+    ok(w.brain.rows.claude.radio.active && !w.brain.rows.gpt.radio.active && w.chat.brain.label.startsWith('Claude'), 'menu obrolan dan halaman otak selaras');
+
+    w.go('memory'); await shot('3-ingatan');
+    ok(labels(w.memory.widget).includes('Lupakan semuanya'), 'tombol lupakan semuanya terbaca');
+    const f = w.memory.open(); f.text.text = 'password: abc'; f.save.emit('clicked');
+    ok(f.why.visible && store.items.length === 4, 'kata sandi ditolak');
+    f.text.text = 'Dipanggil Fan & <kawan>'; f.save.emit('clicked'); await wait(400);
+    ok(store.items.length === 5 && labels(w.memory.widget).includes('Dipanggil Fan & <kawan>'), 'ingatan baru tampil apa adanya');
+    w.memory.search.text = 'kopi'; await wait(400);
+    ok(!labels(w.memory.widget).includes('Dipanggil Fan & <kawan>') && labels(w.memory.widget).includes('Suka kopi tanpa gula'), 'pencarian');
+
+    w.go('body'); settings.set_string('body-color', 'merah'); settings.set_double('body-size', 1.3); await shot('4-tubuh', 800);
+    settings.reset('body-color'); settings.reset('body-size');
+    w.go('interact'); await shot('5-interaksi');
+    settings.set_strv('avoid-apps', ['Totem & <kawan>']); await wait(100);
+    ok(labels(w.win).includes('Totem & <kawan>'), 'aplikasi yang tidak diganggu');
+    settings.set_strv('always-run', ['/tmp/a\tnpm test && echo <b>']);
+    w.go('access'); await shot('5-izin');
+    ok(labels(w.win).includes('npm test && echo <b>'), 'perintah yang diizinkan tampil apa adanya');
+    w.skills.data = {skills: [{id: 'surat', name: 'surat', about: 'Menulis surat'}, {id: 'alat:cek', name: 'cek', about: 'Memeriksa', plugin: 'alat', from: 'alat@x'}], plugins: [{id: 'alat@x', name: 'alat', about: 'Kumpulan <alat>', count: 1}]};
+    w.go('ability'); await shot('5-kemampuan');
+    ok(labels(w.win).includes('surat') && !labels(w.win).includes('alat:cek'), 'skill plugin tidak membanjiri daftar');
+    [...walk(w.ability.widget)].find(x => x instanceof Adw.SwitchRow && x.title === 'alat').active = true;
+    ok(settings.get_strv('plugins').join() === 'alat@x' && w.skills.active.length === 1, 'plugin dinyalakan');
+
+    // Mode tugas dengan agent tiruan
+    w.go('work'); await shot('6-tugas-mati');
+    ok(!w.work.composer.visible, 'terkunci sejak awal');
+    w.work.unlock.emit('clicked');
+    ok(settings.get_boolean('allow-work') && w.work.composer.visible, 'dinyalakan');
+    const folder = GLib.dir_make_tmp('veno-ui-XXXXXX');
+    w.work.text.buffer.text = 'rapikan'; w.work.send();
+    ok(!w.work.done && w.work.text.buffer.text === 'rapikan', 'perlu folder dulu');
+    w.work.setFolder(GLib.get_home_dir()); ok(!w.work.chat.folder, 'folder rumah ditolak');
+    w.work.setFolder(folder); w.work.text.buffer.text = 'rapikan';
+    const real = w.agent.send, said = [];
+    w.agent.send = async (c, text, ui, cancel) => {
+        c.messages.push({role: 'user', text});
+        ui.round(); ui.text('Kita lihat ', ''); ui.text('Kita lihat `isinya` dulu.');
+        ui.note('Membaca a.txt', {ok: true, text: '', name: 'baca_berkas'});
+        said.push(await ui.approve({title: 'Jalankan perintah ini?', detail: 'npm test \u202e# aman', note: 'Memeriksa hasilnya. Di /tmp.', always: 'Selalu izinkan'}));
+        ui.note('Menjalankan npm test', {ok: false, text: 'Kode keluar 1\ngagal', name: 'jalankan'});
+        said.push(await ui.approve({title: 'Buat b.txt?', detail: 'isi'}));
+        cancel.set_error_if_cancelled();
+        return '';
+    };
+    w.work.send(); await wait(900);
+    ok(w.work.card && w.work.busy.visible && w.tank._watcher.on && desktop.log.some(l => l.watch === true), 'menunggu persetujuan, Veno menonton');
+    ok(labels(w.work.list).some(l => l === 'npm test \\u202e# aman'), 'karakter penyamar diperlihatkan');
+    await shot('7-tugas', 5200);
+    ok(['bosan', 'penasaran', 'menguap', 'gatal'].includes(w.tank.mood), `Veno menonton: ${w.tank.mood}`);
+    w.work.card.yes.emit('clicked'); await wait(200);
+    w.work.go.emit('clicked'); await w.work.done;
+    ok(said.join() === 'yes,no' && !w.work.cancel && !w.work.busy.visible && !w.tank._watcher.on && labels(w.work.list).includes('Dihentikan.'), `tombol berhenti: ${said}`);
+    ok(chats.list('work').length === 1, 'tugas tersimpan di riwayat');
+    w.work.clear(); w.work.open(chats.list('work')[0].id); await wait(200);
+    ok(labels(w.work.list).includes('rapikan'), 'riwayat dibuka lagi');
+
+    const told = [], toast = w.toast; w.toast = (...a) => { told.push(a[0]); toast.apply(w, a); };
+    // Kartu rencana, arahan di tengah tugas, dan notifikasi yang jujur
+    const news = [], tell = w._notify; w._notify = (...x) => news.push(x[0]);
+    let let_go = null;
+    w.agent.send = async (c, text, ui) => {
+        c.messages.push({role: 'user', text}); w.agent.live.set(c.id, []);
+        ui.round(); ui.plan([{isi: 'Baca <a>', status: 'jalan', bukti: ''}, {isi: 'Ubah a', status: 'belum', bukti: ''}]);
+        await new Promise(r => { let_go = r; });
+        ui.plan([{isi: 'Baca <a>', status: 'selesai', bukti: '3 baris'}, {isi: 'Ubah a', status: 'batal', bukti: 'tidak perlu'}]);
+        ui.left(w.agent.live.get(c.id)); w.agent.live.delete(c.id);
+        Object.assign(c, {state: 'sebagian', last: {rounds: 3, use: {masuk: 1200, keluar: 30}}});
+        return 'Sebagian saja.';
+    };
+    w.work.clear(); w.work.text.buffer.text = 'rencanakan'; w.work.send(); await wait(200);
+    ok(labels(w.work.list).includes('Rencana, 0 dari 2 selesai') && w.work.go.tooltip_text.startsWith('Berhenti'), 'kartu rencana');
+    w.work.text.buffer.text = 'jangan ubah b'; ok(w.work.go.tooltip_text.startsWith('Sampaikan'), 'tombolnya menyampaikan arahan');
+    w.work.go.emit('clicked'); await wait(100);
+    ok(w.work.cancel && !w.work.cancel.is_cancelled() && labels(w.work.list).includes('jangan ubah b') && w.work.text.buffer.text === '', 'arahan terkirim tanpa menghentikan tugas');
+    let_go(); await w.work.done; await shot('7-rencana');
+    ok(labels(w.work.list).includes('Rencana, 1 dari 2 selesai') && labels(w.work.list).includes('Baca <a>') && labels(w.work.list).includes('3 putaran, 1,2 rb token masuk, 30 keluar'), 'kartunya diperbarui di tempat');
+    ok(w.work.text.buffer.text === 'jangan ubah b' && news.join() === 'Tugasnya belum tuntas', `kabar: ${news}`);
+    const cut = {id: 'putus', mode: 'work', folder, title: 'Tugas putus', at: 1, state: 'berjalan', messages: [{role: 'user', text: 'Tugas putus'}, {role: 'user', auto: true, text: 'rahasia dapur'}]};
+    chats.save(cut, false); told.length = 0; w._cut(); w._cut();
+    ok(told.join() === 'Terputus tadi: Tugas putus' && cut.state === 'terputus' && cut.at === 1, `ditawarkan sekali: ${told}`);
+    w.work.text.buffer.text = ''; w.work.open('putus'); await wait(200);
+    ok([...walk(w.work.list)].some(x => x instanceof Gtk.Button && x.label === 'Lanjutkan') && !labels(w.work.list).includes('rahasia dapur'), 'tombol lanjutkan');
+    chats.remove('putus'); w._notify = tell;
+
+    // Tombol Urungkan: berhasil sekali, dan alasan kegagalannya diberitahukan
+    const undone = []; told.length = 0;
+    w.agent.send = async (c, text, ui) => { c.messages.push({role: 'user', text}); ui.note('Menulis a.txt', {ok: true, text: '', name: 'tulis_berkas', undo: () => undone.push(1)}); ui.note('Menulis b.txt', {ok: true, text: '', name: 'tulis_berkas', undo: () => { throw new Error('Berkasnya sudah berubah lagi'); }}); return ''; };
+    w.work.clear(); w.work.text.buffer.text = 'tulis'; w.work.send(); await w.work.done;
+    const back = [...walk(w.work.list)].filter(x => x instanceof Gtk.Button && x.label === 'Urungkan');
+    for (const b of back) b.emit('clicked');
+    ok(back.length === 2 && undone.length === 1 && !back[0].sensitive && told.join() === 'Sudah diurungkan.,Berkasnya sudah berubah lagi', `urungkan: ${told}`);
+    w.toast = toast;
+    w.agent.send = real; GLib.rmdir(folder);
+
+    w.go('chat'); w.chat.clear(); demoChat(w); await shot('6-obrolan', 1500);
+    for (let i = 0; i < 12; i++) w.chat.say(i % 2 ? 'veno' : 'anda', `Pesan panjang nomor ${i}. `.repeat(8));
+    await wait(500);
+    const a = w.chat.scroll.vadjustment;
+    ok(a.upper > a.page_size && a.value + a.page_size >= a.upper - 2, 'tergulir ke pesan terbaru');
+    w.win.set_default_size(380, 700); await shot('8-sempit', 900);
+    ok(w.split.collapsed, 'menyempit menjadi satu kolom');
+    w.split.show_content = false; await shot('8-menu', 900);
+    w.win.set_default_size(980, 700); w.split.show_content = true; w.chat.clear(); demoChat(w); await shot('9-obrolan', 1500);
+    let ticks = 0; const step = w.tank._step.bind(w.tank); w.tank._step = (...x) => { ticks++; step(...x); };
+    const t0 = GLib.get_monotonic_time(); for (let i = 0; i < 100; i++) step(.04);
+    print(`satu langkah tubuh: ${((GLib.get_monotonic_time() - t0) / 1e5).toFixed(1)} ms`);
+    w.win.visible = false; await wait(100); ticks = 0; await wait(400);
+    ok(ticks === 0, 'Veno berhenti saat jendela tersembunyi');
+}
+// Halaman Sambungan dan Aktivitas, serta pengaturan yang menyertainya.
+async function pages({w, settings, keyring, activity, shot}) {
+    settings.set_string('brain', 'claude'); w.setModel('claude', 'claude-opus-5-6');
+    // Kebutuhan dan bantuan
+    w.go('needs'); await w.needs.ready; ok(w.needs.rows.length > 8 && w.needs.rows.some(r => r.title === 'Firefox'), 'daftar kebutuhan'); await shot('14-kebutuhan');
+    w.needs.show(assess({...await gather(w), firefox: false, bwrap: false, os: {ID: 'fedora'}, desktop: 'KDE', shell: ''})); const kurang = w.needs.rows.find(r => r.title === 'Desktop GNOME'); kurang.expanded = true; ok(w.needs.sum.title.includes('belum terpenuhi'), 'kekurangannya diringkas'); await shot('14-kurang');
+    const h = w.help(); ok(w.help() === h, 'bantuan hanya satu'); await shot('14-bantuan'); h.close(); await wait(300); ok(!w._aid, 'bantuan ditutup');
+    // Sambungan
+    w.go('link'); await shot('10-sambungan-kosong');
+    let e = w.link.editServer(); e.name.text = 'Jam'; e.at.text = 'program-yang-tidak-ada --x'; e.ok.emit('clicked'); await e.done; ok(e.why.label.includes('tidak ada di komputer'), 'program keliru ditolak');
+    e.at.text = 'http://contoh.com/mcp'; e.ok.emit('clicked'); await e.done; ok(e.why.label.includes('https://') && settings.get_string('mcp') === '[]', 'http ditolak');
+    e.at.text = "cat 'a b'"; e.token.text = 'token-palsu'; e.ok.emit('clicked'); await e.done; ok(e.why.label.includes('variabel'), 'token perlu nama variabel');
+    e.secret.text = 'JAM_TOKEN'; e.ok.emit('clicked'); await e.done; await wait(300);
+    const srv = JSON.parse(settings.get_string('mcp'))[0]; ok(srv.command.join('|') === 'cat|a b' && await keyring.get(srv.id) === 'token-palsu' && !settings.get_string('mcp').includes('token-palsu') && w.links.servers.size === 1, 'server tersimpan, tokennya di keyring');
+    e = w.link.editServer(srv); ok(e.at.text === "cat 'a b'", 'perintahnya tampil utuh'); e.close();
+    e = w.link.editApi(); e.name.text = 'Kedai <&>'; e.at.text = 'https://api.contoh.com/v1/'; e.token.text = 'kunci'; e.ok.emit('clicked'); await e.done; await wait(300);
+    const api = JSON.parse(settings.get_string('apis'))[0]; e = w.link.editApi(api); e.at.text = 'https://lain.com'; e.ok.emit('clicked'); await e.done; ok(e.why.label.includes('isi lagi kuncinya'), 'kunci lama tidak ikut ke alamat baru'); e.close();
+    settings.set_strv('link-trust', [`${srv.id}/waktu#abcdefabcdef`, `${api.id} GET https://api.contoh.com/v1`]); await wait(400); await shot('10-sambungan');
+    ok(labels(w.link.widget).includes('Kedai <&>') && labels(w.link.widget).includes('waktu') && labels(w.link.widget).includes('Membaca data'), `sambungan tampil: ${labels(w.link.widget)}`);
+    await w.link._drop('mcp', w.link._servers, srv); ok(!w.links.servers.size && !await keyring.has(srv.id) && settings.get_strv('link-trust').length === 1, 'dihapus beserta token dan izinnya');
+
+    // Aktivitas
+    const day = d => new Date(Date.now() - d * 864e5).toISOString();
+    for (let i = 1; i < 4; i++) activity.kept.push({waktu: day(i), tahap: 'selesai', alat: 'klik', sasaran: 'tombol di <b>Peta</b>', hasil: 'gagal', sebab: 'waktu habis'});
+    w.go('care'); await w.care.ready; await shot('11-aktivitas', 700);
+    ok(labels(w.care.widget).includes('klik: waktu habis') && labels(w.care.widget).some(l => l.includes('<b>Peta</b>')) && labels(w.care.widget).includes('Otak'), 'keadaan, masalah, dan log tampil');
+    w.care.search.text = 'tidak-ada-ini'; await wait(400); ok(labels(w.care.widget).includes('Tidak ada yang cocok'), 'log disaring'); w.care.search.text = '';
+    [...walk(w.care.trouble)].find(x => x instanceof Gtk.Button && x.label === 'Abaikan').emit('clicked'); await wait(100); ok(!labels(w.care.trouble).includes('klik: waktu habis'), 'diabaikan');
+    const pl = w.care.editPlan(); pl.isi.text = 'Cek cuaca'; pl.jam.text = 'nanti'; pl.ok.emit('clicked'); ok(pl.why.visible, 'jam keliru'); pl.jam.text = '06:15'; pl.ulang.selected = 1; pl.ok.emit('clicked'); await wait(300);
+    ok(w.schedule.items.length === 1 && labels(w.care.plans).includes('Cek cuaca'), 'jadwal tampil');
+    await w.care.fix({alat: 'klik', kali: 3, sebab: 'lain', akhir: day(1), key: 'klik|lain'}); ok(!w.care.shop, 'tanpa folder kode tidak ada yang dimulai');
+
+    // Folder dokumen, otak cadangan, dan model hemat
+    w.go('memory'); w.memory.addFolder(GLib.get_home_dir()); ok(!settings.get_strv('doc-folders').length, 'folder rumah tidak diindeks');
+    const shelf = GLib.dir_make_tmp('veno-dok-XXXXXX'); w.memory.addFolder(shelf); await wait(300); ok(labels(w.memory.widget).includes(shelf), 'folder dokumen tampil'); settings.set_strv('doc-folders', []); GLib.rmdir(shelf);
+    w.brain.spare.selected = w.brain.spareIds.indexOf('gemini'); ok(settings.get_string('backup-brain') === 'gemini', 'cadangan dipilih'); w.refresh(); ok(settings.get_string('backup-brain') === 'gemini' && w.brain.spare.selected === w.brain.spareIds.indexOf('gemini'), 'dan tidak terhapus saat halaman disegarkan');
+    const lm = w.brain.pickModel(w.active, true); await lm.ready; await wait(300); lm.list.get_row_at_index(1).emit('activated'); ok(w.light('claude') === 'opus' && w.models.claude === 'claude-opus-5-6', 'model hemat terpisah dari model utama'); w.setLight('claude', ''); ok(w.light('claude') === '', 'dikembalikan');
+    w.go('brain'); await shot('12-otak', 700);
+}
+app.run([]);
+exit(code);

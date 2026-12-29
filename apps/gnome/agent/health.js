@@ -1,0 +1,46 @@
+// Pemeriksaan diri: keadaan komponen, dan kesalahan yang berulang di log. Kode biasa, tanpa model dan tanpa token.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {T} from './def.js';
+
+const WHY = [['tidak tersambung', /tidak bisa menghubungi|tidak aktif|connection|network|offline/i], ['waktu habis', /timed? ?out|terlalu lama|dihentikan setelah/i], ['tidak ditemukan', /tidak ada|tidak ditemukan|not found|no such/i], ['tidak diizinkan', /permission|izin|denied|di luar folder/i], ['isian keliru', /isian|harus/i]];
+// Jenis kesalahannya saja; teks aslinya bisa memuat hal pribadi.
+export const reason = text => WHY.find(([, r]) => r.test(text))?.[0] ?? 'lain';
+
+// Kegagalan yang sama paling sedikit min kali dalam beberapa hari terakhir.
+export function repeats(entries, {days = 7, min = 3, now = Date.now()} = {}) {
+    const since = new Date(now - days * 864e5).toISOString(), all = new Map();
+    for (const e of entries) {
+        if (e.waktu < since || e.tahap !== 'selesai' && e.tahap !== 'tugas') continue;
+        const alat = e.tahap === 'tugas' ? 'menyelesaikan tugas' : e.alat, bad = e.tahap === 'tugas' ? e.hasil === 'terhenti' && e.sebab : e.hasil === 'gagal' && e.kode === undefined;
+        const key = `${alat}|${e.sebab ?? 'lain'}`, a = all.get(key) ?? {key, alat, sebab: e.sebab ?? 'lain', kali: 0, akhir: ''};
+        if (bad) all.set(key, {...a, kali: a.kali + 1, akhir: e.waktu});
+    }
+    // Yang setelah itu berhasil tiga kali berturut-turut dianggap sudah pulih.
+    const well = p => entries.filter(e => e.tahap === 'selesai' && e.alat === p.alat && e.waktu > p.akhir && e.hasil === 'berhasil').length >= 3;
+    return [...all.values()].filter(p => p.kali >= min && !well(p)).sort((a, b) => b.kali - a.kali);
+}
+
+// Yang diabaikan pengguna baru muncul lagi bila bertambah parah.
+export const known = (probs, settings) => { const skip = new Map(settings.get_strv('ignored-problems').map(l => { const i = l.lastIndexOf('\t'); return [l.slice(0, i), Number(l.slice(i + 1))]; })); return probs.filter(p => p.kali > (skip.get(p.key) ?? 0)); };
+
+const has = name => !!GLib.find_program_in_path(name);
+// app: VenoWindow. Hasil: [{nama, ok, saran}]
+export async function checkup(app) {
+    const out = [], put = (nama, ok, saran = '') => out.push({nama, ok, saran: ok ? '' : saran}), lack = app.brainMissing?.();
+    put('Tubuh di desktop', app.desktop.alive, 'Nyalakan ekstensi Veno, lalu keluar dan masuk lagi ke sesi.');
+    if (app.desktop.alive) try { put('Versi tubuhnya', (await app.desktop.windows())[0]?.id !== undefined || !(await app.desktop.windows()).length, 'Ekstensinya versi lama. Keluar lalu masuk lagi ke sesi.'); } catch (e) { put('Versi tubuhnya', false, e.message); }
+    put('Otak', !!app.active && !lack, app.active ? `${app.active.name}: ${lack}.` : 'Pilih otak di halaman Otak.');
+    if (app.active?.url) try { const u = GLib.Uri.parse(app.urlOf(app.active), GLib.UriFlags.NONE), c = new Gio.SocketClient({timeout: 3}); c.connect_to_host(u.get_host(), u.get_port() > 0 ? u.get_port() : 80, null).close(null); put(`${app.active.name} menjawab`, true); } catch { put(`${app.active.name} menjawab`, false, 'Programnya belum menyala.'); }
+    try { put('Pembaca isi jendela', Gio.DBus.session.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.freedesktop.DBus.Properties', 'Get', new GLib.Variant('(ss)', ['org.a11y.Status', 'IsEnabled']), null, 0, 2000, null).recursiveUnpack()[0], 'Menyala sendiri saat pertama kali dipakai. Aplikasi yang sudah terbuka perlu dibuka ulang.'); } catch { put('Pembaca isi jendela', false, 'Pasang at-spi2-core.'); }
+    put('Pengurung perintah (bwrap)', has('bwrap'), 'Pasang bubblewrap supaya perintah terminal berjalan terkurung.');
+    put('Pembaca PDF', has('pdftotext'), 'Pasang poppler-utils supaya PDF bisa dicari.');
+    if (app.links) for (const s of app.links.state()) put(`Server ${s.name}`, !s.trouble, s.trouble ?? '');
+    return out;
+}
+export const report = (parts, probs) => `${parts.map(p => `${p.ok ? 'Baik' : 'MASALAH'}: ${p.nama}${p.saran ? `. ${p.saran}` : ''}`).join('\n')}\n\n${probs.length ? `Kegagalan berulang seminggu terakhir:\n${probs.map(p => `- ${p.alat}: ${p.kali} kali, ${p.sebab}, terakhir ${p.akhir.slice(0, 10)}`).join('\n')}` : 'Tidak ada kegagalan berulang seminggu terakhir.'}`;
+
+export const tools = ({app}) => app?.checkup ? [T('periksa_diri', 'Memeriksa keadaanmu sendiri: tubuh di desktop, otak, program pembantu, dan kegagalan yang berulang di log. Pakai bila pengguna bertanya kenapa sesuatu tidak jalan.')] : [];
+export const say = {periksa_diri: () => 'Memeriksa diri'};
+export const aim = {};
+export const run = {periksa_diri: async (_a, {app, activity}, {yes}) => yes(report(await app.checkup(), repeats(activity?.list() ?? [])))};

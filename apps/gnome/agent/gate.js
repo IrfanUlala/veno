@@ -1,0 +1,51 @@
+// Gerbang izin untuk aksi di aplikasi lain: menentukan aksi mana yang harus ditanyakan dulu.
+// Aturannya ditegakkan di sini. Yang tidak dikenali dianggap berisiko, bukan dianggap aman.
+
+// Tombol yang akibatnya sulit dibatalkan; menekannya selalu menunggu persetujuan.
+export const GRAVE = /\b(kirim(kan)?|hapus|buang|kosongkan|beli|bayar|pembayaran|pesan sekarang|checkout|order|transfer|publikasi\w*|terbitkan|posting|bagikan|undang|setuju|konfirmasi|send|delete|remove|discard|empty trash|trash|buy|pay|payment|purchase|place order|submit|publish|post|tweet|share|invite|authorize|confirm|uninstall|format|reset|unsubscribe|sign out|log ?out|keluar akun)\b/i;
+// Menjadwalkan sama akibatnya dengan menerbitkan, hanya tertunda.
+const LATER = /\b(jadwalkan|schedule)\b/i;
+// Kolom yang Enter-nya hanya mencari atau membuka alamat.
+const SEEK = /\b(cari|pencarian|telusuri?|penelusuran|search|find|filter|address|alamat (web|situs)|masukkan alamat|url)\b/i;
+const TALK = /\b(pesan|message|komentar|comment|balas\w*|reply|tulis|write|compose|email|surel|chat|status|caption|prompt)\b/i;
+// Di sini Enter hanya membuat baris baru.
+const DOCS = /text ?editor|editor teks|penyunting teks|gedit|libreoffice|obsidian|logseq/i;
+// Terminal dan editor kode ditanyakan oleh ekstensinya sendiri dengan teks lengkap; jangan bertanya dua kali.
+const SELF = /ptyxis|terminal|console|kgx|konsole|kitty|alacritty|foot|wezterm|ghostty|tilix|xterm|terminator|warp|code|codium|cursor|zed|jetbrains|idea|builder/i;
+const PUSH = new Set(['tombol', 'tautan', 'tab', 'menu', 'centang', 'pilihan', 'sakelar', 'kotak pilihan']); // menekannya berarti menjalankan sesuatu yang namanya diketahui
+const PLAIN = new Set(['tab', 'menu', 'centang', 'pilihan', 'sakelar', 'kotak pilihan', 'butir', 'sel']);
+const LASTING = 'Akibatnya mungkin tidak bisa dibatalkan.';
+
+// Unsur yang ditekan langsung. Hasil: permintaan persetujuan, atau null bila boleh langsung.
+export function pressing(item, where) {
+    if (['kolom', 'kolom sandi'].includes(item.jenis)) return null;
+    if (!item.nama.trim()) return PLAIN.has(item.jenis) ? null : {title: `Tekan ${item.jenis} tanpa nama?`, detail: where, note: 'Veno tidak tahu tombol apa ini. Bisa saja mengirim atau menghapus sesuatu.'};
+    if (item.jenis === 'tab' || item.jenis === 'tautan' && item.nama.length >= 25) return null;
+    if (item.jenis === 'tombol' && (LATER.test(item.nama) || /youtube studio/i.test(where) && /^(simpan|save|selesai|done)$/i.test(item.nama.trim()))) return {title: `Tekan "${item.nama}"?`, detail: where, note: 'Ini menjadwalkan atau menyimpan sesuatu yang bisa terlihat orang lain.'};
+    return GRAVE.test(item.nama) ? {title: `Tekan "${item.nama}"?`, detail: where, note: LASTING} : null;
+}
+
+// Titik di potret. Unsur terkecil yang memuatnya dikenali dulu, supaya persetujuannya tidak terlewati.
+export function pointing(view, [x, y], right = false) {
+    const under = view.isi.filter(i => i.kotak && PUSH.has(i.jenis) && x >= i.kotak[0] && y >= i.kotak[1] && x < i.kotak[0] + i.kotak[2] && y < i.kotak[1] + i.kotak[3]).sort((a, b) => a.kotak[2] * a.kotak[3] - b.kotak[2] * b.kotak[3])[0];
+    if (under) return pressing(under, view.title);
+    if (right) return null; // klik kanan hanya membuka menu
+    return {title: 'Klik titik yang tidak dikenali?', detail: `${view.title}\ntitik ${Math.round(x)}, ${Math.round(y)}`, note: 'Tidak ada nama tombol di titik itu, jadi Veno tidak bisa memastikan akibatnya.', always: 'Izinkan titik di jendela ini', place: `${view.id} ${view.title}`};
+}
+
+const lastKey = keys => String(keys).trim().toLowerCase().split(/\s*\+\s*/).at(-1);
+// Tombol yang akibatnya bergantung pada unsur yang sedang aktif, jadi layarnya perlu dilihat dulu.
+export const needsFocus = keys => /^(enter|return|spasi|space|delete)$/.test(lastKey(keys)) || String(keys) === ' ';
+
+// Enter, spasi, atau Delete. focus: unsur yang sedang aktif; kosong = tidak diketahui. text: yang akan diketik lebih dulu.
+export function keying(keys, focus, {app, title}, text = '') {
+    const key = lastKey(keys), where = title || app, held = focus.filter(i => i.jenis !== 'kolom').map(i => pressing(i, where)).find(Boolean);
+    if (SELF.test(app)) return null;
+    if (/^(spasi|space|)$/.test(key)) return held ?? null;
+    if (held) return held;
+    const all = f => focus.length > 0 && focus.every(f);
+    if (DOCS.test(app)) return null;
+    if (key === 'delete') return all(i => i.jenis === 'kolom') ? null : {title: `Tekan Delete di ${app || where}?`, detail: where, note: 'Ini bisa menghapus yang sedang dipilih.'};
+    if (all(i => i.jenis === 'kolom' ? SEEK.test(i.nama) && !TALK.test(i.nama) : PUSH.has(i.jenis) || PLAIN.has(i.jenis))) return null;
+    return {title: `${text ? 'Ketik ini lalu tekan' : 'Tekan'} Enter di ${app || where}?`, detail: text || where, note: `Ke jendela "${where}". Enter bisa langsung mengirimkannya.`};
+}

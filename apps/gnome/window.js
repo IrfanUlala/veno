@@ -1,0 +1,239 @@
+// Jendela Veno: Veno yang hidup dan menu di kiri, halaman di kanan. Agent berjalan di proses ini, bukan di shell.
+import Gdk from 'gi://Gdk?version=4.0';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk?version=4.0';
+import Adw from 'gi://Adw?version=1';
+import {Tank} from './tank.js';
+import {ChatPage} from './chat.js';
+import {MemoryPage} from './memory.js';
+import {BrainPage} from './brain.js';
+import {AbilityPage} from './ability.js';
+import {Background, autostart} from './background.js';
+import {CarePage} from './care.js';
+import {help} from './help.js';
+import {LinkPage} from './link.js';
+import {NeedsPage} from './needs.js';
+import {accessPage, bodyPage, interactPage} from './body.js';
+import {EFFORTS, PROVIDERS, missing, parseCustoms} from './providers.js';
+import {Agent} from './agent/agent.js';
+import {Desktop} from './agent/desktop.js';
+import {checkup} from './agent/health.js';
+import {Links} from './agent/links.js';
+import {Recall} from './agent/recall.js';
+import {Schedule} from './agent/schedule.js';
+import {Skills} from './agent/skills.js';
+import {hush, speak} from './agent/voice.js';
+import * as laptop from './agent/find.js';
+import {HERE} from './settings.js';
+
+const PAGES = [
+    ['chat', 'Obrolan', 'chat-message-new-symbolic'], ['work', 'Tugas', 'utilities-terminal-symbolic'], ['memory', 'Ingatan', 'user-bookmarks-symbolic'], ['brain', 'Otak', 'network-server-symbolic'],
+    ['ability', 'Kemampuan', 'application-x-addon-symbolic'], ['link', 'Sambungan', 'network-wired-symbolic'], ['care', 'Aktivitas', 'view-list-symbolic'], ['needs', 'Kebutuhan', 'computer-symbolic'], ['body', 'Tubuh', 'preferences-desktop-appearance-symbolic'], ['interact', 'Interaksi', 'input-mouse-symbolic'], ['access', 'Izin', 'security-high-symbolic'],
+];
+
+export function loadStyle() {
+    Adw.StyleManager.get_default().color_scheme = Adw.ColorScheme.FORCE_DARK; // tubuhnya hitam; ruangnya malam
+    const css = new Gtk.CssProvider();
+    css.load_from_path(`${HERE}/style.css`);
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+}
+
+export class VenoWindow {
+    // programs dan desktop diisi oleh contoh tampilan dan tes; selebihnya dicari sendiri. data: folder data Veno; null berarti tanpa pencarian dan skill buatan sendiri.
+    constructor(application, {settings, store, keyring, chats, activity = null, backups = null, desktop = null, programs = null, demo = false, data = null}) {
+        Object.assign(this, {application, settings, store, keyring, chats, activity, backups, has: {}, found: null, programs: programs ?? {}, demo});
+        this.win = new Adw.ApplicationWindow({application, title: 'Veno', default_width: 980, default_height: 760, width_request: 360, height_request: 480});
+        this.desktop = desktop ?? new Desktop(() => this.agent.stopAll(), () => this._body());
+        this.desktop.context = () => this.win.get_display().get_app_launch_context(); // supaya peramban yang dibuka langsung tampil di depan
+        this.skills = new Skills(settings, undefined, data ? `${data}/skills` : null);
+        this.recall = data ? new Recall(settings, data) : null;
+        this.schedule = new Schedule(data ? `${data}/jadwal.json` : null);
+        this.links = new Links(this);
+        this.background = new Background(this);
+        // Teks yang disorot atau disalin, dibaca hanya saat alatnya dipanggil. Wayland hanya memberikannya ke jendela yang sedang dipakai.
+        this.clip = primary => new Promise(done => { const d = this.win.get_display(), c = primary ? d.get_primary_clipboard() : d.get_clipboard(); c.read_text_async(null, (_c, r) => { try { done(c.read_text_finish(r)); } catch { done(null); } }); });
+        this.agent = new Agent(this);
+
+        this.tank = new Tank(settings);
+        this.chat = new ChatPage(this);
+        this.work = new ChatPage(this, 'work');
+        this.memory = new MemoryPage(this);
+        this.brain = new BrainPage(this);
+        this.ability = new AbilityPage(this);
+        this.link = new LinkPage(this);
+        this.care = new CarePage(this);
+        this.needs = new NeedsPage(this);
+        this.stack = new Gtk.Stack({transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 120, vexpand: true});
+        const views = {chat: this.chat.widget, work: this.work.widget, memory: this.memory.widget, brain: this.brain.widget, ability: this.ability.widget, link: this.link.widget, care: this.care.widget, needs: this.needs.widget, body: bodyPage(settings), interact: interactPage(settings), access: accessPage(settings)};
+        for (const [id] of PAGES) this.stack.add_named(views[id], id);
+
+        const group = new Gio.SimpleActionGroup();
+        group.add_action(settings.create_action('brain'));
+        this.win.insert_action_group('set', group);
+        const page = new Gio.SimpleAction({name: 'page', parameter_type: new GLib.VariantType('s')}), model = new Gio.SimpleAction({name: 'model'});
+        page.connect('activate', (_a, v) => this.go(v.unpack()));
+        model.connect('activate', () => { if (this.active) this.brain.pickModel(this.active); });
+        const effort = this._effort = new Gio.SimpleAction({name: 'effort', parameter_type: new GLib.VariantType('s'), state: new GLib.Variant('s', '')});
+        effort.connect('activate', (_a, v) => { if (this.active) this.setEffort(this.active.id, v.unpack()); });
+        this.win.add_action(page); this.win.add_action(model); this.win.add_action(effort);
+        const aid = new Gio.SimpleAction({name: 'help'}), keys = new Gtk.ShortcutController({scope: Gtk.ShortcutScope.MANAGED});
+        aid.connect('activate', () => this.help());
+        this.win.add_action(aid); keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string('F1'), Gtk.NamedAction.new('win.help'))); this.win.add_controller(keys);
+
+        this._layout();
+        this.win.connect('notify::is-active', () => this.tank.run(this.win.is_active));
+        this.win.connect('close-request', () => {
+            this.tank.run(false);
+            if (!this.agent.runs.size && !settings.get_boolean('background')) { this.close(); return false; }
+            this.win.visible = false; // tugasnya diteruskan; kabarnya lewat notifikasi
+            if (this.agent.runs.size) this._notify('Veno masih bekerja', 'Jendelanya ditutup, tetapi tugasnya diteruskan.');
+            return true;
+        });
+        for (const k of ['brain', 'models', 'router-url', 'ollama-url', 'backup-brain', 'light-models', 'efforts']) settings.connect(`changed::${k}`, () => this.refresh());
+        settings.connect('changed::customs', () => { this.brain.build(); this.refresh(); });
+        this.refresh(); this._body();
+        this.ready = Promise.all([this._keys(), programs ? null : this.scan().catch(e => logError(e, 'Veno'))]).then(() => { this.refresh(); this._cut(); });
+        if (data) { settings.connect('changed::background', () => { try { autostart(settings.get_boolean('background')); } catch (e) { logError(e, 'Veno'); this.toast('Mulai otomatisnya tidak bisa diatur.'); } }); this.background.start(); }
+        this.go('chat');
+    }
+
+    close() { this.background.stop(); this.links.close(); hush(); }
+    quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
+    help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
+    checkup() { return checkup(this); }
+
+    _layout() {
+        const state = new Gtk.Label({css_classes: ['suasana'], margin_top: 10, margin_bottom: 6, margin_start: 12, margin_end: 12, wrap: true, justify: Gtk.Justification.CENTER});
+        let until = 0;
+        const mood = () => { if (GLib.get_monotonic_time() > until) state.label = `Veno sedang ${this.tank.mood}`; };
+        this.tank.connect('notify::mood', mood); mood();
+        this.tank.said = text => { state.label = `"${text}"`; until = GLib.get_monotonic_time() + 4e6; GLib.timeout_add(GLib.PRIORITY_DEFAULT, 4100, () => { mood(); return GLib.SOURCE_REMOVE; }); };
+        this.asleep = new Gtk.Label({label: 'Tubuhnya di desktop tidak aktif', css_classes: ['caption', 'dimmed'], margin_bottom: 6, wrap: true, justify: Gtk.Justification.CENTER,
+            tooltip_text: 'Pasang dan nyalakan ekstensi symbiote@venoslime, lalu keluar dan masuk lagi ke sesi.'});
+        this.nav = new Gtk.ListBox({css_classes: ['navigation-sidebar']});
+        for (const [id, name, icon] of PAGES) {
+            const box = new Gtk.Box({spacing: 12});
+            box.append(new Gtk.Image({icon_name: icon})); box.append(new Gtk.Label({label: name}));
+            this.nav.append(new Gtk.ListBoxRow({child: box, name: id}));
+        }
+        this.nav.connect('row-activated', (_l, r) => this.go(r.name));
+        const side = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
+        for (const w of [this.tank, state, this.asleep, this.nav]) side.append(w);
+        const left = new Adw.ToolbarView({content: new Gtk.ScrolledWindow({child: side, hscrollbar_policy: Gtk.PolicyType.NEVER})});
+        left.add_top_bar(new Adw.HeaderBar());
+
+        const bar = new Adw.HeaderBar();
+        this.fresh = new Gtk.Button({icon_name: 'document-new-symbolic'});
+        this.fresh.connect('clicked', () => this._talk?.clear());
+        this.past = new Gtk.MenuButton({icon_name: 'document-open-recent-symbolic', tooltip_text: 'Riwayat', popover: new Gtk.Popover()});
+        this.past.popover.connect('show', () => this._history());
+        bar.pack_start(this.fresh); bar.pack_start(this.past);
+        bar.pack_end(new Gtk.Button({icon_name: 'help-browser-symbolic', tooltip_text: 'Bantuan (F1)', action_name: 'win.help'}));
+        this.toasts = new Adw.ToastOverlay({child: this.stack});
+        const right = new Adw.ToolbarView({content: this.toasts});
+        right.add_top_bar(bar);
+        if (this.demo) right.add_top_bar(new Adw.Banner({title: 'Contoh tampilan: isinya karangan dan tidak ada yang disimpan', revealed: true}));
+        this.page = new Adw.NavigationPage({title: 'Obrolan', child: right});
+        this.split = new Adw.NavigationSplitView({sidebar: new Adw.NavigationPage({title: 'Veno', child: left}), content: this.page, min_sidebar_width: 250, max_sidebar_width: 280, show_content: true});
+        this.win.content = this.split;
+        const small = new Adw.Breakpoint({condition: Adw.BreakpointCondition.parse('max-width: 640sp')});
+        small.add_setter(this.split, 'collapsed', true);
+        this.win.add_breakpoint(small);
+    }
+
+    // Halaman percakapan yang sedang dibuka, bila ada.
+    get _talk() { return {chat: this.chat, work: this.work}[this.stack.visible_child_name]; }
+
+    go(id) {
+        const i = PAGES.findIndex(p => p[0] === id);
+        if (i < 0) return;
+        this.stack.visible_child_name = id;
+        this.nav.select_row(this.nav.get_row_at_index(i));
+        this.page.title = PAGES[i][1];
+        this.fresh.visible = this.past.visible = !!this._talk;
+        this.fresh.tooltip_text = id === 'work' ? 'Tugas baru' : 'Obrolan baru';
+        this.split.show_content = true;
+        this._talk?.focus();
+    }
+
+    _history() {
+        const list = new Gtk.ListBox({css_classes: ['navigation-sidebar'], selection_mode: Gtk.SelectionMode.NONE}), page = this._talk, pop = this.past.popover;
+        const chats = this.chats.list(page.mode).slice(0, 50);
+        for (const c of chats) {
+            const row = new Gtk.Box({spacing: 8}), text = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, hexpand: true});
+            text.append(new Gtk.Label({label: c.title || 'Tanpa judul', xalign: 0, ellipsize: 3, max_width_chars: 34}));
+            text.append(new Gtk.Label({label: `${GLib.DateTime.new_from_unix_local(Math.floor(c.at / 1000)).format('%d/%m/%Y %H:%M')}${c.folder ? ` · ${GLib.path_get_basename(c.folder)}` : ''}`, xalign: 0, css_classes: ['caption', 'dimmed']}));
+            const del = new Gtk.Button({icon_name: 'user-trash-symbolic', tooltip_text: 'Hapus obrolan ini', css_classes: ['flat'], valign: Gtk.Align.CENTER});
+            del.connect('clicked', () => { this.chats.remove(c.id); if (page.chat.id === c.id) { page.chat.gone = true; page.clear(); } this._history(); });
+            row.append(text); row.append(del);
+            const r = new Gtk.ListBoxRow({child: row});
+            r.connect('activate', () => { pop.popdown(); page.open(c.id); });
+            list.append(r);
+        }
+        list.connect('row-activated', (_l, r) => { pop.popdown(); page.open(chats[r.get_index()].id); });
+        pop.child = chats.length ? new Gtk.ScrolledWindow({child: list, propagate_natural_height: true, max_content_height: 420, min_content_width: 320, hscrollbar_policy: Gtk.PolicyType.NEVER})
+            : new Gtk.Label({label: 'Belum ada riwayat', css_classes: ['dimmed'], margin_top: 12, margin_bottom: 12, margin_start: 18, margin_end: 18});
+    }
+
+    // Pekerjaan yang masih tercatat berjalan saat jendela baru dibuka berarti aplikasinya mati di tengah jalan. Ditawarkan sekali saja.
+    _cut() {
+        const cut = ['chat', 'work'].flatMap(m => this.chats.list(m)).filter(c => c.state === 'berjalan' && !this.agent.live.has(c.id)).sort((a, b) => b.at - a.at);
+        for (const c of cut) { c.state = 'terputus'; try { this.chats.save(c, false); } catch (e) { logError(e, 'Veno'); } }
+        if (cut.length) this.toast(`Terputus tadi: ${cut[0].title}`, 'Buka', () => { this.go(cut[0].mode); this[cut[0].mode].open(cut[0].id); });
+    }
+
+    toast(title, button = null, run = null) {
+        const t = new Adw.Toast({title, use_markup: false, timeout: 5});
+        if (button) { t.button_label = button; t.connect('button-clicked', run); }
+        this.toasts.add_toast(t);
+    }
+    _notify(title, body, id = 'veno') { const n = new Gio.Notification(); n.set_title(title); n.set_body(body); this.application.send_notification(id, n); }
+
+    // Penyedia bawaan dan buatan sendiri.
+    get providers() { return [...PROVIDERS, ...parseCustoms(this.settings.get_string('customs'))]; }
+    provider(id) { return this.providers.find(p => p.id === id) ?? null; }
+    get active() { return this.provider(this.settings.get_string('brain')); }
+    urlOf(p) { return p.url ? this.settings.get_string(p.url) : p.base; }
+    get customs() { return parseCustoms(this.settings.get_string('customs')).map(({id, name, base, api}) => ({id, name, url: base, api})); }
+    saveCustoms(list) { this.settings.set_string('customs', JSON.stringify(list)); }
+    get models() { return this.settings.get_value('models').deepUnpack(); }
+    setModel(id, name) { this.settings.set_value('models', new GLib.Variant('a{ss}', {...this.models, [id]: name})); }
+    effort(id) { const e = this.settings.get_value('efforts').deepUnpack()[id] ?? ''; return Object.hasOwn(EFFORTS, e) ? e : ''; }
+    setEffort(id, e) { const all = {...this.settings.get_value('efforts').deepUnpack(), [id]: e}; if (!e) delete all[id]; this.settings.set_value('efforts', new GLib.Variant('a{ss}', all)); }
+    light(id) { return this.settings.get_value('light-models').deepUnpack()[id] ?? ''; }
+    setLight(id, name) { const all = {...this.settings.get_value('light-models').deepUnpack(), [id]: name}; if (!name) delete all[id]; this.settings.set_value('light-models', new GLib.Variant('a{ss}', all)); }
+    setKey(id, on) { this.has[id] = on; this.refresh(); }
+    lack(p) { return missing(p, {key: !!this.has[p?.id], program: !!this.programs[p?.id], url: p?.url ? this.settings.get_string(p.url) : '', models: this.models}); }
+    brainMissing() { return this.lack(this.active); }
+    refresh() { this._effort.state = new GLib.Variant('s', this.active ? this.effort(this.active.id) : ''); this.brain.refresh(); this.chat.refresh(); this.work.refresh(); }
+
+    async scan() { const {found, programs} = await laptop.scan(); this.found = found; this.programs = programs; this.refresh(); }
+    async startRouter() {
+        if (this._starting) return;
+        this._starting = true;
+        this.toast('Menyalakan 9router…');
+        try { await laptop.startRouter(this.programs['9router'], this.settings.get_string('router-url')); this.toast('9router sudah menyala. Kirim lagi pesannya.'); }
+        catch (e) { logError(e, 'Veno'); this.toast(e.message); }
+        finally { this._starting = false; }
+    }
+
+    // Kabar dari halaman percakapan ke tubuh Veno, di jendela dan di desktop.
+    watching(on, ok = true) { this.tank.watch(on, ok); this.desktop.watch(on, ok); }
+    asked(title) { this.desktop.asked(); if (!this.win.is_active) this._notify('Veno menunggu jawaban Anda', title); }
+    // state: 'selesai', 'sebagian', 'bertanya', atau 'terhenti'
+    finished(mode, state, text) {
+        const ok = state !== 'terhenti';
+        if (mode === 'chat' && (state === 'selesai' || state === 'bertanya')) this.tank.feel('senang', 2);
+        if (mode === 'chat' && ok && text && this.settings.get_boolean('speak')) speak(text, this.settings.get_string('language'));
+        if (this.win.is_active) return;
+        if (mode === 'work') this._notify({selesai: 'Tugasnya selesai', sebagian: 'Tugasnya belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Tugasnya berhenti', text.slice(0, 200) || 'Buka Veno untuk melihatnya.');
+        else if (ok && text) { if (this.desktop.alive) this.desktop.say(text); else this._notify('Veno', text.slice(0, 200)); }
+    }
+    _body() { this.asleep.visible = !this.desktop.alive; }
+
+    async _keys() {
+        try { for (const p of this.providers) if (p.key !== 'none') this.has[p.id] = await this.keyring.has(p.id); }
+        catch (e) { logError(e, 'Veno'); this.toast('Keyring sistem tidak bisa dibaca, jadi status kunci tidak diketahui.'); }
+    }
+}

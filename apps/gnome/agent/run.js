@@ -1,0 +1,76 @@
+// Menjalankan program luar: perintah yang sudah disetujui, dan alat bantu kecil.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+
+Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async', 'read_bytes_finish');
+Gio._promisify(Gio.Subprocess.prototype, 'wait_async', 'wait_finish');
+Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_utf8_finish');
+export const sleep = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return GLib.SOURCE_REMOVE; }));
+
+// Perintah yang butuh hak administrator tidak pernah dijalankan; yang berisiko tidak boleh diizinkan permanen.
+const ROOT = /(^|[\s;&|(`/])(sudo|su|pkexec|doas|run0)(\s|$)/;
+const RISKY = /(^|[\s;&|(`/])(rm|rmdir|shred|dd|mkfs\S*|truncate|kill|pkill|killall|reboot|shutdown|systemctl|dnf|flatpak|curl|wget|ssh|scp|rsync|eval|chmod|chown|crontab|gh)(\s|$)|\bgit\s+(-\S+\s+)*(push|reset|clean|rebase|checkout|restore|branch\s+-D)\b|\b(npm|pnpm|yarn|pip3?|cargo)\s+(publish|install|i|add|uninstall)\b|\bnpx\b|\s-delete\b|\|\s*(ba|z)?sh\b/;
+export const needsRoot = c => ROOT.test(c);
+export const risky = c => RISKY.test(c);
+
+// Rahasia di lingkungan tidak ikut terbawa ke perintah yang diminta model.
+function launcher(cwd) {
+    const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE});
+    for (const v of GLib.listenv()) if (/KEY|TOKEN|SECRET|PASSW/i.test(v)) l.unsetenv(v);
+    l.set_cwd(cwd);
+    return l;
+}
+
+// Pengurung: seluruh komputer hanya bisa dibaca, kecuali folder kerja. Kunci, profil peramban, dan data Veno tidak terlihat.
+// Tanpa net, perintahnya tidak punya jaringan sama sekali. Soket desktop juga tidak terlihat, jadi tidak ada jalan memutar.
+const HIDE = ['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.password-store', '.mozilla', '.thunderbird', '.claude', '.codex', '.gemini', '.9router', '.config/gh', '.config/gcloud', '.config/mozilla', '.config/google-chrome', '.config/chromium', '.config/BraveSoftware', '.config/rclone',
+    '.local/share/keyrings', '.local/share/veno', '.var/app', '.netrc', '.npmrc', '.pypirc', '.git-credentials', '.claude.json', '.bash_history', '.zsh_history'];
+// Tautan simbolis diikuti, supaya yang ditutup adalah isi aslinya.
+function follow(p) { for (let i = 0; i < 9 && GLib.file_test(p, GLib.FileTest.IS_SYMLINK); i++) p = GLib.canonicalize_filename(GLib.file_read_link(p), GLib.path_get_dirname(p)); return p; }
+export const caged = () => !!GLib.find_program_in_path('bwrap');
+export function cage(command, cwd, net = false, home = GLib.get_home_dir()) {
+    const out = ['bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/var/tmp', '--tmpfs', '/run/user'];
+    if (GLib.file_test(`${home}/.cache`, GLib.FileTest.IS_DIR)) out.push('--tmpfs', `${home}/.cache`);
+    for (const h of HIDE) { const p = follow(`${home}/${h}`); if (GLib.file_test(p, GLib.FileTest.IS_DIR)) out.push('--tmpfs', p); else if (GLib.file_test(p, GLib.FileTest.EXISTS)) out.push('--ro-bind', '/dev/null', p); }
+    return [...out, '--bind', cwd, cwd, '--chdir', cwd, '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', ...net ? [] : ['--unshare-net'], '--die-with-parent', '--new-session', 'bash', '-c', command];
+}
+
+const HEAD = 6000, TAIL = 14000;
+// Hasil: {code, text}. timeout menjalankan bash dalam grupnya sendiri, jadi menghentikannya menghentikan semua anaknya.
+// inside: true berarti di dalam pengurung; net: boleh memakai jaringan.
+export async function shell(command, cwd, {secs = 120, cancel = null, inside = false, net = false} = {}) {
+    const l = launcher(cwd);
+    if (inside) for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'WAYLAND_DISPLAY', 'DISPLAY', 'SSH_AUTH_SOCK', 'XAUTHORITY']) l.unsetenv(v);
+    const proc = l.spawnv(['timeout', '-k', '2', String(secs), ...inside ? cage(command, cwd, net) : ['bash', '-c', command]]);
+    const stop = cancel?.connect(() => proc.send_signal(15)), pipe = proc.get_stdout_pipe(), end = new Gio.Cancellable();
+    const parts = [];
+    let total = 0, ended = false;
+    const reading = (async () => {
+        for (;;) {
+            const b = (await pipe.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, end)).toArray();
+            if (!b.length) return;
+            parts.push(b); total += b.length;
+            if (total > 2e7) { proc.send_signal(15); return; }
+        }
+    })().catch(e => { if (!end.is_cancelled()) throw e; }).finally(() => { ended = true; });
+    await proc.wait_async(null);
+    for (let i = 0; i < 10 && !ended; i++) await sleep(50); // proses latar bisa menahan salurannya; jangan ditunggu
+    end.cancel();
+    await reading;
+    if (stop) cancel.disconnect(stop);
+    const all = new Uint8Array(total);
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    const said = new TextDecoder().decode(all), cut = said.length - HEAD - TAIL, code = proc.get_if_exited() ? proc.get_exit_status() : -1;
+    const text = cut > 0 ? `${said.slice(0, HEAD)}\n… ${cut} huruf dilewati …\n${said.slice(-TAIL)}` : said;
+    return {code, text: code === 124 ? `${text}\n(dihentikan setelah ${secs} detik)` : text};
+}
+
+// Program tanpa shell. Hasil: teks keluarannya; gagal = kesalahan.
+export async function run(argv, {cwd = GLib.get_home_dir(), ok = [0]} = {}) {
+    const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE});
+    l.set_cwd(cwd);
+    const p = l.spawnv(argv), [out, err] = await p.communicate_utf8_async(null, null);
+    if (!p.get_if_exited() || !ok.includes(p.get_exit_status())) throw new Error(err.trim().split('\n').at(-1) || `${argv[0]} gagal`);
+    return out;
+}

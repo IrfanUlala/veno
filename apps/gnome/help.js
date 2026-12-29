@@ -1,0 +1,44 @@
+// Bantuan: cara memakai Veno, dan tombol ke halaman yang mengaturnya.
+import Gtk from 'gi://Gtk?version=4.0';
+import Adw from 'gi://Adw?version=1';
+import {COMMANDS} from './commands.js';
+import {textRow} from './row.js';
+import {sheet} from './sheet.js';
+
+// [judul, isi, halaman yang dibuka, bila ada]
+const TOPICS = [
+    ['Mulai', [
+        ['Pilih otak', 'Veno butuh satu model untuk berpikir. Yang termudah Claude Code yang sudah login.', 'brain'],
+        ['Periksa kebutuhan', 'Melihat apa yang belum terpasang di komputer ini beserta cara melengkapinya.', 'needs'],
+        ['Beri perintah biasa', 'Tulis seperti berbicara, misalnya "carikan resep soto" atau "isi formulir di Firefox dengan data contoh".', 'chat'],
+        ['Unggah video', 'Siapkan satu folder berisi video, thumbnail, dan meta.txt, lalu tulis "unggah video <nama folder> ke YouTube, jadwalkan besok jam 7 malam, bukan untuk anak".', 'chat'],
+        ['Kerjakan berkas', 'Halaman Tugas membaca dan mengubah berkas di satu folder pilihan Anda.', 'work'],
+    ]],
+    ['Bila ada masalah', [
+        ['Hentikan sekarang juga', 'Super+Alt+Esc menghentikan semua aksi Veno di desktop. Di obrolan, tekan Esc atau tombol berhenti.'],
+        ['Mouse tidak bisa digerakkan', 'Selama Veno memegang kursornya, mouse dan trackpad dikunci; papan ketik tidak. Mouse kembali saat tugasnya beres, gagal, atau butuh jawaban Anda. Super+Alt+Esc mengembalikannya seketika.'],
+        ['Veno tidak bisa mengklik atau mengetik', 'Pastikan tubuhnya aktif, lalu lihat apakah "Memakai komputer" dimatikan di halaman Izin.', 'access'],
+        ['Formulir tidak terisi lengkap', 'Pakai Firefox dan biarkan formulirnya terbuka di tab yang tampil. Kolom kata sandi memang tidak pernah diisi, dan pengirimannya menunggu perintah Anda.'],
+        ['Jawabannya lambat atau boros', 'Turunkan effort atau pilih model yang lebih kecil. /usage menampilkan pemakaiannya, /compact meringkas percakapan panjang.', 'brain'],
+        ['Kesalahan yang berulang', 'Halaman Aktivitas mencatat apa yang gagal dan bisa memperbaikinya.', 'care'],
+    ]],
+    ['Papan ketik', [['Enter', 'Mengirim pesan'], ['Shift+Enter', 'Baris baru'], ['/', 'Daftar perintah. Panah memilih, Tab melengkapi, Enter menjalankan'], ['F1', 'Membuka bantuan ini']]],
+];
+
+export function help(app) {
+    const page = new Adw.PreferencesPage(), s = sheet('Bantuan', page, null);
+    const group = (title, rows) => {
+        const g = new Adw.PreferencesGroup({title});
+        for (const [name, about, to] of rows) {
+            const r = textRow(Adw.ActionRow, {title: name, subtitle: about, activatable: !!to});
+            if (to) { r.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'})); r.connect('activated', () => { s.close(); app.go(to); }); }
+            g.add(r);
+        }
+        page.add(g);
+    };
+    for (const [title, rows] of TOPICS) group(title, rows);
+    group('Perintah', COMMANDS.map(c => [`/${c.name}`, c.about]));
+    Object.assign(s.dialog, {content_width: 560, content_height: 640});
+    s.dialog.present(app.win);
+    return s;
+}

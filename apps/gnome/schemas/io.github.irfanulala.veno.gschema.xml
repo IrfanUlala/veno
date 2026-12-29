@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.irfanulala.veno" path="/io/github/irfanulala/veno/">
+    <key name="brain" type="s"><default>''</default><summary>Provider used as the brain; empty when none is chosen</summary></key>
+    <key name="models" type="a{ss}"><default>{}</default><summary>Model chosen for each provider</summary></key>
+    <key name="efforts" type="a{ss}"><default>{}</default><summary>Reasoning effort per provider: low, medium, high, xhigh or max; the model default when missing</summary></key>
+    <key name="router-url" type="s"><default>'http://localhost:20128/v1'</default><summary>9router address</summary></key>
+    <key name="ollama-url" type="s"><default>'http://localhost:11434/v1'</default><summary>Ollama address</summary></key>
+    <key name="customs" type="s"><default>'[]'</default><summary>Custom providers as JSON: id, name, url, api. Tokens live in the keyring</summary></key>
+    <key name="language" type="s"><choices><choice value="ikut"/><choice value="id"/><choice value="en"/><choice value="jv"/><choice value="su"/></choices><default>'ikut'</default><summary>Language Veno speaks</summary></key>
+    <key name="voice" type="s"><choices><choice value="kita"/><choice value="ramah"/><choice value="singkat"/></choices><default>'kita'</default><summary>How Veno speaks</summary></key>
+    <key name="daily-limit" type="i"><range min="0" max="1000"/><default>100</default><summary>Messages per day; 0 means no limit</summary></key>
+    <key name="used" type="s"><default>''</default><summary>Messages sent today, as date and count</summary></key>
+    <key name="backup-brain" type="s"><default>''</default><summary>Provider used when the chosen one is temporarily unavailable; empty means never switch</summary></key>
+    <key name="light-models" type="a{ss}"><default>{}</default><summary>Cheaper model per provider for summaries; the main model when missing</summary></key>
+    <key name="task-tokens" type="i"><range min="0" max="100000"/><default>0</default><summary>Thousands of uncached tokens allowed per message; 0 means no limit</summary></key>
+    <key name="speak" type="b"><default>false</default><summary>Read chat answers aloud with the local speech engine</summary></key>
+    <key name="background" type="b"><default>false</default><summary>Start hidden at login and keep running so schedules work</summary></key>
+    <key name="self-watch" type="b"><default>false</default><summary>Look for repeated failures in the log and report them at most once a day</summary></key>
+    <key name="ignored-problems" type="as"><default>[]</default><summary>Repeated failures the user chose to ignore, with their count</summary></key>
+    <key name="reported" type="s"><default>''</default><summary>Date of the last self-check report</summary></key>
+    <key name="source-folder" type="s"><default>''</default><summary>Folder with Veno's source code, used for repairs</summary></key>
+    <key name="auto-remember" type="b"><default>true</default><summary>Remember things from chats without being asked</summary></key>
+    <key name="doc-folders" type="as"><default>[]</default><summary>Folders whose documents Veno may index and search</summary></key>
+    <key name="skills" type="as"><default>[]</default><summary>Enabled skills</summary></key>
+    <key name="plugins" type="as"><default>[]</default><summary>Enabled plugins; all their skills are available</summary></key>
+    <key name="body-size" type="d"><range min="0.7" max="1.3"/><default>1.0</default><summary>Body scale</summary></key>
+    <key name="body-speed" type="d"><range min="0.5" max="1.5"/><default>1.0</default><summary>Movement speed</summary></key>
+    <key name="body-color" type="s"><choices><choice value="biru"/><choice value="merah"/><choice value="hijau"/><choice value="ungu"/><choice value="emas"/><choice value="putih"/></choices><default>'biru'</default><summary>Colour of the sheen</summary></key>
+    <key name="outings" type="s"><choices><choice value="jarang"/><choice value="sedang"/><choice value="sering"/></choices><default>'sedang'</default><summary>How often Veno leaves its nest</summary></key>
+    <key name="typing" type="s"><choices><choice value="diam"/><choice value="intip"/><choice value="usil"/></choices><default>'usil'</default><summary>Reaction to typing: ignore, peek below the text, or also cover it</summary></key>
+    <key name="startle" type="b"><default>true</default><summary>Flinch from fast pointer movement</summary></key>
+    <key name="draggable" type="b"><default>true</default><summary>The body can be dragged</summary></key>
+    <key name="ctrl-strike" type="b"><default>true</default><summary>Ctrl+click makes a tentacle strike and tears the nest</summary></key>
+    <key name="visits" type="as"><default>['tempel', 'ketuk', 'gantung', 'cengkeram', 'panjat']</default><summary>Allowed ways to visit the focused window; empty means never</summary></key>
+    <key name="avoid-apps" type="as"><default>[]</default><summary>Apps Veno leaves alone while they are focused</summary></key>
+    <key name="chatter" type="s"><choices><choice value="diam"/><choice value="jarang"/><choice value="biasa"/></choices><default>'biasa'</default><summary>How much Veno talks on the desktop</summary></key>
+    <key name="watch-comments" type="b"><default>true</default><summary>Comment while watching the agent work</summary></key>
+    <key name="allow-open" type="b"><default>true</default><summary>The agent may open apps without asking</summary></key>
+    <key name="allow-focus" type="b"><default>true</default><summary>The agent may focus windows without asking</summary></key>
+    <key name="allow-workspace" type="b"><default>true</default><summary>The agent may switch workspace without asking</summary></key>
+    <key name="allow-settings" type="b"><default>false</default><summary>The agent may change body and interaction settings without asking</summary></key>
+    <key name="allow-web" type="b"><default>true</default><summary>The agent may search and read the web without asking</summary></key>
+    <key name="allow-clipboard" type="b"><default>false</default><summary>The agent may read the selection and clipboard without asking</summary></key>
+    <key name="control" type="s"><choices><choice value="mati"/><choice value="tanya"/><choice value="bebas"/></choices><default>'tanya'</default><summary>Using other apps (look, click, type): off, ask once per session on screen, or always allowed</summary></key>
+    <key name="allow-work" type="b"><default>false</default><summary>Work mode: files and terminal commands inside a chosen folder</summary></key>
+    <key name="sandbox" type="b"><default>true</default><summary>Run approved commands inside bubblewrap when it is installed</summary></key>
+    <key name="mcp" type="s"><default>'[]'</default><summary>MCP servers as JSON: id, name, on, command or url, secret. Tokens live in the keyring</summary></key>
+    <key name="apis" type="s"><default>'[]'</default><summary>API services as JSON: id, name, url, header, about. Keys live in the keyring</summary></key>
+    <key name="link-trust" type="as"><default>[]</default><summary>MCP tools and API services allowed without asking</summary></key>
+    <key name="always-run" type="as"><default>[]</default><summary>Commands allowed without asking, each as folder, tab, command</summary></key>
+    <key name="work-folder" type="s"><default>''</default><summary>Last work folder</summary></key>
+  </schema>
+</schemalist>

@@ -1,0 +1,75 @@
+// Penghubung ke tubuh Veno di desktop. Semua panggilan aman walau ekstensinya tidak hidup.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import * as screen from './screen.js';
+
+const NAME = 'io.github.irfanulala.Veno.Body', PATH = '/io/github/irfanulala/Veno/Body';
+Gio._promisify(Gio.DBusConnection.prototype, 'call', 'call_finish');
+Gio._promisify(Gio.AppInfo, 'launch_default_for_uri_async', 'launch_default_for_uri_finish');
+
+export class Desktop {
+    constructor(onStop, onChange = () => {}) {
+        this.alive = false;
+        this._bus = Gio.DBus.session;
+        this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, NAME, Gio.BusNameWatcherFlags.NONE, () => { this.alive = true; onChange(); }, () => { this.alive = false; onChange(); });
+        this._stop = this._bus.signal_subscribe(NAME, NAME, 'Stopped', PATH, null, Gio.DBusSignalFlags.NONE, onStop);
+    }
+    async _call(method, args = null, cancel = null) {
+        if (!this.alive) throw new Error('Tubuh Veno di desktop tidak aktif. Nyalakan ekstensinya, lalu keluar dan masuk lagi ke sesi.');
+        return (await this._bus.call(NAME, PATH, NAME, method, args, null, Gio.DBusCallFlags.NONE, 180000, cancel)).deepUnpack();
+    }
+    async act(action, cancel) { const [ok, text] = await this._call('Do', new GLib.Variant('(s)', [JSON.stringify(action)]), cancel); return {ok, text}; }
+    async windows() { return JSON.parse((await this._call('Windows'))[0]); }
+    // Peramban bawaan tidak butuh tubuh Veno, jadi selalu bisa dibuka.
+    async openUrl(url) { await Gio.AppInfo.launch_default_for_uri_async(url, this.context?.() ?? null, null); }
+
+    // Isi sebuah jendela. Hasil: {ok, text} bila gagal, atau {ok, id, title, isi, sisa, muat, image?, shot?}
+    // image: potret yang memang perlu dikirim ke otak. shot: potret yang tersedia bila ternyata diperlukan. part: bagian yang diperbesar.
+    async look(query, picture, cancel, part = null) {
+        const windows = await this.windows();
+        if (windows[0]?.id === undefined) return {ok: false, text: 'Ekstensi Veno di desktop masih versi lama. Minta pengguna keluar lalu masuk lagi ke sesinya.'};
+        const r = await this.act({type: 'look', query}, cancel);
+        if (!r.ok) return r;
+        const w = JSON.parse(r.text);
+        let image = null, view = {ada: false, isi: [], sisa: false}, fresh = false;
+        try { if (w.path) image = screen.shrink(w.path, part); } catch (e) { logError(e, 'Veno'); }
+        try { fresh = await screen.wake(); view = await screen.read(w, cancel); } catch (e) { logError(e, 'Veno'); }
+        const parts = view.isi.filter(i => i.kotak), few = parts.length < 4 || parts.filter(i => !i.nama && i.jenis !== 'kolom').length > 2 || view.dok && !view.muat && view.web < 3; // daftarnya saja tidak cukup
+        return {ok: true, id: w.id, app: windows.find(q => q.id === w.id)?.aplikasi ?? '', title: w.title, width: w.width, height: w.height, ...view, fresh, few, scale: image?.scale ?? 1, left: w.left ?? 0, top: w.top ?? 0, image: picture || few ? image : null, shot: image};
+    }
+    // Jendela untuk dibaca formulirnya. Lewat ekstensi, jadi izin di layar dan berhenti darurat tetap berlaku. Potretnya langsung dibuang.
+    async page(query, cancel) {
+        const r = await this.act({type: 'look', query}, cancel);
+        if (!r.ok) return r;
+        const w = JSON.parse(r.text);
+        if (w.path) GLib.unlink(w.path);
+        await screen.wake();
+        return {ok: true, id: w.id, pid: w.pid, title: w.title};
+    }
+    form(w, ask, cancel) { return screen.form(w, ask, cancel); }
+    _tell(method, args) { if (this.alive) this._call(method, args).catch(e => logError(e, 'Veno')); }
+    say(text) { this._tell('Say', new GLib.Variant('(s)', [text])); }
+    watch(on, ok = true) { this._tell('Watch', new GLib.Variant('(bb)', [on, ok])); }
+    asked() { this._tell('Asked', null); }
+    done() { this._tell('Done', null); } // mouse pengguna dikembalikan
+}
+
+// Untuk contoh tampilan dan tes.
+export class FakeDesktop {
+    constructor() { this.alive = true; this.log = []; }
+    async act(a) { this.log.push(a); return {ok: true, text: 'Beres.'}; }
+    async windows() { return [{judul: 'Terminal', aplikasi: 'Terminal', workspace: 1, fokus: true, diciutkan: false}]; }
+    async openUrl(url) { this.log.push({url}); }
+    async look(query, picture, _cancel, part = null) {
+        this.log.push({look: query, picture, ...part ? {part} : {}});
+        const shot = {type: 'image/jpeg', data: 'QUJD', width: 400, height: 300, scale: .5};
+        return {ok: true, id: 7, app: this.app ?? 'Contoh', title: 'Contoh', width: 800, height: 600, ada: true, sisa: false, fresh: false, few: false, scale: .5, muat: false, shot, image: picture ? shot : null,
+            isi: this.isi ?? [{jenis: 'judul', nama: 'Formulir'}, {jenis: 'kolom', nama: 'Cari', nilai: 'lama', tanda: ['fokus'], kotak: [10, 20, 100, 30]}, {jenis: 'tombol', nama: 'Kirim', nilai: '', tanda: [], kotak: [120, 20, 60, 30]}, {jenis: 'kolom sandi', nama: 'Sandi', nilai: '', tanda: [], kotak: [10, 60, 100, 30]}]};
+    }
+    async page() { return {ok: true, id: 7, pid: 1, title: 'Contoh'}; }
+    async form(_w, ask) { this.log.push({form: ask}); return {ada: true, situs: 'contoh.id', kolom: [], tombol: [], sisa: false, hasil: [], ...this.onForm?.(ask)}; }
+    say(t) { this.log.push({say: t}); }
+    watch(on) { this.log.push({watch: on}); }
+    asked() {}
+    done() { this.log.push({done: true}); }
+}

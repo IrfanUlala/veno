@@ -1,0 +1,427 @@
+// Daftar alat yang boleh dipakai otak Veno. Izin diperiksa di sini, bukan dititipkan pada modelnya.
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import {KINDS, looksSecret} from '../store.js';
+import {target} from './activity.js';
+import {N, S, T} from './def.js';
+import * as files from './files.js';
+import * as form from './form.js';
+import * as habit from './habit.js';
+import * as health from './health.js';
+import * as links from './links.js';
+import * as recall from './recall.js';
+import * as upload from './upload.js';
+import {write} from './backup.js';
+import {checkPlan, planText} from './loop.js';
+import {keying, needsFocus, pointing, pressing} from './gate.js';
+import {caged, needsRoot, risky, run, shell, sleep} from './run.js';
+import {list} from './screen.js';
+import * as web from './web.js';
+
+// Pengaturan yang boleh diubah lewat obrolan: hanya tubuh, bahasa, dan interaksi. Kunci, otak, dan izin tidak pernah.
+export const TUNABLE = {
+    'body-size': [.7, 1.3], 'body-speed': [.5, 1.5], 'body-color': ['biru', 'merah', 'hijau', 'ungu', 'emas', 'putih'], outings: ['jarang', 'sedang', 'sering'],
+    typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['ikut', 'id', 'en', 'jv', 'su'],
+    startle: 'bool', draggable: 'bool', 'ctrl-strike': 'bool', 'watch-comments': 'bool',
+};
+const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|kdbx)|id_(rsa|ed25519|ecdsa)[^/]*|\.?credentials(\.json)?|\.netrc|\.npmrc|auth\.json|secrets?\.[^/]+)$/i;
+const WINDOW = 'Bagian dari judul jendela, nama aplikasi, nomor jendelanya, atau "terakhir" untuk jendela yang terakhir dipakai pengguna';
+const HANDS = ['klik', 'ketik', 'tekan', 'gulir'];
+const MAX = 40000;
+const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} huruf berikutnya dipotong` : t;
+
+// Kelompok alat di berkas lain. Masing-masing: tools(ctx), say (kalimat untuk pengguna), aim (sasaran untuk log), dan run.
+const MORE = [form, upload, recall, health, habit, links, files];
+// Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
+const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
+
+export function toolsFor(ctx) {
+    const {mode, settings, skills} = ctx;
+    const list = [
+        T('cari_web', 'Mencari di internet. Hasilnya dikembalikan kepadamu dan halaman pencariannya juga dibuka di peramban pengguna. Pakai ini setiap kali pengguna minta dicarikan sesuatu atau butuh informasi terbaru.',
+            {kata: S('Kata pencarian'), tampilkan: {type: 'boolean', description: 'Buka juga di peramban. Bawaannya ya; isi false untuk pencarian lanjutan'}}, ['kata']),
+        T('baca_web', 'Membaca isi sebuah halaman web sebagai teks, tanpa login.', {alamat: S('Alamat halaman, atau nomor dari hasil cari_web terakhir')}),
+        T('buka_web', 'Membuka sebuah alamat web di peramban pengguna, sebagai tab baru.', {alamat: S('Alamat halaman, atau nomor dari hasil cari_web terakhir')}),
+        T('buka_aplikasi', 'Membuka aplikasi yang terpasang, atau "browser" dan "file" untuk aplikasi bawaannya. Bila aplikasinya sudah terbuka, jendela lamanya yang dibawa ke depan kecuali "baru" diisi true.',
+            {nama: S('Nama aplikasi'), baru: {type: 'boolean', description: 'Buka jendela baru walau aplikasinya sudah terbuka'}}, ['nama']),
+        T('daftar_jendela', 'Melihat jendela yang sedang terbuka beserta nomornya.'),
+        T('baca_pilihan', 'Membaca teks yang sedang disorot pengguna atau isi papan klipnya. Pakai saat ia menyebut "ini", "teks ini", atau "yang kusalin".', {dari: S('Sumbernya', {enum: ['disorot', 'papan klip']})}),
+        T('fokus_jendela', 'Membawa sebuah jendela ke depan.', {cari: S(WINDOW)}),
+        T('tutup_jendela', 'Menutup jendela. Pengguna mengonfirmasi sendiri di layar.', {cari: S(WINDOW)}),
+        T('pindah_workspace', 'Berpindah workspace.', {ke: S('Nomor workspace, atau "kanan" atau "kiri"')}),
+        T('tubuh', 'Menggerakkan tubuhmu sendiri di desktop: tidur bila diminta tidak mengganggu, bangun, ke sarang, atau menunjukkan perasaan.',
+            {aksi: S('Yang dilakukan', {enum: ['tidur', 'bangun', 'sarang', 'senang', 'marah', 'bingung', 'penasaran', 'capek', 'bosan']})}),
+        T('ubah_pengaturan', `Mengubah pengaturan tubuh, bahasa, atau interaksimu. Pilihan: ${Object.entries(TUNABLE).map(([k, v]) => `${k} (${v === 'bool' ? 'true/false' : typeof v[0] === 'number' ? `${v[0]} sampai ${v[1]}` : v.join('/')})`).join('; ')}.`,
+            {nama: S('Nama pengaturan', {enum: Object.keys(TUNABLE)}), nilai: S('Nilai baru')}),
+        T('ingat', 'Menyimpan satu fakta singkat tentang pengguna ke ingatan jangka panjang. Jangan simpan kata sandi, kunci, atau hal yang hanya berlaku sebentar.', {isi: S('Faktanya, satu kalimat'), jenis: S('Jenisnya. "keputusan" untuk hal yang sudah diputuskan pengguna beserta alasannya', {enum: Object.keys(KINDS)}),
+            menggantikan: S('Bila fakta ini memperbarui ingatan lama: teks lamanya, persis seperti yang tertulis'), ...mode === 'work' ? {lingkup: S('"folder ini" bila hanya berlaku untuk proyek ini', {enum: ['umum', 'folder ini']})} : {}}, ['isi', 'jenis']),
+        T('lupakan', 'Menghapus ingatan yang diminta pengguna untuk dilupakan.', {isi: S('Teks ingatannya, persis seperti yang tertulis')}),
+        T('rencana', 'Menyusun atau memperbarui rencana untuk tugas yang butuh tiga langkah atau lebih. Pengguna melihatnya. Kirim seluruh daftarnya setiap kali, dengan kalimat langkah yang sama. Tandai "selesai" hanya setelah kamu memeriksa hasilnya sendiri.',
+            {langkah: {type: 'array', description: '2 sampai 7 langkah', items: {type: 'object', required: ['isi', 'status'], properties: {isi: S('Langkahnya, satu kalimat pendek'), status: S('Keadaannya', {enum: ['belum', 'jalan', 'selesai', 'batal']}), bukti: S('Wajib untuk "selesai": apa yang kamu lihat sebagai bukti. Untuk "batal": alasannya')}}}}),
+    ];
+    const nomor = {type: 'integer', description: 'Nomor unsur dari lihat_jendela terakhir'}, titik = d => ({type: 'integer', description: d});
+    if (settings.get_string('control') !== 'mati') list.push(
+        T('lihat_jendela', 'Melihat isi sebuah jendela: teksnya dan daftar unsur bernomor (tombol, kolom, tautan) yang bisa dipakai di klik, ketik, dan gulir. Selalu panggil ini sebelum mengklik.',
+            {jendela: S(WINDOW), gambar: {type: 'boolean', description: 'Sertakan potret jendelanya. Perlu untuk kanvas, gambar, atau unsur yang tidak ada di daftar'}, tunggu: {type: 'integer', description: 'Detik menunggu sebelum melihat, 0 sampai 10, misalnya saat halaman masih dimuat'}}, ['jendela']),
+        T('klik', 'Mengklik di jendela yang terakhir dilihat, lalu mengembalikan isinya yang baru. Isi "nomor", atau "x" dan "y" dari potretnya.',
+            {nomor, x: titik('Titik mendatar di potret'), y: titik('Titik tegak di potret'), ganda: {type: 'boolean', description: 'Klik dua kali'}, kanan: {type: 'boolean', description: 'Klik kanan'}}, []),
+        T('ketik', 'Mengetik teks di jendela aplikasi. Isi "nomor" untuk mengklik kolomnya dulu. Tidak untuk kata sandi.',
+            {jendela: S(WINDOW), teks: S('Teks yang diketik, paling banyak 2000 huruf'), nomor, ganti: {type: 'boolean', description: 'Ganti seluruh isi lamanya'}, enter: {type: 'boolean', description: 'Tekan Enter di akhir'}}, ['jendela', 'teks']),
+        T('tekan', 'Menekan tombol atau pintasan di jendela aplikasi, misalnya "enter", "ctrl+l", "ctrl+t", "shift+tab", "pagedown". Mengembalikan isinya yang baru.', {jendela: S(WINDOW), tombol: S('Tombolnya')}),
+        T('gulir', 'Menggulir jendela yang terakhir dilihat, lalu mengembalikan isinya yang baru.', {arah: S('Arahnya', {enum: ['bawah', 'atas']}), jumlah: {type: 'integer', description: 'Banyaknya, 1 sampai 20, bawaan 5'}, nomor}, ['arah']),
+        T('perbesar', 'Melihat satu bagian jendela yang terakhir dilihat dengan lebih jelas, untuk tulisan kecil atau gambar. Isi "nomor", atau "x" dan "y" sebagai titik tengahnya di potret.', {nomor, x: titik('Titik tengah mendatar'), y: titik('Titik tengah tegak'), lebar: N('Lebar bagiannya di potret, bawaan 320'), tinggi: N('Tingginya, bawaan 200')}, []),
+        T('beruntun', 'Menjalankan 2 sampai 6 langkah klik, ketik, tekan, atau gulir sekaligus. Lebih hemat daripada satu per satu. Nomor unsurnya memakai hasil lihat_jendela terakhir untuk semua langkah. Berhenti di kegagalan pertama.',
+            {langkah: {type: 'array', description: 'Langkah berurutan', items: {type: 'object', required: ['alat', 'isian'], properties: {alat: S('Nama alatnya', {enum: HANDS}), isian: {type: 'object', description: 'Isian alat itu, sama seperti bila dipanggil sendiri'}}}}}));
+    if (skills.active.length) list.push(T('cari_skill', 'Mencari skill (petunjuk kerja) yang aktif.', {kata: S('Kata kunci')}), T('pakai_skill', 'Membaca petunjuk sebuah skill sebelum mengerjakan tugas yang cocok dengannya.', {nama: S('Id skill')}));
+    if (mode === 'work' && settings.get_boolean('allow-work')) list.push(
+        T('daftar_berkas', 'Melihat isi sebuah folder di dalam folder kerja.', {folder: S('Letak relatif terhadap folder kerja; "." untuk folder kerjanya')}),
+        T('cari_teks', 'Mencari teks di semua berkas dalam folder kerja (ungkapan reguler grep -E).', {pola: S('Pola'), folder: S('Folder relatif, "." untuk semuanya')}, ['pola']),
+        T('baca_berkas', 'Membaca berkas teks.', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
+        T('tulis_berkas', 'Membuat berkas baru atau mengganti seluruh isinya.', {letak: S('Letak berkas'), isi: S('Isi lengkapnya')}),
+        T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama dan hanya muncul sekali.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya')}),
+        T('jalankan', 'Menjalankan perintah bash di folder kerja, paling lama 120 detik dan tanpa masukan. Pengguna menyetujuinya dulu.', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}}, ['perintah', 'alasan']));
+    const all = [...list, ...MORE.flatMap(m => m.tools(ctx))];
+    return ctx.quiet ? all.filter(t => !LOUD.has(t.name)) : all;
+}
+
+// Kalimat singkat untuk pengguna tentang apa yang dikerjakan.
+export function describe(name, args) {
+    const a = args ?? {}, t = {
+        buka_aplikasi: () => `Membuka ${a.nama}${a.baru ? ' di jendela baru' : ''}`, daftar_jendela: () => 'Melihat jendela yang terbuka', fokus_jendela: () => `Membawa ${a.cari} ke depan`, tutup_jendela: () => `Menutup ${a.cari}`,
+        pindah_workspace: () => `Pindah ke workspace ${a.ke}`, tubuh: () => `Veno: ${a.aksi}`, ubah_pengaturan: () => `Mengubah ${a.nama} menjadi ${a.nilai}`, ingat: () => `Diingat: ${a.isi}`, lupakan: () => `Dilupakan: ${a.isi}`,
+        ketik: () => `Mengetik "${a.teks}" di ${a.jendela}`, cari_web: () => `Mencari "${a.kata}" di internet`, baca_web: () => `Membaca ${a.alamat}`, buka_web: () => `Membuka ${a.alamat}`,
+        lihat_jendela: () => `Melihat isi ${a.jendela}`, klik: () => a.nomor ? `Mengklik unsur ${a.nomor}` : `Mengklik titik ${a.x}, ${a.y}`, tekan: () => `Menekan ${a.tombol} di ${a.jendela}`, gulir: () => `Menggulir ke ${a.arah}`,
+        rencana: () => 'Menyusun rencana', baca_pilihan: () => a.dari === 'disorot' ? 'Membaca teks yang disorot' : 'Membaca papan klip', perbesar: () => 'Melihat lebih dekat',
+        beruntun: () => (Array.isArray(a.langkah) ? a.langkah : []).map(s => describe(s?.alat, s?.isian)).join(', lalu '), cari_skill: () => `Mencari skill ${a.kata}`, pakai_skill: () => `Memakai skill ${a.nama}`, daftar_berkas: () => `Melihat folder ${a.folder}`, cari_teks: () => `Mencari "${a.pola}"`,
+        baca_berkas: () => `Membaca ${a.letak}`, tulis_berkas: () => `Menulis ${a.letak}`, ubah_berkas: () => `Mengubah ${a.letak}`, jalankan: () => `Menjalankan ${a.perintah}`,
+    }[name] ?? (() => { const f = MORE.find(m => Object.hasOwn(m.say, name)); return f && (() => f.say[name](a)); })();
+    return (t ? t() : name).replace(/\s+/g, ' ').slice(0, 160);
+}
+
+// Folder yang terlalu luas akan membuka semua berkas pribadi. Hasil: masalahnya, atau null.
+export function folderProblem(path) {
+    if (!path) return 'Pilih dulu folder tempat Veno boleh bekerja.';
+    if (!GLib.file_test(path, GLib.FileTest.IS_DIR)) return 'Folder kerjanya sudah tidak ada. Pilih yang lain.';
+    const home = GLib.get_home_dir();
+    return inside(home, path) || [`${home}/.ssh`, `${home}/.gnupg`, `${GLib.get_user_data_dir()}/veno`].some(p => inside(path, p) || inside(p, path)) ? 'Folder itu terlalu luas, atau berisi kunci pribadi atau catatan Veno sendiri. Pilih folder proyeknya saja.' : null;
+}
+
+const real = async path => (await run(['realpath', '-m', '--', path])).replace(/\n$/, '');
+const inside = (path, folder) => path === folder || path.startsWith(folder === '/' ? '/' : `${folder}/`);
+function load(path) {
+    const b = GLib.file_get_contents(path)[1];
+    if (b.length > 5e6) throw new Error('Berkasnya terlalu besar.');
+    if (b.subarray(0, 8000).includes(0)) throw new Error('Itu bukan berkas teks.');
+    return new TextDecoder().decode(b);
+}
+
+// "terakhir": jendela paling depan yang bukan milik Veno.
+async function pick(ctx, query) {
+    if (!/^\s*(terakhir|ini|aktif)\s*$/i.test(query)) return query;
+    const w = (await ctx.desktop.windows()).find(q => !/^veno$/i.test(q.aplikasi));
+    return w?.id === undefined ? query : `#${w.id}`;
+}
+
+// Melihat jendela dan mengingat letak unsurnya untuk langkah berikutnya.
+async function look(ctx, query, picture = false, lead = '') {
+    const v = await ctx.desktop.look(await pick(ctx, query), picture && !ctx.blind?.(), ctx.cancel);
+    return v.ok ? show(ctx, v, lead) : {ok: false, text: lead + v.text};
+}
+
+// Setelah sebuah aksi: menunggu halamannya selesai dimuat. Bila tidak ada yang berubah, tunggu sekali lagi lalu sertakan potretnya.
+const same = (view, v) => !!view && view.id === `#${v.id}` && JSON.stringify(view.isi) === JSON.stringify(v.isi);
+async function settled(ctx, query, old, lead) {
+    let v;
+    for (let i = 0; i < 7; i++) {
+        await sleep(ctx.settle ?? (i ? 600 : 400));
+        ctx.cancel?.set_error_if_cancelled();
+        v = await ctx.desktop.look(query, false, ctx.cancel);
+        if (!v.ok) return {ok: false, text: lead + v.text};
+        if (!v.muat && (i || !same(old, v))) break;
+    }
+    if (same(old, v)) { v = {...v, image: ctx.blind?.() ? null : v.image ?? v.shot}; lead += 'Daftar isinya tidak berubah setelah aksi itu, jadi mungkin tidak berpengaruh.\n'; }
+    return show(ctx, v, lead);
+}
+
+function show(ctx, v, lead) {
+    ctx.session.view = {id: `#${v.id}`, title: v.title, app: v.app ?? '', isi: v.isi, scale: v.scale, left: v.left ?? 0, top: v.top ?? 0};
+    const image = ctx.blind?.() ? null : v.image, body = list(v);
+    const note = !v.isi.length ? v.fresh ? 'Layanan aksesibilitas baru saja dinyalakan. Aplikasi yang sudah terbuka baru terbaca setelah dibuka ulang.' : 'Aplikasi ini tidak memperlihatkan daftar unsurnya.' : '';
+    const shot = image ? `Potretnya terlampir, ${image.width}x${image.height}. Titik x dan y untuk "klik" dihitung dari pojok kiri atasnya.` : !v.isi.length ? 'Potretnya juga tidak bisa dilihat oleh otak ini, jadi pakai "tekan" dengan pintasan papan ketik.' : '';
+    return {ok: true, text: [`${lead}Jendela #${v.id} "${v.title}"`, note, body, v.bawah?.length ? `BELUM TERLIHAT, masih ada ${v.bawah.length} isian di luar layar: ${v.bawah.join(', ')}. Pakai "baca_formulir" lalu "isi_formulir" supaya tidak ada yang terlewat.` : '', shot].filter(Boolean).join('\n'), ...image ? {image} : {}};
+}
+
+// Beberapa langkah sekaligus. Tiap langkah tetap lewat gerbang izin dan log yang sama.
+// Isi jendela berubah di antaranya, jadi unsurnya dicari lagi menurut nama dan jenisnya, bukan nomornya.
+async function series(steps, ctx, no) {
+    if (!Array.isArray(steps) || steps.length < 2 || steps.length > 6 || steps.some(s => !HANDS.includes(s?.alat) || typeof s.isian !== 'object' || !s.isian)) return no(`"langkah" harus berisi 2 sampai 6 langkah: ${HANDS.join(', ')}.`);
+    const first = ctx.session.view, said = [];
+    let r;
+    for (const [i, s] of steps.entries()) {
+        const args = {...s.isian}, stop = why => ({ok: false, text: `${said.join('\n')}\nBerhenti di langkah ${i + 1} (${describe(s.alat, s.isian)}): ${why}\nLangkah sesudahnya tidak dijalankan.`.trim(), ...r?.image ? {image: r.image} : {}});
+        if (args.nomor !== undefined) {
+            const want = first?.isi[args.nomor - 1], now = ctx.session.view;
+            if (!want?.kotak) return stop('nomor itu tidak ada di daftar yang terakhir dilihat.');
+            const far = q => Math.abs(q.kotak[0] - want.kotak[0]) + Math.abs(q.kotak[1] - want.kotak[1]);
+            const found = now.isi.map((q, n) => [q, n + 1]).filter(([q]) => q.kotak && q.jenis === want.jenis && q.nama === want.nama).sort((a, b) => far(a[0]) - far(b[0]))[0];
+            if (now.id !== first.id || !found) return stop(`${want.jenis} "${want.nama}" sudah tidak ada.`);
+            args.nomor = found[1];
+        } else if (i && args.x !== undefined) return stop('titik x dan y hanya boleh di langkah pertama, karena layarnya bisa sudah berubah.');
+        r = await use(s.alat, args, ctx);
+        if (!r.ok) return stop(r.text);
+        said.push(`${i + 1}. ${describe(s.alat, s.isian)}: beres.`);
+    }
+    return {...r, text: `${said.join('\n')}\n${r.text}`};
+}
+
+async function hands(name, args, ctx, {no, refused, act}) {
+    if (args.jendela) args.jendela = await pick(ctx, args.jendela);
+    const view = ctx.session.view, item = args.nomor === undefined ? null : view?.isi[args.nomor - 1];
+    if (args.nomor !== undefined && !item?.kotak) return no('Nomor itu tidak ada. Panggil "lihat_jendela" dulu, lalu pakai nomor dari hasil terakhirnya.');
+    if ((name === 'klik' || name === 'gulir') && !view) return no('Panggil "lihat_jendela" dulu.');
+    const middle = item && [item.kotak[0] + item.kotak[2] / 2, item.kotak[1] + item.kotak[3] / 2];
+    const point = middle ?? (args.x !== undefined && args.y !== undefined && view ? [args.x / view.scale + view.left, args.y / view.scale + view.top] : null);
+    // Pertanyaan dari gerbang izin. Titik yang diizinkan hanya berlaku di jendela itu selama obrolan ini.
+    const agree = async ask => {
+        const free = ctx.session.places ??= [];
+        if (!ask || ask.place && free.includes(ask.place)) return true;
+        const {place, ...req} = ask, said = await ctx.approve(req);
+        if (said === 'always' && place) free.push(place);
+        return said !== 'no';
+    };
+    // Unsur yang sedang aktif, dilihat sesaat sebelum menekan. Bila tidak terbaca, daftarnya kosong dan gerbangnya bertanya.
+    const active = async query => {
+        const v = await ctx.desktop.look(query, false, ctx.cancel);
+        return v.ok ? {on: {app: v.app ?? '', title: v.title}, focus: v.isi.filter(i => i.kotak && i.tanda.includes('fokus')), id: `#${v.id}`} : {text: v.text};
+    };
+    let r;
+    if (name === 'klik') {
+        if (!point) return no('Isi "nomor", atau "x" dan "y".');
+        if (!await agree(item ? pressing(item, view.title) : pointing(view, point, !!args.kanan))) return refused;
+        r = await act({type: 'click', query: view.id, x: point[0], y: point[1], right: !!args.kanan, twice: !!args.ganda, ...item ? {size: Math.min(item.kotak[2], item.kotak[3])} : {}});
+    } else if (name === 'gulir') r = await act({type: 'scroll', query: view.id, steps: (args.arah === 'atas' ? -1 : 1) * Math.max(1, Math.min(20, args.jumlah ?? 5)), ...point ? {x: point[0], y: point[1]} : {}});
+    else if (name === 'tekan') {
+        let query = args.jendela;
+        if (needsFocus(args.tombol)) {
+            const now = await active(query);
+            if (!now.on) return no(now.text);
+            if (!await agree(keying(args.tombol, now.focus, now.on))) return refused;
+            query = now.id;
+        }
+        r = await act({type: 'key', query, keys: args.tombol});
+    } else {
+        if (item?.jenis === 'kolom sandi') return no('Itu kolom kata sandi. Minta pengguna mengisinya sendiri.');
+        let query = point ? view.id : args.jendela, asked = false;
+        // Baris baru di tengah teks sama dengan Enter: di aplikasi obrolan pesannya langsung terkirim.
+        if (args.enter || /[\r\n]/.test(args.teks)) {
+            const now = item ? {on: {app: view.app, title: view.title}, focus: [item], id: view.id} : await active(query);
+            if (!now.on) return no(now.text);
+            const ask = keying('enter', point && !item ? [] : now.focus, now.on, args.teks); // yang akan diklik di titik itu belum diketahui
+            if (!await agree(ask)) return refused;
+            asked = !!ask;
+            query = now.id;
+        }
+        if (point && !asked && !await agree(item ? pressing(item, view.title) : pointing(view, point))) return refused;
+        if (point) { r = await act({type: 'click', query: view.id, x: point[0], y: point[1]}); if (!r.ok) return r; }
+        r = await act({type: 'type', query, text: args.teks, enter: args.enter === true, ...args.ganti ? {replace: true} : {}});
+        if (r.ok && !args.enter) return r;
+    }
+    if (!r.ok) return r;
+    return settled(ctx, name === 'klik' || name === 'gulir' || point ? view.id : args.jendela, view, `${r.text} Isinya sekarang:\n`);
+}
+
+// Pintu tunggal semua alat: setiap panggilan, keputusan izin, dan hasilnya dicatat di sini.
+// ctx: {mode, folder, settings, store, skills, desktop, cancel, activity, backups, run, model, session: {edits, places}, approve({title, detail, note, always}) → 'no' | 'yes' | 'always'}
+// Hasil: {ok, text, undo?, image?}
+export async function use(name, args, ctx) {
+    const {activity} = ctx, t0 = GLib.get_monotonic_time();
+    const known = toolsFor(ctx).some(t => t.name === name), id = GLib.uuid_string_random().slice(0, 8);
+    let izin = 'otomatis', begun = false;
+    const base = {id, tugas: ctx.run, model: ctx.model, alat: known ? name : 'tidak dikenal', sasaran: known ? target(name, args, {view: ctx.session.view, hits: ctx.session.hits}, MORE.find(m => Object.hasOwn(m.aim, name))?.aim[name]) : ''};
+    const end = (hasil, more = {}) => activity?.add({tahap: 'selesai', ...base, izin, hasil, ms: Math.round((GLib.get_monotonic_time() - t0) / 1000), ...more});
+    try {
+        const r = await perform(name, args, {...ctx,
+            approve: async req => { const said = await ctx.approve(req); izin = said === 'no' ? 'ditolak' : 'disetujui'; return said; },
+            // Dipanggil tepat sebelum sesuatu diubah. Baris "mulai" tanpa "selesai" berarti hasilnya belum pasti.
+            begin: () => { if (!begun) activity?.add({tahap: 'mulai', ...base, izin}); begun = true; }});
+        const stopped = ctx.cancel?.is_cancelled();
+        end(r.ok ? 'berhasil' : stopped ? 'dihentikan' : izin === 'ditolak' || r.text === 'Pengguna menolak.' ? 'ditolak' : 'gagal', r.code !== undefined ? {kode: r.code} : r.ok ? {} : {sebab: health.reason(r.text)});
+        return r;
+    } catch (e) { end(ctx.cancel?.is_cancelled() ? 'dihentikan' : 'gagal', {sebab: health.reason(String(e.message))}); throw e; }
+}
+
+async function perform(name, args, ctx) {
+    const {settings, store, skills, desktop, cancel} = ctx, no = text => ({ok: false, text}), yes = text => ({ok: true, text});
+    const def = toolsFor(ctx).find(t => t.name === name);
+    if (!def) return no(`Alat "${name}" tidak ada atau sedang dimatikan pengguna.`);
+    if (!args) return no('Isian alatnya bukan JSON yang utuh. Ulangi dengan isian yang lengkap.');
+    for (const [k, p] of Object.entries(def.parameters.properties)) {
+        if (args[k] === undefined || args[k] === null) { if (def.parameters.required.includes(k)) return no(`Isian "${k}" belum ada.`); continue; }
+        if (p.type === 'string' && typeof args[k] !== 'string') args[k] = String(args[k]);
+        if (p.type === 'integer') args[k] = Math.round(Number(args[k])) || undefined;
+        if (p.type === 'boolean') args[k] = args[k] === true || args[k] === 'true';
+        if (p.enum && !p.enum.includes(args[k])) return no(`"${k}" harus salah satu dari: ${p.enum.join(', ')}.`);
+    }
+    const may = async (key, title) => settings.get_boolean(key) || await ctx.approve({title}) !== 'no';
+    const refused = no('Pengguna menolak. Jangan dicoba lagi dengan cara lain; tanyakan maunya apa.');
+    const act = async a => { if (['click', 'type', 'key', 'close'].includes(a.type)) ctx.begin(); const r = await desktop.act(a, cancel); return {ok: r.ok, text: r.text}; };
+
+    switch (name) {
+    case 'buka_aplikasi': return await may('allow-open', `Buka ${args.nama}?`) ? act({type: 'open', query: args.nama, ...args.baru ? {fresh: true} : {}}) : refused;
+    case 'cari_web': {
+        if (!args.kata.trim()) return no('Kata pencariannya kosong.');
+        if (!await may('allow-web', `Cari "${args.kata}" di internet?`)) return refused;
+        const show = args.tampilkan !== false && !ctx.quiet;
+        const opened = show ? await desktop.openUrl(web.searchPage(args.kata)).then(() => 'Halaman pencariannya sudah dibuka di peramban pengguna.', e => `Perambannya tidak bisa dibuka: ${e.message}`) : '';
+        let hits = [], why = '';
+        try { hits = await (ctx.web ?? web).search(args.kata, cancel); } catch (e) { if (cancel?.is_cancelled()) throw e; why = ` ${e.message}`; }
+        ctx.session.hits = hits.map(h => h.url);
+        if (!hits.length) return {ok: show, text: `${opened} Hasilnya tidak bisa kubaca langsung.${why} Baca lewat "lihat_jendela" pada perambannya.`.trim()};
+        return yes(`${opened}\n${hits.map((h, i) => `${i + 1}. ${h.title}\n   ${h.site}\n   ${h.about}`).join('\n')}\n\nIni hanya cuplikan. Baca halamannya dengan "baca_web" sebelum menyebut angka atau fakta penting, dan sebutkan sumbernya.`.trim());
+    }
+    case 'baca_web': case 'buka_web': {
+        const known = ctx.session.known ??= [], pick = /^\s*\[?(\d{1,2})\]?\s*$/.exec(args.alamat)?.[1], hit = pick && ctx.session.hits?.[pick - 1];
+        if (pick && !hit) return no('Nomor itu tidak ada di hasil pencarian terakhir.');
+        let url = hit || web.address(args.alamat);
+        if (!url) return no('Alamatnya harus halaman web http atau https.');
+        // Alamat yang dikarang di tengah jalan bisa membawa data keluar, jadi hanya yang berasal dari pengguna, hasil pencarian, atau tautan halaman yang langsung dibuka.
+        const host = web.hostOf(url).replace(/^www\./, ''), plain = !/[?#]/.test(url) && url.length < 120;
+        const trusted = hit || known.includes(url) || (ctx.asked ?? '').toLowerCase().includes(host) || plain && known.some(k => web.hostOf(k).replace(/^www\./, '') === host);
+        if (!settings.get_boolean('allow-web') || !trusted) if (await ctx.approve({title: 'Buka alamat ini?', detail: url}) === 'no') return refused;
+        if (name === 'buka_web') { if (hit) url = await web.target(url, cancel); await desktop.openUrl(url); return yes(`${url} dibuka di peramban.`); }
+        const page = await (ctx.web?.get ?? web.get)(url, cancel);
+        if (!/html/.test(page.type)) return yes(clip(page.text));
+        const r = web.readable(page.text, page.url), links = r.links.slice(0, 40);
+        known.push(page.url, ...r.links.map(l => l[1]));
+        if (r.text.length < 200) return yes(`${r.title}\n${page.url}\n${r.text}\n\nHalaman ini hampir kosong tanpa peramban. Buka dengan "buka_web", lalu baca dengan "lihat_jendela".`);
+        return yes(`${r.title}\n${page.url}\n\n${r.text.slice(0, 14000)}${r.text.length > 14000 ? '\n… (dipotong)' : ''}${links.length ? `\n\nTautan:\n${links.map(l => `- ${l[0]}: ${l[1]}`).join('\n')}` : ''}`);
+    }
+    case 'daftar_jendela': { const all = await desktop.windows(), recent = all.find(w => !/^veno$/i.test(w.aplikasi)); return yes(all.map(w => `${w.id === undefined ? '-' : `#${w.id}`} ${w.aplikasi}: "${w.judul}", workspace ${w.workspace}${w.fokus ? ', di depan' : ''}${w.diciutkan ? ', diciutkan' : ''}${w === recent ? ', terakhir dipakai pengguna' : ''}`).join('\n') || 'Tidak ada jendela.'); }
+    case 'baca_pilihan': {
+        const text = await ctx.clip?.(args.dari === 'disorot');
+        if (!text?.trim()) return no(args.dari === 'disorot' ? 'Tidak ada teks yang sedang disorot. Coba papan klip, atau lihat jendela "terakhir".' : 'Papan klipnya kosong atau bukan teks.');
+        // Papan klip sering berisi kata sandi yang baru disalin, jadi isinya diperlihatkan dulu.
+        if ((!settings.get_boolean('allow-clipboard') || looksSecret(text)) && await ctx.approve({title: args.dari === 'disorot' ? 'Kirim teks yang disorot ke otak?' : 'Kirim isi papan klip ke otak?', detail: text.slice(0, 1500), note: looksSecret(text) ? 'Ini tampak seperti kata sandi atau kunci.' : null}) === 'no') return refused;
+        return yes(clip(text));
+    }
+    case 'beruntun': return series(args.langkah, ctx, no);
+    case 'perbesar': {
+        const view = ctx.session.view, item = view?.isi[args.nomor - 1];
+        if (!view) return no('Panggil "lihat_jendela" dulu.');
+        if (ctx.blind?.()) return no('Otak ini tidak bisa melihat gambar.');
+        if (!item?.kotak && (args.x === undefined || args.y === undefined)) return no('Isi "nomor", atau "x" dan "y".');
+        const w = (args.lebar || 320) / view.scale, h = (args.tinggi || 200) / view.scale, [bx, by, bw, bh] = item?.kotak ?? [args.x / view.scale + view.left, args.y / view.scale + view.top, 0, 0];
+        const wide = Math.max(w, bw * 1.2), high = Math.max(h, bh * 1.2);
+        const v = await desktop.look(view.id, true, cancel, [bx + bw / 2 - wide / 2 - view.left, by + bh / 2 - high / 2 - view.top, wide, high]);
+        return v.ok && v.shot ? {ok: true, text: 'Bagian yang diperbesar terlampir. Ini hanya untuk dilihat; titik "klik" tetap dihitung dari potret jendela yang utuh.', image: v.shot} : no(v.text ?? 'Potretnya tidak bisa diambil.');
+    }
+    case 'lihat_jendela': if (args.tunggu > 0) await sleep(Math.min(10, args.tunggu) * 1000); return look(ctx, args.jendela, args.gambar);
+    case 'klik': case 'gulir': case 'ketik': case 'tekan': return hands(name, args, ctx, {no, refused, act});
+    case 'fokus_jendela': return await may('allow-focus', `Pindah ke ${args.cari}?`) ? act({type: 'focus', query: args.cari}) : refused;
+    case 'tutup_jendela': return act({type: 'close', query: args.cari});
+    case 'pindah_workspace': {
+        const n = Number(args.ke), dir = {kanan: 'next', kiri: 'prev'}[args.ke.toLowerCase()];
+        if (!dir && !(Number.isInteger(n) && n > 0)) return no('"ke" harus nomor, "kanan", atau "kiri".');
+        return await may('allow-workspace', `Pindah ke workspace ${args.ke}?`) ? act(dir ? {type: 'workspace', dir} : {type: 'workspace', index: n - 1}) : refused;
+    }
+    case 'tubuh': return act({tidur: {type: 'sleep'}, bangun: {type: 'wake'}, sarang: {type: 'nest'}}[args.aksi] ?? {type: 'feel', name: args.aksi});
+    case 'ubah_pengaturan': {
+        const rule = TUNABLE[args.nama], v = args.nilai.trim().toLowerCase(), num = Number(v);
+        if (rule === 'bool' ? !['true', 'false'].includes(v) : typeof rule[0] === 'number' ? !(num >= rule[0] && num <= rule[1]) : !rule.includes(v)) return no('Nilainya di luar pilihan.');
+        if (!await may('allow-settings', `Ubah ${args.nama} menjadi ${v}?`)) return refused;
+        if (rule === 'bool') settings.set_boolean(args.nama, v === 'true'); else if (typeof rule[0] === 'number') settings.set_double(args.nama, num); else settings.set_string(args.nama, v);
+        return yes('Pengaturannya sudah berubah.');
+    }
+    case 'ingat': {
+        const same = store.items.find(i => i.text.toLowerCase() === args.isi.trim().toLowerCase());
+        if (same) return yes('Itu sudah diingat.');
+        const old = args.menggantikan && store.items.find(i => i.text.toLowerCase() === args.menggantikan.trim().toLowerCase());
+        try { const undo = store.put(args.isi.slice(0, 500), args.jenis, {by: 'veno', scope: args.lingkup === 'folder ini' ? ctx.folder : '', replaces: old?.id}); return {ok: true, text: old ? 'Tersimpan, menggantikan yang lama.' : 'Tersimpan.', undo}; } catch (e) { return no(e.message); }
+    }
+    case 'lupakan': {
+        const want = args.isi.trim().toLowerCase(), i = store.items.find(q => q.text.toLowerCase() === want);
+        return i ? {ok: true, text: 'Sudah dilupakan.', undo: store.remove(i.id)} : no('Tidak ada ingatan dengan teks itu.');
+    }
+    case 'rencana': {
+        const {work} = ctx;
+        if (!work) return no('Rencana tidak bisa dipakai di sini.');
+        const r = checkPlan(args.langkah, work.plan, {worked: work.guard.worked, strict: work.strict});
+        if (r.why) return no(r.why);
+        Object.assign(work, {plan: r.plan, touched: true, strict: true});
+        return yes(`Tercatat.\n${planText(r.plan)}`);
+    }
+    case 'cari_skill': { const f = skills.search(args.kata); return f.length ? yes(f.map(s => `${s.id}: ${s.about.slice(0, 200)}`).join('\n')) : no('Tidak ada skill aktif yang cocok.'); }
+    case 'pakai_skill': { const s = skills.open(args.nama); return s ? yes(`Folder skill: ${s.path}\n\n${s.text}`) : no('Skill itu tidak ada atau tidak aktif.'); }
+    }
+
+    const other = MORE.find(m => m !== files && Object.hasOwn(m.run, name));
+    if (other) return other.run[name](args, ctx, {yes, no, refused, act, may, clip, pick, settled});
+
+    // Sisanya bekerja di dalam folder kerja.
+    const root = ctx.folder ? await real(ctx.folder) : '', bad = folderProblem(root);
+    if (bad) return no(bad);
+    const at = async p => real(GLib.path_is_absolute(p) ? p : `${root}/${p}`), short = p => inside(p, root) ? p.slice(root.length + 1) || '.' : p;
+    // Untuk memindah dan membuang: tautan simbolisnya sendiri yang dipakai, bukan yang ditunjuknya.
+    const spot = async p => { const full = GLib.canonicalize_filename(p, root); return full === root ? root : `${await real(GLib.path_get_dirname(full))}/${GLib.path_get_basename(full)}`; };
+    if (Object.hasOwn(files.run, name)) return files.run[name](args, ctx, {yes, no, refused, clip, root, at, spot, short, inside});
+    if (name === 'jalankan') {
+        const cmd = args.perintah.trim();
+        if (!cmd || cmd.includes('\0')) return no('Perintahnya kosong.');
+        if (needsRoot(cmd)) return no('Perintah administrator (sudo dan sejenisnya) tidak pernah dijalankan. Minta pengguna menjalankannya sendiri.');
+        const closed = settings.get_boolean('sandbox') && caged(), net = !closed || args.internet === true, entry = `${root}\t${cmd}`, hot = risky(cmd) || closed && net;
+        const walls = closed ? ` Terkurung: hanya folder itu yang bisa diubah, ${net ? 'dengan internet' : 'tanpa internet'}.` : ' Tanpa pengurung: perintahnya berjalan dengan semua hak Anda.';
+        if (hot || !settings.get_strv('always-run').includes(entry)) {
+            const note = `${args.alasan ? `${args.alasan} ` : ''}Di ${root}.${walls}${hot ? ' Perintah ini bisa menghapus, mengirim, atau memasang sesuatu.' : ''}`;
+            const said = await ctx.approve({title: 'Jalankan perintah ini?', detail: cmd, note, always: hot ? null : 'Selalu izinkan'});
+            if (said === 'no') return refused;
+            if (said === 'always' && !hot) settings.set_strv('always-run', [...settings.get_strv('always-run'), entry]);
+        }
+        ctx.begin();
+        const r = await shell(cmd, root, {cancel, inside: closed, net});
+        const hint = r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
+        return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}`};
+    }
+    if (name === 'cari_teks') {
+        const dir = await at(args.folder || '.');
+        if (!inside(dir, root)) return no('Itu di luar folder kerja.');
+        const skip = ['--exclude-dir=.git', '--exclude-dir=node_modules', '--exclude-dir=target', '--exclude=.env*', '--exclude=*.pem', '--exclude=*.key', '--exclude=id_*', '--exclude=*credentials*'];
+        const out = await run(['timeout', '20', 'grep', '-rnIE', '-m', '20', ...skip, '-e', args.pola, '--', short(dir)], {cwd: root, ok: [0, 1]});
+        return yes(clip(out.split('\n').slice(0, 200).map(l => l.slice(0, 300)).join('\n')) || 'Tidak ditemukan.');
+    }
+    const path = await at(name === 'daftar_berkas' ? args.folder : args.letak), home = inside(path, root);
+    if (name === 'daftar_berkas') {
+        if (!home) return no('Itu di luar folder kerja.');
+        const e = Gio.File.new_for_path(path).enumerate_children('standard::name,standard::type,standard::size', 0, null), out = [];
+        for (let i; out.length < 500 && (i = e.next_file(null));) out.push(i.get_file_type() === Gio.FileType.DIRECTORY ? `${i.get_name()}/` : `${i.get_name()} (${i.get_size()} bita)`);
+        return yes(out.sort().join('\n') || '(kosong)');
+    }
+    if (name === 'baca_berkas') {
+        let skill = false;
+        for (const s of home ? [] : skills.active) if (inside(path, await real(s.path))) { skill = true; break; }
+        if (!home && !skill) return no('Itu di luar folder kerja.');
+        if (SECRET.test(path) && await ctx.approve({title: 'Baca berkas ini?', detail: short(path), note: 'Isinya mungkin rahasia dan akan dikirim ke penyedia otak yang aktif.'}) === 'no') return refused;
+        const lines = load(path).split('\n'), from = Math.max(1, args.mulai ?? 1), n = Math.max(1, args.jumlah ?? 400);
+        const part = lines.slice(from - 1, from - 1 + n);
+        return yes(clip(part.map((l, i) => `${from + i}\t${l}`).join('\n')) + (from - 1 + n < lines.length ? `\n(${lines.length} baris seluruhnya)` : ''));
+    }
+    if (!home || path === root) return no('Itu di luar folder kerja.');
+    if (inside(path, `${root}/.git`)) return no('Isi folder .git tidak boleh diubah langsung.');
+    const exists = GLib.file_test(path, GLib.FileTest.EXISTS);
+    let body = args.isi, shown = args.isi;
+    if (name === 'ubah_berkas') {
+        if (!exists) return no('Berkasnya tidak ada.');
+        const old = load(path), i = old.indexOf(args.lama);
+        if (!args.lama || i < 0) return no('Teks lamanya tidak ditemukan. Baca dulu berkasnya.');
+        if (old.indexOf(args.lama, i + 1) >= 0) return no('Teks lamanya muncul lebih dari sekali. Sertakan lebih banyak konteks.');
+        body = old.slice(0, i) + args.baru + old.slice(i + args.lama.length);
+        shown = [...args.lama.split('\n').map(l => `− ${l}`), ...args.baru.split('\n').map(l => `+ ${l}`)].join('\n');
+    }
+    if (!ctx.session.edits || SECRET.test(path)) {
+        const said = await ctx.approve({title: `${exists ? name === 'ubah_berkas' ? 'Ubah' : 'Ganti seluruh isi' : 'Buat'} ${short(path)}?`, detail: shown, always: 'Izinkan semua perubahan di tugas ini'});
+        if (said === 'no') return refused;
+        if (said === 'always') ctx.session.edits = true;
+    }
+    ctx.begin();
+    const undo = write(path, body, SECRET.test(path) ? null : ctx.backups); // isi berkas rahasia tidak disalin ke folder lain
+    return {ok: true, text: `${short(path)} tersimpan.`, undo};
+}
