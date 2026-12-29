@@ -27,7 +27,7 @@ import * as web from './web.js';
 export const TUNABLE = {
     'body-size': [.7, 1.3], 'body-speed': [.5, 1.5], 'body-color': ['biru', 'merah', 'hijau', 'ungu', 'emas', 'putih'], outings: ['jarang', 'sedang', 'sering'],
     typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['ikut', 'id', 'en', 'jv', 'su'],
-    startle: 'bool', draggable: 'bool', 'ctrl-strike': 'bool', 'watch-comments': 'bool',
+    startle: 'bool', social: 'bool', draggable: 'bool', 'ctrl-strike': 'bool', 'watch-comments': 'bool',
 };
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|kdbx)|id_(rsa|ed25519|ecdsa)[^/]*|\.?credentials(\.json)?|\.netrc|\.npmrc|auth\.json|secrets?\.[^/]+)$/i;
 const WINDOW = 'Bagian dari judul jendela, nama aplikasi, nomor jendelanya, atau "terakhir" untuk jendela yang terakhir dipakai pengguna';
@@ -68,7 +68,7 @@ export function toolsFor(ctx) {
         T('tutup_jendela', 'Menutup jendela. Pengguna mengonfirmasi sendiri di layar.', {cari: S(WINDOW)}),
         T('pindah_workspace', 'Berpindah workspace.', {ke: S('Nomor workspace, atau "kanan" atau "kiri"')}),
         T('tubuh', 'Menggerakkan tubuhmu sendiri di desktop: tidur bila diminta tidak mengganggu, bangun, ke sarang, atau menunjukkan perasaan.',
-            {aksi: S('Yang dilakukan', {enum: ['tidur', 'bangun', 'sarang', 'senang', 'marah', 'bingung', 'penasaran', 'capek', 'bosan']})}),
+            {aksi: S('Yang dilakukan', {enum: ['tidur', 'bangun', 'sarang', 'senang', 'marah', 'bingung', 'penasaran', 'capek', 'bosan', 'gembira', 'malu', 'bangga', 'sedih', 'meregang']})}),
         T('ubah_pengaturan', `Mengubah pengaturan tubuh, bahasa, atau interaksimu. Pilihan: ${Object.entries(TUNABLE).map(([k, v]) => `${k} (${v === 'bool' ? 'true/false' : typeof v[0] === 'number' ? `${v[0]} sampai ${v[1]}` : v.join('/')})`).join('; ')}.`,
             {nama: S('Nama pengaturan', {enum: Object.keys(TUNABLE)}), nilai: S('Nilai baru')}),
         T('ingat', 'Menyimpan satu fakta singkat tentang pengguna ke ingatan jangka panjang. Jangan simpan kata sandi, kunci, atau hal yang hanya berlaku sebentar.', {isi: S('Faktanya, satu kalimat'), jenis: S('Jenisnya. "keputusan" untuk hal yang sudah diputuskan pengguna beserta alasannya', {enum: Object.keys(KINDS)}),

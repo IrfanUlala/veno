@@ -1,7 +1,8 @@
 // Suasana hati Veno. Tanpa wajah, semuanya terbaca dari cara massanya bergerak.
 // spread: jauhnya serat menjulur, high: tinggi punuk, churn: gulungan saat diam,
-// restless: seringnya rumpun serat berpindah, shake: getaran.
-const BASE = {spread: 1, high: 1, churn: .6, restless: .1, shake: 0};
+// restless: seringnya rumpun serat berpindah, shake: getaran, sway: goyangan ke samping, bounce: lonjakan di tempat,
+// beat: dengkur atau debar yang terlihat di kulitnya, long: panjang badan, big: besarnya.
+const BASE = {spread: 1, high: 1, churn: .6, restless: .1, shake: 0, sway: 0, bounce: 0, beat: 0, long: 1, big: 1};
 const body = o => ({...BASE, ...o});
 export const BODY = {
     netral: body({}),
@@ -19,16 +20,25 @@ export const BODY = {
     senang: body({spread: 1.1, high: 1.15, churn: 7, restless: 1}),
     usil: body({spread: 1.15, churn: 5, restless: 1.2}),
     penasaran: body({spread: 1.25, high: 1.1, churn: 1.5, restless: .8}),
+    gembira: body({big: 1.05, spread: 1.2, high: 1.15, churn: 6, restless: 1.4, sway: .7, bounce: 1}),
+    manja: body({big: 1.07, spread: .8, high: 1.2, churn: .3, restless: 0, beat: 1, sway: .15, long: .92}),
+    geli: body({spread: 1.05, high: 1.05, churn: 3, restless: 3, shake: .45, sway: 1, long: .85}),
+    malu: body({big: .82, spread: .5, high: .8, churn: -.6, restless: 0, long: .78}),
+    merajuk: body({big: .9, spread: .62, high: .7, churn: .05, restless: 0, long: .85}),
+    bangga: body({big: 1.17, spread: 1.15, high: 1.4, churn: 1, beat: .35, long: .93}),
+    waspada: body({big: .95, spread: .7, high: 1.3, churn: 0, restless: 0, long: 1.12}),
+    meregang: body({spread: 1.35, high: .72, churn: .1, restless: 0, long: 1.36}),
+    sedih: body({big: .92, spread: .8, high: .55, churn: .05, restless: 0, sway: .12, long: 1.1}),
 };
-const IDLE = ['gatal', 'bingung', 'penasaran', 'usil', 'senang', 'gatal', 'menguap'];
+const IDLE = ['gatal', 'bingung', 'penasaran', 'usil', 'senang', 'waspada', 'menguap', 'meregang', 'gembira'];
 
 export class Mood {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, name: 'netral', now: {...BASE}, forced: null, left: 0, tired: 0, worn: false, idle: 0, next: 3, held: 0, ate: false});
+        Object.assign(this, {rand, name: 'netral', now: {...BASE}, forced: null, left: 0, tired: 0, worn: false, idle: 0, next: 3, held: 0, ate: false, slept: false, purr: 0});
     }
 
     // Dipanggil saat ada kejadian, mis. feel('bingung', 2.5) ketika perintah tidak dipahami.
-    feel(name, secs) { this.forced = name; this.left = secs; }
+    feel(name, secs) { if (!BODY[name]) return; this.forced = name; this.left = secs; }
 
     step(dt, v, moved) {
         const speed = Math.hypot(v.spine[2].vx, v.spine[2].vy), working = v.work > v.t;
@@ -42,6 +52,10 @@ export class Mood {
         this.ate = !!v.food;
         if (this.held > .4 && !v.grab) this.feel('bingung', 2);
         this.held = v.grab ? this.held + dt : 0;
+
+        if (this.slept && !v.sleeping) this.feel('meregang', 1.9); // bangun tidur
+        this.slept = v.sleeping;
+        this.purr = Math.max(0, this.purr - dt);
 
         let name;
         if (v.sleeping) name = 'tidur';
@@ -64,6 +78,6 @@ export class Mood {
         }
         this.name = name;
         const f = 1 - Math.exp(-dt * (name === 'kaget' || name === 'marah' ? 22 : 8));
-        for (const k in BASE) this.now[k] += (BODY[name][k] - this.now[k]) * f;
+        for (const k in BASE) this.now[k] += ((k === 'beat' && this.purr > 0 ? 1 : BODY[name][k]) - this.now[k]) * f;
     }
 }

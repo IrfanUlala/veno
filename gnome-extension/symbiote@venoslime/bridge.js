@@ -22,7 +22,7 @@ const XML = `<node><interface name="${APP}.Body">
   <property name="Running" type="b" access="read"/>
   <signal name="Stopped"/>
 </interface></node>`;
-const MOODS = ['senang', 'marah', 'bingung', 'penasaran', 'capek', 'gatal', 'bosan', 'menguap'];
+const MOODS = ['senang', 'marah', 'bingung', 'penasaran', 'capek', 'gatal', 'bosan', 'menguap', 'gembira', 'malu', 'bangga', 'sedih', 'waspada', 'meregang'];
 const MAX = 2000, IDLE = 30 * 60, // detik tanpa dipakai sampai izin memakai komputer habis
     LET_GO = 45; // detik tanpa klik sampai mouse dikembalikan walau tugasnya belum selesai
 // Teks yang masuk ke sini langsung menjadi perintah, jadi tiap ketikannya diperlihatkan dulu.

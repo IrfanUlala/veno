@@ -251,7 +251,7 @@ Batas yang masih ada:
 - Hasil Tahap 1 sudah oke.
 - Interaksi Veno terasa kurang. Ini dicatat untuk peningkatan animasi nanti; fitur didahulukan. Bagian mana yang terasa kurang belum dirinci, jadi tanyakan dulu sebelum mengerjakannya.
 
-- [ ] Setelah tahap fitur: peningkatan animasi dan interaksi tubuh.
+- [x] Setelah tahap fitur: peningkatan animasi dan interaksi tubuh (bagian 21).
 
 ## 12. Hasil Tahap 2 sejauh ini (2026-12-29)
 
@@ -479,3 +479,23 @@ Batas yang masih ada:
 - Yang ditemukan dari pengukuran: `tes | tail` menutupi kode keluar tes yang gagal, dan `pytest` tanpa tes terbaca sebagai kegagalan. Keduanya sudah ditangani di `loop.js`.
 
 **Batasnya:** sampelnya kecil dan soalnya buatan sendiri. Pelajaran baru diuji dengan otak tiruan, jadi manfaatnya pada pekerjaan nyata belum terukur.
+
+## 21. Gerak, suasana hati, dan kedekatan (2026-12-30)
+
+Permintaan pengguna: gerak berpindah tempat yang lebih natural, tambahan ekspresi, dan interaksi dengan manusianya. Dikerjakan di cabang `tampilan-gerak-ekspresi`.
+
+**Bepergian** (`preview/gait.js`): menengok ke tujuan, menghimpun badan, melesat, meluncur dengan irama yang tidak tetap, kadang berhenti mengendus, lalu memampat saat mendarat. Jalannya melengkung. Untuk jarak jauh ia melempar belalai ke depan dan menarik badannya; ini tidak dilakukan selama pengguna mengetik. Langkahnya mengikuti suasana hati.
+
+**Suasana hati baru** (`preview/mood.js`): gembira, manja, geli, malu, merajuk, bangga, waspada, meregang, sedih. Semuanya lewat gerak dan bentuk badan, tetap tanpa wajah.
+
+**Kedekatan** (`preview/bond.js`)
+- Dielus (penunjuk bergerak pelan bolak-balik di atas badannya): mendengkur, lalu membentuk hati. Makin sering dielus, makin sulit kaget.
+- Digulir di atas badannya: kegelian. Penunjuk diam di atasnya: malu.
+- Dikitari penunjuk hampir dua putaran: mengejar dan menepuk. Penunjuknya sendiri tidak pernah digeser.
+- Terlalu sering dikagetkan atau dilempar: merajuk, dan elusan memaafkannya.
+- Kembali setelah sepuluh menit: melambai. Setelah lima puluh menit bekerja: mengingatkan beristirahat.
+- Yang diketahui hanya letak penunjuk dan lamanya komputer tidak disentuh. Tidak ada yang disimpan. Saklarnya "Bermain dan menyapa" di halaman Interaksi.
+
+**Diperbaiki sekalian:** isi gelap yang menonjol saat badannya setengah meringkuk, dan laju penunjuk yang terbaca berlipat saat Veno digambar lebih jarang.
+
+**Hasil ukur:** beban prosesor rata-rata 19,9% menjadi 20,7% dari satu inti (tiga simulasi masing-masing 150 detik). Uji baru `tests/bond.js`, 224 pemeriksaan. Ekstensinya aktif di GNOME Shell 50.7 yang terpisah. Rasanya di tangan pengguna belum dinilai.

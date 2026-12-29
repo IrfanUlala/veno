@@ -177,9 +177,12 @@ function body(mass) {
     // Isi yang gelap di bawah serat, supaya tidak ada lubang di tengah tubuh.
     const head = mass.at(0, 0), tail = mass.at(5, 0), curl = mass.ball;
     const bent = s => { const k = Math.min(4, Math.floor(s)), a = mass.norm[k], b = mass.norm[k + 1]; return .6 + .4 * Math.max(0, a[0] * b[0] + a[1] * b[1]); };
+    const short = Math.min(1, .25 + .75 * veno.gait.long); // badan yang memampat: seratnya merapat, isinya ikut mengecil
+    const along = ([x, y]) => x * mass.dx + y * mass.dy, reach = [0, 1, 2, 3, 4, 5].map(s => along(mass.at(s, 0))), front = Math.max(...reach), back = Math.min(...reach);
     const core = (s, [x, y]) => { // tidak pernah menonjol melewati ujung kepala atau ekor
-        const r = mass.half(s) * (.6 + .24 * Math.sin(Math.PI * s / 5)), room = 7 + Math.min(Math.hypot(x - head[0], y - head[1]), Math.hypot(x - tail[0], y - tail[1]));
-        return Math.min(r * bent(s) * (1 - .24 * curl), room + 20 * curl); // mengecil di tikungan tajam, supaya tetap tertutup serat
+        const r = mass.half(s) * (.6 + .24 * Math.sin(Math.PI * s / 5)), far = Math.min(Math.hypot(x - head[0], y - head[1]), Math.hypot(x - tail[0], y - tail[1]));
+        const q = along([x, y]), room = 7 + Math.min(far, Math.max(.4 * far, Math.min(front - q, q - back))); // ujung yang terlipat balik tidak menambah ruang
+        return Math.min(r * bent(s) * (1 - .24 * curl) * short, room * short + 20 * curl ** 3); // mengecil di tikungan tajam, supaya tetap tertutup serat
     };
     for (let i = 0; i < 10; i++) {
         const s = i / 2, a = mass.at(s, 0), b = mass.at(s + .5, 0), ra = core(s, a), rb = core(s + .5, b);

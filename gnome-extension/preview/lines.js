@@ -11,6 +11,9 @@ const id = {
     tonton3: ['Kita mulai berjamur di sini.', 'Kita sudah menghitung semua piksel.', 'Sudah kita telan dari tadi kalau kita yang mengerjakan.', 'Ini hukuman, ya?', 'Tentakel kita kesemutan.'],
     selesai: ['Akhirnya.', 'Selesai? Kita kira sampai besok.', 'Lumayan. Sekarang giliran kita.'], gagal: ['Gagal. Kita tidak ikut-ikutan.', 'Kita sudah menduganya.'],
     izin: ['Dia minta izin. Jawab sana.', 'Ada yang menunggu Anda.'],
+    geli: ['Hihi. Hentikan!', 'Kita geli!'], sayang: ['Kita suka ini.', 'Jangan berhenti.', 'Kalian milik kita.'], maaf: ['Baiklah. Kita maafkan.'], merajuk: ['Kita tidak mau bicara.', 'Cukup. Kita marah.'],
+    main: ['Mau main? Kita kejar!', 'Kita tangkap kalian!'], kena: ['Kena!', 'Tertangkap.'], colek: ['Hei.', 'Masih di sana?'], kembali: ['Kalian kembali.', 'Kita menunggu dari tadi.'],
+    pagi: ['Pagi. Kita lapar.', 'Kalian sudah bangun.'], malam: ['Sudah larut. Kita temani.', 'Malam adalah waktu kita.'], istirahat: ['Sudah lama. Regangkan badan kalian.', 'Berdiri dulu. Kita jaga layarnya.'],
 };
 const en = {
     robek: ['Let go of our nest!', 'Do not touch that!'], runtuh: ['Our home!', 'We will remember this.'], tambal: ['Whole again.'],
@@ -23,6 +26,9 @@ const en = {
     tonton3: ['We are growing mould here.', 'We have counted every pixel.', 'We would have swallowed it by now.', 'Is this a punishment?', 'Our tentacles fell asleep.'],
     selesai: ['Finally.', 'Done? We expected tomorrow.', 'Not bad. Our turn now.'], gagal: ['Failed. That was not us.', 'We saw that coming.'],
     izin: ['It wants permission. Go answer.', 'Something is waiting for you.'],
+    geli: ['Hehe. Stop that!', 'That tickles us!'], sayang: ['We like this.', 'Do not stop.', 'You are ours.'], maaf: ['Fine. We forgive you.'], merajuk: ['We are not talking to you.', 'Enough. We are cross.'],
+    main: ['A game? We chase!', 'We will catch you!'], kena: ['Got you!', 'Caught.'], colek: ['Hey.', 'Still there?'], kembali: ['You came back.', 'We have been waiting.'],
+    pagi: ['Morning. We are hungry.', 'You are awake.'], malam: ['It is late. We will stay with you.', 'Night is our time.'], istirahat: ['It has been a while. Stretch.', 'Stand up. We will guard the screen.'],
 };
 const jv = {
     robek: ['Culna susuh kita!', 'Aja demek-demek!'], runtuh: ['Omah kita!', 'Kita bakal kelingan iki.'], tambal: ['Wutuh maneh.'],
@@ -35,6 +41,9 @@ const jv = {
     tonton3: ['Kita wis jamuren ning kene.', 'Kabeh piksel wis kita etung.', 'Yen kita sing nggarap, wis rampung mau.', 'Iki ukuman, ya?', 'Tentakel kita gringgingen.'],
     selesai: ['Akhire.', 'Rampung? Kita kira nganti sesuk.', 'Lumayan. Saiki giliran kita.'], gagal: ['Gagal. Kita ora melu-melu.', 'Kita wis ngira.'],
     izin: ['Dheweke njaluk idin. Wangsulana kana.', 'Ana sing ngenteni.'],
+    geli: ['Hihi. Uwis!', 'Kita keri!'], sayang: ['Kita seneng iki.', 'Aja mandheg.', 'Kowe duweke kita.'], maaf: ['Ya wis. Kita ngapura.'], merajuk: ['Kita ora gelem ngomong.', 'Cukup. Kita nesu.'],
+    main: ['Dolanan? Kita oyak!', 'Kita cekel kowe!'], kena: ['Kena!', 'Kecekel.'], colek: ['Hei.', 'Isih ning kono?'], kembali: ['Kowe bali.', 'Kita wis ngenteni kawit mau.'],
+    pagi: ['Esuk. Kita luwe.', 'Kowe wis tangi.'], malam: ['Wis bengi. Kita kancani.', 'Bengi iku wektune kita.'], istirahat: ['Wis suwe. Ngulet dhisik.', 'Ngadeg dhisik. Layare kita jaga.'],
 };
 const su = {
     robek: ['Leupaskeun sayang kita!', 'Ulah dicabak!'], runtuh: ['Imah kita!', 'Kita bakal inget ieu.'], tambal: ['Weuteuh deui.'],
@@ -47,6 +56,9 @@ const su = {
     tonton3: ['Kita geus supaan di dieu.', 'Kabeh piksel geus diitung ku kita.', 'Mun ku kita mah geus beres ti tadi.', 'Ieu hukuman, nya?', 'Tentakel kita singsireumeun.'],
     selesai: ['Tungtungna.', 'Beres? Dikira nepi ka isukan.', 'Lumayan. Ayeuna giliran kita.'], gagal: ['Gagal. Kita teu pipilueun.', 'Geus kaduga ku kita.'],
     izin: ['Manehna menta ijin. Jawab ditu.', 'Aya nu ngadagoan.'],
+    geli: ['Hihi. Eureun!', 'Kita geli!'], sayang: ['Kita resep ieu.', 'Ulah eureun.', 'Maraneh boga kita.'], maaf: ['Heug. Ku kita dihampura.'], merajuk: ['Kita embung nyarita.', 'Cukup. Kita ambek.'],
+    main: ['Rek ulin? Ku kita diudag!', 'Ku kita ditewak!'], kena: ['Beunang!', 'Katewak.'], colek: ['Hei.', 'Aya keneh di dinya?'], kembali: ['Maraneh balik.', 'Kita nungguan ti tadi.'],
+    pagi: ['Isuk. Kita lapar.', 'Maraneh geus hudang.'], malam: ['Geus peuting. Ku kita dibaturan.', 'Peuting teh waktuna kita.'], istirahat: ['Geus lila. Nguliat heula.', 'Nangtung heula. Layarna dijaga ku kita.'],
 };
 export const LINES = {id, en, jv, su};
 
@@ -57,24 +69,36 @@ const WARM = {
         usil: ['Lagi menulis apa?', 'Semangat, ya!'], tidur: ['Aku tidur dulu, ya.'], bangun: ['Halo, aku sudah bangun!'], buka: ['Ini, sudah kubuka.'], tarik: ['Ini jendelanya.'],
         remuk: ['Kututup, ya.'], bingung: ['Maaf, aku belum paham.'], nihil: ['Maaf, tidak ketemu.'], ketik: ['Kubantu ketikkan, ya.'], tonton1: ['Kutemani, ya.'], tonton2: ['Sedang dikerjakan.', 'Sebentar lagi, ya.'], tonton3: ['Agak lama, ya. Aku masih di sini.', 'Istirahat dulu juga boleh.'],
         mouse: ['gw pake mouse lu'], selesai: ['Hore, selesai!'], gagal: ['Maaf, belum berhasil.'], izin: ['Ada yang perlu Anda jawab, ya.'],
+        geli: ['Hihi, geli!'], sayang: ['Nyaman sekali.', 'Terima kasih, ya.'], maaf: ['Ya sudah, kumaafkan.'], merajuk: ['Aku ngambek dulu.'],
+        main: ['Ayo main! Kukejar, ya!'], kena: ['Kena!'], colek: ['Halo?', 'Lagi mikir, ya?'], kembali: ['Selamat datang kembali!', 'Hore, sudah kembali!'],
+        pagi: ['Selamat pagi!'], malam: ['Sudah malam, jangan lupa tidur, ya.'], istirahat: ['Sudah lama duduk. Istirahat sebentar, yuk.', 'Jangan lupa minum, ya.'],
     },
     en: {
         robek: ['Oh no, my nest!', 'Gently, please.'], runtuh: ['Aw, my nest fell down.'], tambal: ['All fixed.'], hilang: ['Oh, where did my nest go?'], rusak: ['My nest got a little damaged.'],
         usil: ['What are you writing?', 'You are doing great!'], tidur: ['I will take a nap.'], bangun: ['Hello, I am awake!'], buka: ['Here you go, it is open.'], tarik: ['Here is the window.'],
         remuk: ['I will close it.'], bingung: ['Sorry, I did not get that.'], nihil: ['Sorry, I could not find it.'], ketik: ['Let me type that for you.'], tonton1: ['I will keep you company.'], tonton2: ['Work in progress.', 'Almost there, I think.'], tonton3: ['This takes a while. I am still here.', 'Feel free to take a break.'],
         mouse: ['borrowing your mouse for a bit'], selesai: ['Yay, all done!'], gagal: ['Sorry, that did not work.'], izin: ['Something needs your answer.'],
+        geli: ['Hehe, that tickles!'], sayang: ['That feels nice.', 'Thank you.'], maaf: ['Okay, I forgive you.'], merajuk: ['I am sulking for a bit.'],
+        main: ['Playtime! I am after you!'], kena: ['Got you!'], colek: ['Hello?', 'Deep in thought?'], kembali: ['Welcome back!', 'Yay, you are back!'],
+        pagi: ['Good morning!'], malam: ['It is late, remember to sleep.'], istirahat: ['You have been sitting a while. Take a short break?', 'Remember to drink some water.'],
     },
     jv: {
         robek: ['Adhuh, susuhku!', 'Alon-alon, ya.'], runtuh: ['Yah, susuhku ambruk.'], tambal: ['Wis wutuh maneh.'], hilang: ['Lho, susuhku ing ngendi?'], rusak: ['Susuhku rusak sithik.'],
         usil: ['Lagi nulis apa?', 'Semangat, ya!'], tidur: ['Aku turu dhisik, ya.'], bangun: ['Halo, aku wis tangi!'], buka: ['Iki, wis takbukak.'], tarik: ['Iki jendhelane.'],
         remuk: ['Taktutup, ya.'], bingung: ['Ngapunten, aku durung mudheng.'], nihil: ['Ngapunten, ora ketemu.'], ketik: ['Takewangi ngetik, ya.'], tonton1: ['Takkancani, ya.'], tonton2: ['Lagi digarap.', 'Sedhela maneh, ya.'], tonton3: ['Rada suwe, ya. Aku isih ning kene.', 'Ngaso dhisik ya kena.'],
         mouse: ['nyilih mouse-mu sedhela, ya'], selesai: ['Hore, rampung!'], gagal: ['Ngapunten, durung kasil.'], izin: ['Ana sing perlu diwangsuli, ya.'],
+        geli: ['Hihi, keri!'], sayang: ['Kepenak tenan.', 'Matur nuwun, ya.'], maaf: ['Ya wis, takngapura.'], merajuk: ['Aku mutung dhisik.'],
+        main: ['Ayo dolanan! Takoyak, ya!'], kena: ['Kena!'], colek: ['Halo?', 'Lagi mikir, ya?'], kembali: ['Sugeng rawuh maneh!', 'Hore, wis bali!'],
+        pagi: ['Sugeng enjing!'], malam: ['Wis bengi, aja lali turu, ya.'], istirahat: ['Wis suwe lungguh. Ngaso sedhela, yuk.', 'Aja lali ngombe, ya.'],
     },
     su: {
         robek: ['Aduh, sayang kuring!', 'Lalaunan, nya.'], runtuh: ['Yah, sayang kuring rugrug.'], tambal: ['Geus weuteuh deui.'], hilang: ['Naha, sayang kuring ka mana?'], rusak: ['Sayang kuring ruksak saeutik.'],
         usil: ['Keur nulis naon?', 'Sumanget, nya!'], tidur: ['Kuring sare heula, nya.'], bangun: ['Halo, kuring geus hudang!'], buka: ['Ieu, geus dibuka.'], tarik: ['Ieu jandelana.'],
         remuk: ['Ditutup, nya.'], bingung: ['Hapunten, kuring can ngarti.'], nihil: ['Hapunten, teu kapanggih.'], ketik: ['Dibantuan ngetik, nya.'], tonton1: ['Dibaturan, nya.'], tonton2: ['Keur digawean.', 'Sakeudeung deui, nya.'], tonton3: ['Rada lila, nya. Kuring aya keneh di dieu.', 'Reureuh heula oge meunang.'],
         mouse: ['nginjeum mouse anjeun sakeudap, nya'], selesai: ['Hore, beres!'], gagal: ['Hapunten, can hasil.'], izin: ['Aya nu perlu dijawab, nya.'],
+        geli: ['Hihi, geli!'], sayang: ['Ngeunah pisan.', 'Hatur nuhun, nya.'], maaf: ['Nya geus, dihampura.'], merajuk: ['Kuring pundung heula.'],
+        main: ['Hayu ulin! Diudag, nya!'], kena: ['Beunang!'], colek: ['Halo?', 'Keur mikir, nya?'], kembali: ['Wilujeng sumping deui!', 'Hore, geus balik!'],
+        pagi: ['Wilujeng enjing!'], malam: ['Geus peuting, ulah poho sare, nya.'], istirahat: ['Geus lila diuk. Reureuh sakeudeung, yu.', 'Ulah poho nginum, nya.'],
     },
 };
 // Gaya singkat: hanya kabar yang berguna; celetukan lain didiamkan.

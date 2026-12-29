@@ -17,16 +17,17 @@ import {parseCommand} from './commands.js';
 import {LINES, line} from './lines.js';
 
 const CORE = 56, NEST = 340;
+const GONE = 600, LONG = 50 * 60; // detik tanpa sentuhan sebelum dianggap pergi, dan lama bekerja sebelum diingatkan beristirahat
 const HELP = 'buka browser · fokus terminal · workspace 2 · tutup jendela · tidur';
 const APP = 'io.github.irfanulala.Veno';
-const QUIET = new Set(['usil', 'tambal']); // ucapan yang dihemat saat Veno disuruh jarang bicara
+const QUIET = new Set(['usil', 'tambal', 'colek', 'kena', 'geli', 'main']); // ucapan yang dihemat saat Veno disuruh jarang bicara
 
 export default class SymbioteExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._prefs = this.getSettings('io.github.irfanulala.veno'); // diatur dari jendela Veno
         this._prefs.connectObject('changed', () => this._config(), this);
-        Object.assign(this, {_stopped: false, _state: null, _queue: [], _sent: {}, _tasks: new Map(), _next: 1, _crashes: [], _tick: 0, _due: 0, _last: 0, _hush: 0, _held: false, _line: null, _hand: null, _signed: null});
+        Object.assign(this, {_stopped: false, _state: null, _queue: [], _sent: {}, _tasks: new Map(), _next: 1, _crashes: [], _tick: 0, _due: 0, _last: 0, _hush: 0, _held: false, _line: null, _hand: null, _signed: null, _gone: true, _since: 0, _look: 0, _part: null});
 
         // Semua gambar tembus klik; hanya inti tubuh yang menerima klik, dan perisai saat sarang dirobek.
         this._layer = new St.Widget({reactive: false});
@@ -42,6 +43,7 @@ export default class SymbioteExtension extends Extension {
         this._core.connect('button-press-event', (_a, e) => this._press(e));
         this._core.connect('motion-event', (_a, e) => this._motion(e));
         this._core.connect('button-release-event', () => this._release());
+        this._core.connect('scroll-event', () => { this._do('tickle'); return Clutter.EVENT_STOP; }); // gulir di atas badannya: menggelitik
         for (const a of [this._layer, this._shield, this._core]) Main.layoutManager.addChrome(a);
 
         this._indicator = new PanelMenu.Button(0.5, 'Veno');
@@ -135,7 +137,7 @@ export default class SymbioteExtension extends Extension {
         this._chatter = p.get_string('chatter');
         this._avoid = p.get_strv('avoid-apps').map(a => a.trim().toLowerCase()).filter(Boolean);
         this._cfg = {speed: p.get_double('body-speed'), color: p.get_string('body-color'), outings: p.get_string('outings'), kinds: p.get_strv('visits'),
-            typing: p.get_string('typing'), startle: p.get_boolean('startle'), lang: this._lang, voice: this._voice};
+            typing: p.get_string('typing'), startle: p.get_boolean('startle'), social: p.get_boolean('social'), lang: this._lang, voice: this._voice};
         this._strikes = p.get_boolean('ctrl-strike'); this._draggable = p.get_boolean('draggable'); this._comments = p.get_boolean('watch-comments');
     }
 
@@ -153,10 +155,26 @@ export default class SymbioteExtension extends Extension {
 
     get _hidden() { return global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex) || Main.overview.visible; }
 
+    // Pergi dan kembalinya pengguna. GNOME hanya memberi tahu sudah berapa lama tidak ada sentuhan, bukan apa yang disentuh.
+    _presence(now, hidden) {
+        if (now < this._look) return;
+        this._look = now + 1000;
+        const idle = global.backend.get_core_idle_monitor().get_idletime() / 1000;
+        if (idle > GONE) { this._gone = true; return; }
+        if (hidden || idle > 3) return;
+        if (this._gone) {
+            const hour = GLib.DateTime.new_now_local().get_hour(), part = hour >= 4 && hour < 10 ? 'pagi' : hour >= 22 || hour < 4 ? 'malam' : 'kembali';
+            this._gone = false; this._since = now;
+            this._do('greet', part === this._part ? 'kembali' : part); // ucapan pagi dan malam cukup sekali
+            this._part = part;
+        } else if (now - this._since > LONG * 1000) { this._since = now; this._do('greet', 'istirahat'); }
+    }
+
     // Hasil: jeda sampai pemeriksaan berikutnya (ms).
     _poll() {
         const i = Main.layoutManager.primaryIndex, hidden = this._hidden, s = this._state;
         this._layer.visible = !hidden;
+        this._presence(GLib.get_monotonic_time() / 1000, hidden || !s);
         this._core.visible = !hidden && !!s;
         if (hidden) { this._shield.hide(); this._last = 0; return 400; } // layar penuh: berhenti total
         const [x, y, mods] = global.get_pointer();

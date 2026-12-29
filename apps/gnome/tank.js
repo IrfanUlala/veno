@@ -10,11 +10,13 @@ import {draw} from '../../gnome-extension/preview/mass-draw.js';
 import {Reach} from '../../gnome-extension/preview/reach.js';
 import {LIFT, TINT} from '../../gnome-extension/preview/tint.js';
 import {Watcher} from '../../gnome-extension/preview/watcher.js';
+import {line} from '../../gnome-extension/preview/lines.js';
 
 const ZOOM = .6; // tubuh aslinya terlalu besar untuk ruang sekecil ini
 const MOODS = {
     netral: 'tenang', marah: 'marah', garang: 'bekerja', lapar: 'lapar', bingung: 'bingung', gatal: 'gatal', capek: 'capek', ngantuk: 'mengantuk',
     menguap: 'menguap', tidur: 'tidur', kaget: 'kaget', senang: 'senang', usil: 'ingin usil', penasaran: 'penasaran', bosan: 'bosan',
+    gembira: 'gembira', manja: 'manja', geli: 'kegelian', malu: 'malu', merajuk: 'merajuk', bangga: 'bangga', waspada: 'waspada', meregang: 'meregang', sedih: 'sedih',
 };
 
 function matrix(rows) {
@@ -46,7 +48,9 @@ export const Tank = GObject.registerClass({
         drag.connect('drag-begin', (_g, x, y) => this._veno.grabAt(x / this._zoom, y / this._zoom));
         drag.connect('drag-end', () => this._veno.release());
         drag.connect('cancel', () => this._veno.release());
-        this.add_controller(motion); this.add_controller(drag);
+        const scroll = new Gtk.EventControllerScroll({flags: Gtk.EventControllerScrollFlags.VERTICAL});
+        scroll.connect('scroll', () => { const v = this._veno, near = Math.hypot(v.x - this._pointer[0], v.y - this._pointer[1]) < 60; if (near) v.bond.tickle(v); return near; });
+        this.add_controller(motion); this.add_controller(drag); this.add_controller(scroll);
         this.connect('map', () => this.run(true));
         this.connect('unmap', () => this.run(false));
     }
@@ -68,10 +72,17 @@ export const Tank = GObject.registerClass({
         w.lang = lang === 'ikut' ? 'id' : lang; w.voice = this._settings.get_string('voice');
         if (on) { w.start(); return; }
         const last = w.stop(ok);
-        this.feel(ok ? 'senang' : 'bingung', 3);
+        this.feel(ok ? 'gembira' : 'sedih', 3);
         this._speak(last);
     }
     _speak(text) { if (text && this._settings.get_boolean('watch-comments')) this.said(text); }
+    // Ucapan pendek saat diajak bermain; mengikuti pilihan seberapa sering Veno berceletuk.
+    _tell(key) {
+        const s = this._settings, lang = s.get_string('language');
+        if (s.get_string('chatter') !== 'biasa' || this._veno.t < (this._hush ?? 0)) return;
+        const text = line(lang === 'ikut' ? 'id' : lang, key, s.get_string('voice'));
+        if (text) { this._hush = this._veno.t + 5; this.said(text); }
+    }
     // Pesan yang dikirim jatuh ke wadahnya dan dimakan.
     feed() { const v = this._view; this._veno.feed(v.width * (.25 + .5 * Math.random()), v.height * .72); }
 
@@ -94,14 +105,16 @@ export const Tank = GObject.registerClass({
         const {_veno: v} = this, bounds = this._view;
         if (dt) {
             v.left = 60; // di sini ia tidak membuat sarang
-            if (this._watcher.on) { this._speak(this._watcher.step(dt)); this.feel(this._watcher.mood, 1); }
+            if (this._watcher.on) { this._speak(this._watcher.step(dt)); if (!v.bond.busy) this.feel(this._watcher.mood, 1); }
             const t = dt * this._settings.get_double('body-speed');
-            v.step(t, {pointer: this._pointer, rects: [], bounds});
+            v.watching = this._watcher.on;
+            v.step(t, {pointer: this._pointer, rects: [], bounds, startle: this._settings.get_boolean('startle'), social: this._settings.get_boolean('social')});
             this._reach.step(t, v); this._mass.step(t, this._reach.drawn);
         }
+        if (v.news) { this._tell(v.news); v.news = null; }
         const mood = MOODS[v.mood.name] ?? 'tenang';
         if (mood !== this._mood) { this._mood = mood; this.notify('mood'); }
-        const core = v.spine[2], still = Math.hypot(core.vx, core.vy) < 6 && !v.grab && !this._reach.arms.length;
+        const core = v.spine[2], still = Math.hypot(core.vx, core.vy) < 6 && !v.grab && !this._reach.arms.length && !v.lively;
         if (blind || this._skip++ % (still ? 2 : 1)) return;
         const d = draw(this._mass, this._reach, bounds);
         this._texture = Gdk.MemoryTexture.new(d.width, d.height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new GLib.Bytes(d.px), d.width * 4);

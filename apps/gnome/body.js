@@ -97,7 +97,7 @@ export function interactPage(settings) {
             choice(settings, 'chatter', 'Celetukan di desktop', CHATTER), toggle(settings, 'watch-comments', 'Berkomentar saat menonton tugas', 'Makin lama tugasnya, makin bosan ia'),
             toggle(settings, 'speak', 'Membacakan jawaban', canSpeak() ? 'Dengan suara yang ada di komputer ini' : 'Pasang espeak-ng atau speech-dispatcher dulu')),
         group('Saat Anda mengetik', 'Veno hanya tahu letak kursor teks. Isi ketikan tidak pernah dibaca.', choice(settings, 'typing', 'Reaksinya', TYPING, 'Usil berarti sesekali menutupi tulisan Anda')),
-        group('Kursor', '', toggle(settings, 'startle', 'Kaget oleh gerakan cepat', 'Mengerut saat kursor melesat di dekatnya'), toggle(settings, 'draggable', 'Bisa ditarik', 'Tubuhnya melar saat diseret'), toggle(settings, 'ctrl-strike', 'Ctrl dan klik memancing serangan', 'Tentakelnya menyambar, dan sarangnya bisa dirobek')),
+        group('Kursor dan kedekatan', 'Veno hanya tahu letak kursor dan lamanya komputer tidak disentuh.', toggle(settings, 'social', 'Bermain dan menyapa', 'Mendengkur saat dielus, mengejar kursor yang mengitarinya, dan melambai saat Anda kembali'), toggle(settings, 'startle', 'Kaget oleh gerakan cepat', 'Mengerut saat kursor melesat di dekatnya. Kalau terlalu sering, ia merajuk'), toggle(settings, 'draggable', 'Bisa ditarik', 'Tubuhnya melar saat diseret'), toggle(settings, 'ctrl-strike', 'Ctrl dan klik memancing serangan', 'Tentakelnya menyambar, dan sarangnya bisa dirobek')),
         visits, avoid);
 }
 

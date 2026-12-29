@@ -138,8 +138,9 @@ export class Reach {
         // Lengkung kubik: keluar menyamping dari massa, lalu melengkung masuk ke sasaran.
         const bow = q.bend * (1 - .8 * q.tense) * Math.min(1, d / 130), ca = Math.cos(bow), sa = Math.sin(bow);
         const h1 = d * .42, h2 = d * .3, ux = dx / d, uy = dy / d;
-        const x1 = c.x + (ux * ca - uy * sa) * h1, y1 = c.y + (uy * ca + ux * sa) * h1;
-        const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = tx - (ux * cb + uy * sb) * h2, y2 = ty - (uy * cb - ux * sb) * h2;
+        const own = q.via?.([c.x, c.y], [tx, ty]); // lengkung khusus, misalnya bentuk hati
+        const x1 = own?.[0] ?? c.x + (ux * ca - uy * sa) * h1, y1 = own?.[1] ?? c.y + (uy * ca + ux * sa) * h1;
+        const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = own?.[2] ?? tx - (ux * cb + uy * sb) * h2, y2 = own?.[3] ?? ty - (uy * cb - ux * sb) * h2;
         const p = q.p ??= Array.from({length: NODES}, () => ({x: c.x, y: c.y}));
         let long = 0;
         for (let i = 0; i < NODES; i++) {

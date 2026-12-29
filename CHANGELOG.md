@@ -55,3 +55,6 @@
 - The agent framework repairs nearly valid tool calls and edits, hides screen tools during coding tasks, adapts to small context windows, and asks for a real check before a task may be called finished.
 - When a model gets stuck, Veno offers a stronger one for a single message. It never switches by itself.
 - Veno learns short lessons per project from your corrections and from tests that failed and then passed. They are listed on the memory page and can be removed or turned off.
+- Veno travels like a living thing: it looks at where it is going, gathers itself, springs off, glides, stops to sniff around, and on long trips throws a tentacle ahead and pulls its body after it
+- Nine new moods told through movement: joyful, cuddly, ticklish, shy, sulking, proud, alert, stretching and sad
+- Veno responds to you: it purrs when stroked, answers with a heart, chases a pointer that circles it, sulks when startled too often, waves when you come back and suggests a break after fifty minutes; one switch turns this off

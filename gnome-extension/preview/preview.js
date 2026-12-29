@@ -11,6 +11,7 @@ import {draw, drawNest} from './mass-draw.js';
 import {NEST} from './nest.js';
 import {BODY} from './mood.js';
 import {Reach} from './reach.js';
+import {lines} from './lines.js';
 
 const W = 1100, HT = 660;
 const veno = new Symbiote(620, 160), reach = new Reach(), mass = new Mass(veno);
@@ -218,6 +219,7 @@ app.connect('activate', () => {
         else if (k === Gdk.KEY_b) { veno.lash(); reach.thrash(veno, 2, 230); }
         else if (k === Gdk.KEY_n) { if (veno.mode === 'nest') veno.eat(); else veno.goHome(); }
         else if (k === Gdk.KEY_e) { const all = Object.keys(BODY); veno.mood.feel(all[shown = (shown + 1) % all.length], 4); }
+        else if (k === Gdk.KEY_h) veno.bond.greet(veno, 'kembali');
         else if (k === Gdk.KEY_Escape) win.close();
         else return false;
         return true;
@@ -240,8 +242,8 @@ app.connect('activate', () => {
         veno.step(.04, {pointer, rects: windows.toReversed().map(w => ({id: w.id, ...area(w)})), bounds: {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}});
         reach.step(.04, veno);
         mass.step(.04, reach.drawn);
-        const calm = (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length;
-        const core = veno.spine[2], still = !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && Math.hypot(core.vx, core.vy) < 6;
+        const calm = (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
+        const core = veno.spine[2], still = !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && !veno.lively && Math.hypot(core.vx, core.vy) < 6;
         if (frame % (calm ? 3 : still ? 2 : 1) === 0) { // mendekam atau tidur: digambar sepertiga waktu; berhenti sejenak: separuh
         spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT});
         texture = upload(spot);
@@ -253,7 +255,7 @@ app.connect('activate', () => {
             back = upload(drawNest(nest, false)); front = upload(drawNest(nest, true));
         }
         stirred = stir;
-        if (veno.news) { const said = NEWS[veno.news]; veno.news = null; if (veno.t > hush) { hush = veno.t + 2.5; say(pick(said)); } }
+        if (veno.news) { const said = NEWS[veno.news] ?? lines('id', veno.news); veno.news = null; if (said.length && veno.t > hush) { hush = veno.t + 2.5; say(pick(said)); } }
         if (veno.mode !== was) { if (veno.mode === 'eat') say('Kita telan sarang ini.'); else if (was === 'eat' && !veno.nest) say('Kita pindah.'); was = veno.mode; }
         if (bubble.visible) {
             const bw = bubble.get_preferred_size()[1].width; // lebar teks yang baru, bukan sisa ucapan sebelumnya

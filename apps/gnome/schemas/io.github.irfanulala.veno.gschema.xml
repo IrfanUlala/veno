@@ -37,6 +37,7 @@
     <key name="outings" type="s"><choices><choice value="jarang"/><choice value="sedang"/><choice value="sering"/></choices><default>'sedang'</default><summary>How often Veno leaves its nest</summary></key>
     <key name="typing" type="s"><choices><choice value="diam"/><choice value="intip"/><choice value="usil"/></choices><default>'usil'</default><summary>Reaction to typing: ignore, peek below the text, or also cover it</summary></key>
     <key name="startle" type="b"><default>true</default><summary>Flinch from fast pointer movement</summary></key>
+    <key name="social" type="b"><default>true</default><summary>Purr when stroked, chase a circling pointer, greet the user when they return</summary></key>
     <key name="draggable" type="b"><default>true</default><summary>The body can be dragged</summary></key>
     <key name="ctrl-strike" type="b"><default>true</default><summary>Ctrl+click makes a tentacle strike and tears the nest</summary></key>
     <key name="visits" type="as"><default>['tempel', 'ketuk', 'gantung', 'cengkeram', 'panjat']</default><summary>Allowed ways to visit the focused window; empty means never</summary></key>
