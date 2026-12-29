@@ -5,7 +5,7 @@ import {sleep} from './run.js';
 export const STATUS = ['belum', 'jalan', 'selesai', 'batal'];
 const REFUSED = /^Pengguna menolak/;
 // Alat yang hanya melihat. Keberhasilannya tidak mengubah keadaan, jadi tidak membuat langkah yang gagal layak diulang.
-export const READ = /^(rencana|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|selidiki|lihat_github)$/;
+export const READ = /^(rencana|alat_lain|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|selidiki|lihat_github)$/;
 
 export const open = plan => (plan ?? []).filter(s => s.status === 'belum' || s.status === 'jalan');
 export const planText = plan => plan.map((s, i) => `${i + 1}. [${s.status}] ${s.isi}${s.bukti ? ` (${s.status === 'batal' ? 'alasan' : 'bukti'}: ${s.bukti})` : ''}`).join('\n');
@@ -38,9 +38,19 @@ export const trails = text => /\b(berikutnya|selanjutnya|lanjut ke|(saya|aku|kit
 const MORE = /\b(ketik|tulis|balas|kirim|bilang|say|type|reply)\s+["“'*`]*(lanjut|continue)/i; // modelnya sendiri mengaku masih ada sisa
 export const PUSH_ON = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Jawabanmu menyebut pekerjaan berikutnya, tetapi giliranmu berakhir. Bila itu masih bagian dari permintaan pengguna, kerjakan sekarang sampai tuntas. Bila semuanya memang sudah selesai, cukup tutup dengan laporan singkat.';
 
+// Berkas yang perlu dijalankan untuk tahu benar atau tidaknya, dan perintah yang memang menguji.
+const CODE = /\.(py|js|mjs|cjs|jsx|ts|tsx|vue|svelte|rs|go|java|kt|c|h|cc|cpp|hpp|cs|rb|php|sh|lua|swift|scala|dart|ex|exs|zig|pl|sql)$/i;
+const TESTS = /\b(unittest|pytest|tes(ts?)?|uji\w*|spec|check|clippy|lint|eslint|ruff|mypy|tsc|build|compile|vitest|jest|phpunit|rspec|tox|make|gradlew?|mvn)\b/i;
+// Hanya melihat-lihat; tidak membuktikan apa pun tentang kodenya.
+const LOOKS = /^\s*(cd\s+\S+\s*(&&|;)\s*)?(ls|cat|git|grep|rg|find|head|tail|wc|echo|pwd|tree|diff|stat|file|mkdir|which|sed|awk|cp|mv|touch|rm)\b/;
+const looking = cmd => cmd.split(/&&|\|\||;|\n/).every(p => !p.trim() || LOOKS.test(p) || /^\s*cd\s/.test(p));
+
+export const prove = ({files, failed}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
+    : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan tes proyeknya sekarang; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
+
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.check = null; this.most = 0; this.turned = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); }
 
@@ -56,6 +66,7 @@ export class Guard {
     after(name, args, r) {
         const key = `${name} ${JSON.stringify(args)}`;
         if (name !== 'rencana') this.last = r;
+        this._track(name, args, r);
         if (r.ok) {
             if (name !== 'rencana') this.worked = true;
             this.streak.delete(name);
@@ -67,19 +78,39 @@ export class Guard {
         if (r.code !== undefined) return r.text; // perintahnya berjalan; hasilnya saja yang bukan nol, misalnya tes yang belum lolos
         const n = (this.streak.get(name) ?? 0) + 1;
         this.streak.set(name, n);
+        this.most = Math.max(this.most, n);
         return n % 3 ? r.text : `${r.text}\n(Alat ini sudah gagal ${n} kali berturut-turut. Pakai cara lain, atau berhenti dan laporkan penyebabnya.)`;
     }
+
+    // Kode yang berubah, dan pemeriksaan terakhir yang memang dijalankan. refused: pengguna menolak menjalankannya, jadi tidak ditagih lagi.
+    _track(name, args, r) {
+        if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
+        if (r.ok && name === 'buang_berkas') this.dirty.delete(args.letak);
+        if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '')) return;
+        if (TESTS.test(args.perintah) || this.check && !this.check.ok && r.code === 0 && args.perintah === this.check.cmd) { if (this.check && !this.check.ok && r.code === 0) this.turned = true; this.check = {cmd: args.perintah, ok: r.code === 0}; }
+        if (r.code === 0 || TESTS.test(args.perintah)) this.dirty.clear();
+    }
+    // Yang masih harus dibuktikan sebelum boleh berhenti, atau null.
+    owed(answer = '') {
+        if (this.check && !this.check.ok && !FAILED.test(answer) && !ADMITS.test(answer) && !asks(answer)) return {failed: this.check.cmd.replace(/\s+/g, ' ').slice(0, 200)};
+        return this.dirty.size && ![...this.refused].some(k => k.startsWith('jalankan ')) ? {files: [...this.dirty].slice(0, 8)} : null;
+    }
+    // Modelnya tampak macet: patut ditawari model lain.
+    get stuck() { return this.most >= 3 || !!this.check && !this.check.ok; }
 
     // selesai: semua langkah berbukti dan aksi terakhirnya berhasil. sebagian: ada yang dibatalkan, ditolak, atau tertinggal.
     // bertanya: berhenti untuk menunggu jawaban pengguna.
     verdict(plan, answer = '') {
-        if (plan?.every(s => s.status === 'selesai')) return 'selesai';
+        const broken = !!this.check && !this.check.ok;
+        if (!broken && plan?.every(s => s.status === 'selesai')) return 'selesai';
         if (asks(answer)) return 'bertanya';
+        if (broken) return 'sebagian';
         return plan || this.last && (!this.last.ok || MORE.test(answer) || FAILED.test(answer)) ? 'sebagian' : 'selesai';
     }
 }
 
 // Jawaban yang dibuka dengan ketidakberhasilan, walau alat terakhirnya sendiri berhasil dijalankan.
+const ADMITS = /\b(masih|tetap)\s+gagal\b|\b(tidak|belum)\s+(bisa|dapat|mungkin|lolos)\b|bertentangan|still fail/i;
 const FAILED = /^\W*(maaf\W+)?((saya|aku|kita|veno)\s+)?(tidak|belum)\s+(bisa|dapat|berhasil|menemukan)\b/i;
 
 export const nudge = plan => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] Langkah ini belum ditandai selesai:\n${open(plan).map(s => `- ${s.isi}`).join('\n')}\nLanjutkan sekarang bila masih bisa. Bila sudah beres, tandai lewat "rencana" beserta buktinya; bila tidak bisa, tandai "batal" beserta alasannya. Lalu tutup dengan laporan jujur: apa yang selesai dan apa yang belum.`;

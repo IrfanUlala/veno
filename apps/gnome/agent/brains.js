@@ -1,13 +1,14 @@
 // Penerjemah antara riwayat obrolan Veno dan API tiap penyedia.
 // Riwayat: {role: 'user', text, images?: [{type, data}]} | {role: 'assistant', text, calls: [{id, name, args, extra?}], raw?} | {role: 'tool', id, name, text, error?}
 import {HttpError, getJson, stream} from './http.js';
+import {loose, spoken} from './mend.js';
 
 const ANTHROPIC = '2026-10-21';
 const FALLBACK = /^claude-(opus-5|sonnet-5-[56]|fable-5-[12])/;
 
 // Sebagian model menulis pikirannya di dalam <think>; itu bukan jawaban.
 export const visible = text => text.replace(/<think(ing)?>[\s\S]*?(<\/think(ing)?>|$)/g, '').replace(/^\s+/, '');
-const parse = s => { try { const o = JSON.parse(s || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; } };
+const parse = loose;
 
 export function toOpenAI(system, messages) {
     // Potret jendela dikirim sebagai pesan tersendiri, sesudah semua jawaban alat di giliran itu.
@@ -61,7 +62,10 @@ async function openai(cfg, {system, messages, tools, onText, cancel}) {
         mergeCalls(calls, d?.tool_calls);
         if (c?.finish_reason) stop = c.finish_reason;
     }
-    return {text: visible(text).trimEnd(), calls: finish(calls), stop: {length: 'panjang', content_filter: 'tolak'}[stop] ?? null, use};
+    let said = visible(text).trimEnd(), done = finish(calls);
+    // Sebagian model menulis panggilan alatnya sebagai teks biasa.
+    if (!done.length && tools.length && /<(tool_call|function=)/.test(said)) { const s = spoken(said, new Set(tools.map(t => t.name))); said = s.text; done = s.calls.map((c, i) => ({id: `veno_${Date.now().toString(36)}_${i}`, ...c})); }
+    return {text: said, calls: done, stop: {length: 'panjang', content_filter: 'tolak'}[stop] ?? null, use};
 }
 
 async function anthropic(cfg, {system, messages, tools, onText, cancel}) {

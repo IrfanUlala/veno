@@ -1,7 +1,7 @@
 """Potret isi folder kerja sebelum dan sesudah sebuah pesan, supaya perubahannya bisa dilihat dan dikembalikan.
 Disimpan di repo git milik Veno sendiri, di luar folder kerja. Git milik proyeknya tidak disentuh.
-Masukan JSON: {aksi: foto|beda|balik, folder, gudang, dari?, ke?}. Yang diabaikan .gitignore, berkas rahasia, dan berkas besar tidak ikut."""
-import json, os, shutil, subprocess, sys, time
+Masukan JSON: {aksi: foto|beda|balik|salin|gabung, folder, gudang, dari?, ke?, hanya?, paksa?, salinan?}. Yang diabaikan .gitignore, berkas rahasia, dan berkas besar tidak ikut."""
+import fcntl, json, os, shutil, subprocess, sys, tempfile, time
 
 BIG, TOTAL, MANY, DAYS = 5_000_000, 300_000_000, 30_000, 30
 SKIP = ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.kdbx', 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '*credentials*', '.netrc', '.npmrc', 'secret.*', 'secrets.*', 'node_modules/', '.venv/', 'venv/', '__pycache__/', 'target/', '.next/', '.gradle/']
@@ -65,6 +65,18 @@ def text(a, b, name):
     body = lines[at:]
     return sum(l.startswith('+') for l in body), sum(l.startswith('-') for l in body), '\n'.join(body).rstrip('\n')[:30000]
 
+def put(name, mode, body):
+    path = safe(name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.lexists(path): os.unlink(path)
+    if mode == '120000': os.symlink(os.fsdecode(body), path)
+    else:
+        with open(path, 'wb') as f: f.write(body)
+        os.chmod(path, 0o755 if mode == '100755' else 0o644)
+
+def trash(name):
+    return subprocess.run(['gio', 'trash', '--', safe(name)], capture_output=True).returncode == 0
+
 def safe(name):
     """Letaknya harus tetap di dalam folder kerja, juga bila ada tautan di tengah jalan."""
     path = os.path.join(folder, name)
@@ -72,31 +84,93 @@ def safe(name):
     if parent != folder and not parent.startswith(folder + os.sep): raise RuntimeError(f'{name} ada di luar folder kerja')
     return path
 
-def back(a, b):
+def back(a, b, only=None, force=()):
+    """Mengembalikan perubahan a ke b. Yang sudah berubah lagi sesudah b tidak disentuh (bentrok), kecuali disebut di force."""
     now = photo()
     moved = {c['nama'] for c in changes(b, now)}
-    did, left = [], []
+    did, left, clash = [], [], []
     for c in changes(a, b):
         name = c['nama']
-        if name in moved: left.append(name); continue
+        if only is not None and name not in only: continue
+        if name in moved and name not in force:
+            # Mungkin isinya sudah kembali seperti semula; itu bukan bentrokan.
+            if any(x['nama'] == name for x in changes(a, now)): clash.append({'nama': name, 'beda': text(now, a, name)[2]})
+            continue
         try:
-            path = safe(name)
             if c['jenis'] == 'baru':
-                if subprocess.run(['gio', 'trash', '--', path], capture_output=True).returncode: left.append(name); continue
-            else:
-                if c['mode'] == '160000': left.append(name); continue
-                body = git('cat-file', 'blob', c['isi'])
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                if os.path.lexists(path): os.unlink(path)
-                if c['mode'] == '120000': os.symlink(os.fsdecode(body), path)
-                else:
-                    with open(path, 'wb') as f: f.write(body)
-                    os.chmod(path, 0o755 if c['mode'] == '100755' else 0o644)
+                if os.path.lexists(safe(name)) and not trash(name): left.append(name); continue
+            elif c['mode'] == '160000': left.append(name); continue
+            else: put(name, c['mode'], git('cat-file', 'blob', c['isi']))
             did.append(name)
         except (OSError, RuntimeError): left.append(name)
-    return {'balik': did, 'sisa': left}
+    return {'balik': did, 'sisa': left, 'bentrok': clash, 'sebelum': now, 'sesudah': photo() if did else now}
+
+class at:
+    """Bekerja di folder lain dengan gudang yang sama dan catatan berkasnya sendiri, supaya keduanya bisa dibandingkan."""
+    def __init__(self, other): self.other = os.path.realpath(other)
+    def __enter__(self):
+        global folder
+        self.mine, folder = folder, self.other
+        env['GIT_INDEX_FILE'] = f"{store}/salinan-{os.path.basename(os.path.dirname(folder))}"
+    def __exit__(self, *_):
+        global folder
+        folder = self.mine
+        del env['GIT_INDEX_FILE']
+
+def copy(to):
+    """Salinan utuh folder kerja, termasuk yang diabaikan git, supaya tesnya bisa berjalan di sana."""
+    base = photo()
+    os.makedirs(os.path.dirname(to), mode=0o700, exist_ok=True)
+    subprocess.run(['cp', '-a', '--reflink=auto', '--', folder, to], check=True, capture_output=True)
+    return base
+
+def mode_of(tree, name): return git('ls-tree', tree, '--', f':(literal){name}').decode().split(' ')[0]
+
+def merge(base, other, skip=()):
+    """Membawa perubahan dari salinan ke folder aslinya, digabung baris demi baris bila keduanya berubah.
+    Yang bertabrakan ditandai <<<<<<< di salinannya saja (tabrak). Yang tidak bisa digabung seperti teks dibiarkan di kedua tempat (sisa).
+    Sesudahnya salinan disamakan dengan aslinya, jadi penggabungan berikutnya cukup dari "ke"."""
+    with at(other): theirs = photo()
+    now = photo()
+    mine = {c['nama']: c for c in changes(base, now)}
+    did, left, clash = [], list(skip), {}
+    for c in changes(base, theirs):
+        name, here = c['nama'], mine.get(c['nama'])
+        if name in left: continue
+        try:
+            mode = mode_of(theirs, name) if c['jenis'] != 'hapus' else ''
+            if here and here['kini'] == c['kini']: continue
+            if mode == '160000': left.append(name); continue
+            if not here:
+                if c['jenis'] == 'hapus':
+                    if os.path.lexists(safe(name)) and not trash(name): left.append(name); continue
+                else: put(name, mode, git('cat-file', 'blob', c['kini']))
+            elif 'hapus' in (c['jenis'], here['jenis']) or mode == '120000' or mode_of(now, name) == '120000': left.append(name); continue
+            else:
+                with tempfile.TemporaryDirectory() as d:
+                    for n, blob in (('sini', here['kini']), ('asal', c['isi']), ('sana', c['kini'])):
+                        with open(f'{d}/{n}', 'wb') as f: f.write(git('cat-file', 'blob', blob) if blob.strip('0') else b'')
+                    r = subprocess.run(['git', 'merge-file', '-p', '-L', 'folder asli', '-L', 'sebelumnya', '-L', 'tugas ini', f'{d}/sini', f'{d}/asal', f'{d}/sana'], env=env, capture_output=True)
+                if r.returncode > 127 or r.returncode < 0: left.append(name); continue
+                if r.returncode: clash[name] = (mode, r.stdout); continue
+                put(name, mode, r.stdout)
+            did.append(name)
+        except (OSError, RuntimeError): left.append(name)
+    after = photo()
+    with at(other):
+        for name, (mode, body) in clash.items(): put(name, mode, body)
+        for c in changes(theirs, after):
+            name = c['nama']
+            if name in clash or name in left: continue
+            if c['jenis'] == 'hapus':
+                if os.path.lexists(safe(name)): os.unlink(safe(name))
+            elif mode_of(after, name) != '160000': put(name, mode_of(after, name), git('cat-file', 'blob', c['kini']))
+    return {'masuk': did, 'sisa': left, 'tabrak': list(clash), 'dari': now, 'ke': after}
 
 try:
+    os.makedirs(os.path.dirname(store), mode=0o700, exist_ok=True)
+    lock = open(f'{store}.kunci', 'w')
+    fcntl.flock(lock, fcntl.LOCK_EX) # dua tugas bisa memotret folder yang sama pada saat bersamaan
     if ask['aksi'] == 'foto': out = {'id': photo()}
     elif ask['aksi'] == 'beda':
         now = ask.get('ke') or photo()
@@ -106,6 +180,8 @@ try:
             plus, minus, body = text(ask['dari'], now, c['nama'])
             files.append({'nama': c['nama'].encode(errors='replace').decode(), 'jenis': c['jenis'], 'tambah': plus, 'kurang': minus, 'beda': body})
         out = {'ke': now, 'berkas': files, 'lebih': max(0, len(all) - 80)}
-    else: out = back(ask['dari'], ask['ke'])
+    elif ask['aksi'] == 'salin': out = {'id': copy(ask['salinan'])}
+    elif ask['aksi'] == 'gabung': out = merge(ask['dari'], ask['salinan'], ask.get('lewati') or ())
+    else: out = back(ask['dari'], ask['ke'], ask.get('hanya'), ask.get('paksa') or ())
 except Exception as e: out = {'salah': str(e)}
 print(json.dumps(out))
