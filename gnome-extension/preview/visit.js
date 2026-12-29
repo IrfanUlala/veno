@@ -6,6 +6,9 @@ const OFF = 21;          // jarak tulang punggung dari dinding; tubuhnya lebih l
 const THROW = 260;       // jendela meloncat sejauh ini sekaligus: pegangannya lepas
 const KINDS = ['tempel', 'ketuk', 'gantung', 'cengkeram', 'panjat'];
 
+// Cara mendatangi yang diizinkan pengguna; tidak mengulang yang terakhir selama ada pilihan lain.
+const pickable = (kinds, last) => { const all = KINDS.filter(k => !kinds || kinds.includes(k)), rest = all.filter(k => k !== last); return rest.length ? rest : all.length ? all : KINDS; };
+
 export const edge = (r, side, u) => side % 2 ? [side === 1 ? r.x + r.width : r.x, r.y + r.height * u] : [r.x + r.width * u, side === 2 ? r.y + r.height : r.y];
 // Jendela yang terakhir dipakai ada di urutan pertama; tanpa jendela, dinding layarnya sendiri.
 export const focused = w => w.rects.find(r => r.width >= 160 && r.height >= 120) ?? {id: 'screen', x: w.bounds.x, y: w.bounds.y, width: w.bounds.width, height: w.bounds.height};
@@ -13,7 +16,7 @@ const lookup = (w, id) => id === 'screen' ? {id, x: w.bounds.x, y: w.bounds.y, w
 
 export class Visit {
     constructor(world, core, last, rand, caret = null) { // caret: letak ketikan; selama mengetik ia hanya menempel diam
-        const r = focused(world), kinds = caret ? ['tempel'] : KINDS.filter(k => k !== last);
+        const r = focused(world), kinds = caret ? ['tempel'] : pickable(world.kinds, last);
         Object.assign(this, {rand, id: r.id, rect: {...r}, kind: kinds[Math.floor(rand() * kinds.length)], phase: 'datang', age: 0, left: 6 + 5 * rand(), beat: .6, dir: rand() < .5 ? -1 : 1, over: false});
         this._place(world, core, caret);
     }
@@ -98,15 +101,17 @@ export class Visit {
         const h = veno.spine[0], e = veno.spine[5], [ax, ay] = this.point(0, 0);
         this.grip = this.side % 2 ? h.y - ay : (h.x - ax) * this.dir;
         const [x, y] = this.point(this.grip, 0);
-        this.swing = {a: Math.atan2(e.x - h.x, Math.max(6, e.y - h.y)), w: 0, rope: 14, t: 0, from: veno.spine.map(p => [p.x - x, p.y - y])};
+        const a = Math.atan2(e.x - h.x, Math.max(6, e.y - h.y)), w = clamp(((e.vx - h.vx) * Math.cos(a) - (e.vy - h.vy) * Math.sin(a)) / 69, -3, 3); // laju badannya terbawa ke ayunan
+        this.swing = {a, w, rope: 14, t: 0, from: veno.spine.map(p => [p.x - x, p.y - y])};
         for (const s of [-1, 1]) veno.cast.push({at: () => this.point(this.grip + s * 24, 0), hold: Infinity, until, fat: .75, bend: s, tag: 'tahan', splay: 15});
     }
 
     // Letak keenam ruas saat bergelantungan. shift: geseran jendela sejak langkah terakhir.
     hang(dt) {
         const q = this.swing, [x, y] = this.point(this.grip, 0), l = q.rope + 55;
-        q.t += dt; q.rope += (52 - q.rope) * (1 - Math.exp(-dt * 1.8));
-        q.w += (-900 / l * Math.sin(q.a) - .3 * q.w) * dt; q.w = clamp(q.w, -7, 7);
+        const long = (52 - q.rope) * (1 - Math.exp(-dt * 1.8));
+        q.t += dt; q.rope += long; q.w *= (l / (l + long)) ** 2; // tali memanjang: ayunannya melambat, momentum sudutnya tetap
+        q.w += (-900 / (l + long) * Math.sin(q.a) - .3 * q.w) * dt; q.w = clamp(q.w, -7, 7);
         q.a = clamp(q.a + q.w * dt, -1.6, 1.6);
         const k = Math.min(1, q.t / .5), u = k * k * (3 - 2 * k);
         return q.from.map(([fx, fy], i) => {

@@ -35,6 +35,8 @@ export class Symbiote {
     }
 
     get grips() { return this.arms.reduce((n, a) => n + (a.grip ? 1 : 0), 0); }
+    // Perekatnya butuh sesaat untuk mengeras: cengkeraman yang baru menempel belum sanggup menahan beban penuh.
+    get stick() { return this.arms.reduce((n, a) => n + (a.grip ? Math.min(1, .3 + a.held / .22) : 0), 0); }
     feed(x, y) { this.food = {x, y, until: this.t + 12}; this.sleeping = false; this.pause = 0; }
     // Hanya letak kursor teksnya; selama mengetik Veno bersikap tenang.
     type(x, y) { this.typing = this.t; this.caret = [x, y]; }
@@ -230,7 +232,8 @@ export class Symbiote {
             const dx = goal[0] - lead.x, dy = goal[1] - lead.y, d = Math.hypot(dx, dy);
             const roam = this.quick ? .1 : .3, aim = Math.atan2(dy, dx) + roam * Math.sin(this.t * .8) * Math.min(1, d / 120); // mengendus kiri kanan
             const off = turn(aim - this.heading), tight = Math.max(16, Math.min(this.quick ? 32 : 58, d * .45));
-            want = top * Math.min(1, (d + 12) / 50) * (.55 + .45 * Math.max(0, Math.cos(off))) * Math.max(.2, 1 - slip / 60);
+            const climb = 1 + .28 * Math.sin(this.heading); // memanjat lebih berat daripada turun
+            want = top * climb * Math.min(1, (d + 12) / 50) * (.55 + .45 * Math.max(0, Math.cos(off))) * Math.max(.2, 1 - slip / 60);
             this.bend += (clamp(off * 2.2, -1, 1) - this.bend) * Math.min(1, dt * 7); // berbelok pun ada awalannya
             this.heading += this.bend * (this.pace + 10) / tight * dt;
         }
@@ -290,14 +293,20 @@ export class Symbiote {
     _body(dt, world) {
         const {spine, arms} = this, core = spine[2];
         const rest = this._crawl(dt, world), quick = this.quick;
+        // Otot punya kelembaman: laju yang dituju tidak pernah melompat, walau jalurnya baru dimulai lagi.
+        const soft = 1 - Math.exp(-dt * (quick ? 26 : 16)), flow = this.flow ??= rest.map(p => ({vx: p.vx, vy: p.vy})), was = this.drive ??= {vx: rest.vx, vy: rest.vy};
+        rest.forEach((p, i) => { const q = flow[i]; p.vx = q.vx += (p.vx - q.vx) * soft; p.vy = q.vy += (p.vy - q.vy) * soft; });
+        rest.vx = was.vx += (rest.vx - was.vx) * soft; rest.vy = was.vy += (rest.vy - was.vy) * soft;
+        if (this.grab || this.stick < 1 && !this.act?.swing) for (const q of [was, ...flow]) { q.vx = core.vx; q.vy = core.vy; } // terbawa: mulai lagi dari laju sebenarnya
         // Rangka bergerak bersama jalurnya; selisihnya dikejar pelan supaya tidak menghentak.
         const wx = rest.vx + clamp((rest[2].x - core.x) * 5, -60, 60) * this.hold, wy = rest.vy + clamp((rest[2].y - core.y) * 5, -60, 60) * this.hold;
         this.face += turn(Math.atan2(spine[1].y - spine[4].y, spine[1].x - spine[4].x) - this.face) * Math.min(1, dt * 8) * (1 - this.curl);
-        const n = this.grips;
+        const hung = !!this.act?.swing, n = hung ? 8 : this.stick; // saat bergelantungan yang menahan adalah belalainya
         const vx = spine.reduce((s, p) => s + p.vx, 0) / 6, vy = spine.reduce((s, p) => s + p.vy, 0) / 6;
         let ax = (wx - core.vx * .7 - vx * .3) * 11, ay = (wy - core.vy * .7 - vy * .3) * 11 - GRAVITY;
         const a = Math.hypot(ax, ay), cap = STRENGTH * n * (this.grab ? .35 : 1);
         if (a > cap) { ax *= cap / (a || 1); ay *= cap / (a || 1); }
+        let px = 0, py = 0; // jumlah dorongan otot antar ruas
         spine.forEach((p, i) => {
             p.vx += ax * dt; p.vy += (ay + GRAVITY) * dt;
             // Tiap ruas menuju tempatnya di jalur yang sudah dilewati kepala; saat meringkuk ruasnya melingkar rapat.
@@ -308,8 +317,12 @@ export class Symbiote {
                 const k = i > 3 ? 130 : 190, fx = (tx - p.x) * k - (p.vx - core.vx - (rest[i].vx - rest[2].vx) * (1 - this.curl)) * 13, fy = (ty - p.y) * k - (p.vy - core.vy - (rest[i].vy - rest[2].vy) * (1 - this.curl)) * 13;
                 p.vx += fx * dt; p.vy += fy * dt;
                 core.vx -= fx * dt * .12; core.vy -= fy * dt * .12;
+                px += fx * dt * .88; py += fy * dt * .88;
             }
         });
+        // Otot hanya bisa mendorong tubuh lewat permukaan. Tanpa cengkeraman, titik beratnya mengikuti gravitasi saja.
+        const air = clamp(1 - n / 2, 0, 1) / 6;
+        for (const p of spine) { p.vx -= px * air; p.vy -= py * air; }
         for (const m of arms) if (m.grip) { // lengan yang teregang menahan tubuh
             const r = spine[m.node], dx = m.x - r.x, dy = m.y - r.y, d = Math.hypot(dx, dy);
             if (d > REACH) { const f = 45 * (d - REACH) / d * dt; r.vx += dx * f; r.vy += dy * f; }
@@ -323,15 +336,18 @@ export class Symbiote {
             const v = Math.hypot(p.vx, p.vy), lim = v > 2400 ? 2400 / v : 1;
             p.vx *= lim; p.vy *= lim;
             p.x += p.vx * dt; p.y += p.vy * dt;
-            for (const [k, vk, lo, hi] of [['x', 'vx', b.x + 16, b.x + b.width - 16], ['y', 'vy', b.y + 16, b.y + b.height - 16]]) {
-                if (p[k] < lo) { p[k] = lo; p[vk] = Math.abs(p[vk]) * .2; }
-                if (p[k] > hi) { p[k] = hi; p[vk] = -Math.abs(p[vk]) * .2; }
+            for (const [k, vk, uk, lo, hi] of [['x', 'vx', 'vy', b.x + 16, b.x + b.width - 16], ['y', 'vy', 'vx', b.y + 16, b.y + b.height - 16]]) {
+                if (p[k] >= lo && p[k] <= hi) continue;
+                p[vk] = Math.abs(p[vk]) * (p[k] < lo ? .2 : -.2); p[k] = clamp(p[k], lo, hi);
+                if (n < 2) p[uk] *= Math.exp(-dt * 9); // lendir yang jatuh bergesekan dengan dinding, bukan meluncur bebas
             }
             if (i) { // ruas tidak bisa terlepas
                 const o = spine[i - 1], dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy) || 1, max = GAP * (i === 1 ? 2.2 : 1.6);
                 if (d > max) {
                     const q = (d - max) / d * .5;
                     p.x -= dx * q; p.y -= dy * q; o.x += dx * q; o.y += dy * q;
+                    const part = ((p.vx - o.vx) * dx + (p.vy - o.vy) * dy) / d / d * .5; // regangannya habis di sini, tidak tersimpan jadi hentakan
+                    if (part > 0) { p.vx -= dx * part; p.vy -= dy * part; o.vx += dx * part; o.vy += dy * part; }
                 }
             }
         });
@@ -339,7 +355,7 @@ export class Symbiote {
 
     _arms(dt, b) {
         const {spine, arms, rand} = this, core = spine[2];
-        const v = Math.hypot(core.vx, core.vy), quick = v > 130;
+        const v = Math.hypot(core.vx, core.vy), quick = v > 105;
         let busy = arms.filter(m => !m.grip).length;
         for (const m of arms) {
             const r = spine[m.node], a = this.face + m.home;
@@ -352,6 +368,7 @@ export class Symbiote {
                 m.fx = clamp(x, b.x + 6, b.x + b.width - 6); m.fy = clamp(y, b.y + 6, b.y + b.height - 6);
             };
             const d = Math.hypot(m.x - r.x, m.y - r.y);
+            if (this.act?.swing && m.grip) { m.grip = false; m.k = 0; m.held = 0; m.wait = .05; } // tergantung: kakinya lepas dari kaca
             if (m.grip) {
                 m.held += dt;
                 m.open += (1 - m.open) * Math.min(1, dt * 16);
@@ -367,7 +384,7 @@ export class Symbiote {
             } else {
                 m.open += ((m.k > .75 ? 1 : .15) - m.open) * Math.min(1, dt * 18);
                 if (m.wait > 0) { // tercabut: lengan terlempar ikut tubuh sebelum menyambar lagi
-                    m.wait -= dt;
+                    if (!this.act?.swing) m.wait -= dt;
                     m.x += (r.x + Math.cos(a) * 50 - m.x) * .2; m.y += (r.y + Math.sin(a) * 50 - m.y) * .2;
                     m.ox = m.x; m.oy = m.y;
                     if (m.wait <= 0) aim();

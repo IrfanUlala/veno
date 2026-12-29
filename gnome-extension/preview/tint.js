@@ -1,0 +1,24 @@
+// Warna kilap. Tiap baris menyebar satu saluran asal (merah, hijau, biru) ke saluran tujuan. Biru adalah warna aslinya.
+export const TINT = {
+    merah: [[0, 0, 1], [0, 1, 0], [1, 0, 0]],
+    hijau: [[1, 0, 0], [0, 0, 1], [0, 1, 0]],
+    ungu: [[0, .1, 0], [.15, .9, 0], [.75, 0, 1]],
+    emas: [[0, 0, 1], [0, .35, 0], [1, .6, 0]],
+    putih: [[0, 0, 0], [0, 0, 0], [2.1, 2.1, 2.15]],
+};
+// Terang dasar (0..1) untuk warna yang tubuhnya ikut terang; lipatannya tetap gelap supaya bentuknya terbaca di atas jendela putih.
+export const LIFT = {putih: [.33, .335, .36]};
+
+// Mewarnai piksel RGBA premultiplied di tempat. Pengali tiap baris tidak lebih dari satu untuk saluran tujuan, tetapi jumlahnya bisa; jadi dibatasi alfa.
+export function tint(px, name) {
+    const m = TINT[name];
+    if (!m) return px;
+    const [[a, b, c], [d, e, f], [g, h, i]] = m, [u, v, w] = LIFT[name] ?? [0, 0, 0];
+    for (let n = 0; n < px.length; n += 4) {
+        const al = px[n + 3];
+        if (!al) continue;
+        const r = px[n], s = px[n + 1], t = px[n + 2];
+        px[n] = Math.min(al, al * u + r * a + s * d + t * g); px[n + 1] = Math.min(al, al * v + r * b + s * e + t * h); px[n + 2] = Math.min(al, al * w + r * c + s * f + t * i);
+    }
+    return px;
+}

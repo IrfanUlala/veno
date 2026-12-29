@@ -1,4 +1,6 @@
-import {Slime, pointOnRect} from '../veno@venoslime/sim.js';
+import Cairo from 'cairo';
+import {drawSlime, SIZE} from '../veno@venoslime/draw.js';
+import {Slime, pointOnRect, POSE_NAMES} from '../veno@venoslime/sim.js';
 import {parseCommand} from '../veno@venoslime/commands.js';
 let n = 0;
 const eq = (a, b, m) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); };
@@ -31,4 +33,19 @@ const c = new Slime(300, 300);
 c.feed(900, 500);
 for (let i = 0; i < 100; i++) c.step(.04, {pointer: [0, 0], rects: [], bounds: b});
 if (Math.hypot(c.x - 900, c.y - 500) > 250) throw new Error(`tidak mendatangi makanan: ${c.x},${c.y}`);
+// Bentuk harus benar-benar berubah, tetap di dalam kanvas, dan bisa digambar di semua keadaan.
+const m = new Slime(600, 400), poses = new Set(), arms = new Set();
+const surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, SIZE, SIZE);
+for (let i = 0; i < 6000; i++) {
+    m.sleeping = i > 5000;
+    if (i % 900 === 0) { m.x = 200 + i % 700; m.y = 400; } // diseret mendadak
+    m.step(m.sleeping ? .2 : .04, {pointer: [0, 0], rects: [], bounds: b});
+    if (!m.sleeping) poses.add(m.pose);
+    for (const f of m.feet) arms.add(f.l);
+    for (const l of m.lumps)
+        if (!(Math.hypot(l.x - m.x, l.y - m.y) < 120 && l.r > 0 && l.r < 60)) throw new Error(`gumpalan lepas: ${JSON.stringify(l)}`);
+    if (i % 40 === 0) { const cr = new Cairo.Context(surface); drawSlime(cr, m); cr.$dispose(); }
+}
+eq(poses.size, POSE_NAMES.length, 'semua pose muncul');
+if (arms.size < 50) throw new Error(`lengan tidak berganti: ${arms.size}`);
 print(`OK: ${n} pemeriksaan + simulasi 20000 langkah`);

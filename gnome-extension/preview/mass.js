@@ -42,7 +42,7 @@ export class Mass {
         const vx = old.vx + (c.vx - old.vx) * k, vy = old.vy + (c.vy - old.vy) * k;
         const ax = (vx - old.vx) / dt, ay = (vy - old.vy) / dt, l = Math.hypot(ax, ay), lim = l > 1100 ? 1100 / l : 1;
         this.seen = {vx, vy};
-        const fx = -ax * lim, fy = -ay * lim + 900 * (loose ? 1 : .1), along = clamp(fx * this.dx + fy * this.dy, -900, 900);
+        const fx = -ax * lim, fy = -ay * lim + 900 * (loose ? 1 : .28), along = clamp(fx * this.dx + fy * this.dy, -900, 900);
         const swell = Math.min(1, veno.pace / 45) * (loose ? 0 : 1), gulp = veno.mode === 'eat' && !loose ? 1 : 0;
         const press = i => 8 * swell * Math.sin(veno.phase - i * .95) + 11 * gulp * Math.sin(veno.t * 7 + i * 1.1);
         for (let n = 0; n < 2; n++) {

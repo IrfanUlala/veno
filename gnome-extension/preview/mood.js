@@ -12,6 +12,7 @@ export const BODY = {
     gatal: body({spread: .9, churn: 2, restless: 2.5, shake: 1}),
     capek: body({spread: 1.2, high: .6, churn: .1, restless: 0}),
     ngantuk: body({spread: 1.05, high: .72, churn: .1, restless: 0}),
+    bosan: body({spread: .95, high: .62, churn: .12, restless: .12}),
     menguap: body({spread: 1.4, high: .8, churn: .4, restless: 0}),
     tidur: body({spread: .85, high: .78, churn: 0, restless: 0}),
     kaget: body({spread: .55, high: 1.35, churn: 0, restless: 3}),

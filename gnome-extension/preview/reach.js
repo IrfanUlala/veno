@@ -32,6 +32,17 @@ export class Reach {
 
     strike(x, y, on = null) { this.shoot({at: () => [x, y], hold: .3, on, tag: 'strike', splay: 17}); }
 
+    // Memegang kursor dan membawanya. at adalah letak kursor; genggaman yang masih menempel dipakai lagi.
+    get carrying() { return this.arms.some(q => q.tag === 'carry' && !q.rest && q.phase !== 'back'); }
+    carry(at, on = null) {
+        const q = this.arms.find(a => a.tag === 'carry' && a.phase !== 'back');
+        if (!q) { this.shoot({at, hold: Infinity, fat: .8, on, tag: 'carry', splay: 11}); return; }
+        Object.assign(q, {at, hold: Infinity, rest: null});
+        if (q.phase === 'hold') on?.(); else q.on = on;
+    }
+    // Belum langsung dilepas: klik berikutnya sering segera menyusul. Begitu pengguna menggerakkan tetikusnya, tentakelnya pergi.
+    drop(after = 4) { for (const q of this.arms) if (q.tag === 'carry') { q.rest = [...q.at()]; q.hold = after; } }
+
     // Mencengkeram tepi sebuah kotak dari dua sisi; `on` dipanggil saat keduanya menempel.
     seize(rect, on, hold = .8) {
         let left = 2;
@@ -87,7 +98,7 @@ export class Reach {
             q.held += dt; q.hold -= dt;
             q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease(q.tag === 'seize' ? 5 : 2.5);
             if (q.tag === 'under' && this.t - this.lastKey > 1.6) q.hold = 0;
-            if (q.until?.()) q.hold = 0;
+            if (q.until?.() || q.rest && Math.hypot(to[0] - q.rest[0], to[1] - q.rest[1]) > 14) q.hold = 0;
             if (q.hold <= 0) { q.phase = 'back'; q.k = 1; }
         } else {
             q.open *= 1 - ease(14); q.tense *= 1 - ease(3);

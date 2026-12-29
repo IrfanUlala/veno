@@ -2,3 +2,6 @@
 .symbiote-entry { width: 26em; margin-top: 10px; }
 .symbiote-hint { margin-top: 8px; font-size: 0.9em; }
 .symbiote-bubble { background-color: #0b0c12; color: #eef1f8; border: 1px solid #4a5f92; border-radius: 9px; padding: 6px 11px; font-weight: bold; }
+.symbiote-bubble { max-width: 320px; }
+.symbiote-note { max-width: 420px; margin-top: 8px; }
+.symbiote-code { font-family: monospace; background-color: #0b0c12; color: #eef1f8; border-radius: 9px; padding: 10px 12px; margin-top: 8px; max-width: 520px; }

@@ -1,0 +1,52 @@
+// Jalankan: gjs -m gnome-extension/tests/path.js
+import System from 'system';
+import {route} from '../symbiote@venoslime/path.js';
+import {Reach} from '../preview/reach.js';
+
+let bad = 0, n = 0;
+const ok = (c, name) => { n++; if (!c) { bad++; print(`GAGAL ${name}`); } };
+const seeded = s => () => (s = s * 16807 % 2147483647) / 2147483647;
+const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const walk = r => Array.from({length: Math.ceil(r.ms / 16) + 1}, (_, i) => r.at(i * 16));
+
+let curved = 0, passed = 0, jump = 0, late = 0, wild = 0, edge = 0;
+for (let i = 1; i <= 300; i++) {
+    const rand = seeded(i * 7919), from = [rand() * 1900, rand() * 1000], to = [rand() * 1900, rand() * 1000], d = near(from, to), r = route(from, to, {rand}), p = walk(r);
+    ok(near(r.at(0), from) < 2.5, `mulai dari letak kursor ${i}`);
+    if (near(r.at(r.ms), to) || near(r.at(r.ms + 500), to)) late++;
+    if (d < 100) continue;
+    const u = [(to[0] - from[0]) / d, (to[1] - from[1]) / d], off = q => Math.abs((q[0] - from[0]) * -u[1] + (q[1] - from[1]) * u[0]), along = q => (q[0] - from[0]) * u[0] + (q[1] - from[1]) * u[1];
+    if (Math.max(...p.map(off)) > d * .015) curved++;
+    if (Math.max(...p.map(along)) > d + 2) passed++;
+    const step = p.slice(1).map((q, k) => near(q, p[k]));
+    jump = Math.max(jump, Math.max(...step) / d); wild = Math.max(wild, Math.max(...p.map(off)) / d);
+    ok(step[0] < d * .05 && step.at(-1) < d * .05, `berangkat dan berhenti pelan ${i}`);
+    if (p.some(q => q[0] < Math.min(2, from[0], to[0]) - 1e-9 || q[1] < Math.min(2, from[1], to[1]) - 1e-9)) edge++;
+}
+ok(!late, 'selalu berakhir tepat di sasaran');
+ok(curved > 240, `jalurnya melengkung (${curved})`);
+ok(passed > 60 && passed < 240, `kadang kelewatan, tidak selalu (${passed})`);
+ok(jump < .2, `tidak pernah melompat (${jump.toFixed(2)} jarak per langkah)`);
+ok(wild < .25, `tidak melenceng jauh (${wild.toFixed(2)})`);
+ok(!edge, 'tidak menyentuh tepi layar di tengah jalan');
+const mean = (d, size) => Array.from({length: 40}, (_, i) => route([10, 10], [10 + d, 10], {size, rand: seeded(i + 5)}).ms).reduce((a, b) => a + b) / 40;
+ok(mean(1200, 30) > mean(200, 30) * 1.4, 'jauh lebih lama daripada dekat');
+ok(mean(600, 12) > mean(600, 120) * 1.3, 'sasaran kecil lebih hati-hati');
+ok(mean(1800, 10) < 1500, 'tidak pernah terlalu lama');
+ok(route([5, 5], [6, 6]).ms === 0, 'sudah di tempatnya: tidak bergerak');
+
+// Tentakel yang membawa kursor.
+const veno = {spine: Array.from({length: 5}, () => ({x: 0, y: 0})), cast: []}, run = (r, s) => { for (let t = 0; t < s; t += .016) r.step(.016, veno); };
+let hand = [300, 100], got = 0;
+const r = new Reach(seeded(3)), tip = () => { const p = r.arms.find(q => q.tag === 'carry').p.at(-1); return near([p.x, p.y], hand); };
+r.carry(() => hand, () => got++); run(r, 1);
+ok(got === 1 && tip() < 1, 'tentakel memegang kursor dulu');
+hand = [500, 260]; run(r, .05); ok(tip() < 1, 'ujungnya ikut kursor');
+run(r, 20); ok(r.carrying, 'tetap memegang selama belum dilepas');
+r.drop(); run(r, 1); r.carry(() => hand, () => got++);
+ok(got === 2 && r.arms.filter(q => q.tag === 'carry').length === 1, 'klik berikutnya memakai genggaman yang sama');
+run(r, 8); ok(r.carrying, 'genggaman ulang tidak terlepas sendiri');
+r.drop(); run(r, 1); hand = [540, 300]; run(r, 1.5); ok(!r.arms.length, 'pengguna menggerakkan tetikus: langsung dilepas');
+r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'lama tidak dipakai: dilepas');
+print(bad ? `${bad} dari ${n} gagal` : `path: ${n} lulus`);
+System.exit(bad ? 1 : 0);

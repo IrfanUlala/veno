@@ -8,6 +8,8 @@ import {Symbiote} from './symbiote.js';
 import {Mass} from './mass.js';
 import {Reach} from './reach.js';
 import {draw, drawNest} from './mass-draw.js';
+import {tint} from './tint.js';
+import {Watcher} from './watcher.js';
 
 const FRAME = .04;
 const dir = `${GLib.get_user_runtime_dir()}/veno-symbiote-${GLib.uuid_string_random()}`;
@@ -23,7 +25,9 @@ const save = (name, px, size) => {
 const out = GioUnix.OutputStream.new(1, false);
 const send = o => out.write_all(new TextEncoder().encode(`${JSON.stringify(o)}\n`), null);
 
-let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [], shown = null;
+let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], hand = null, frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [], shown = null;
+let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'usil', startle: true, lang: 'id', voice: 'kita'};
+const watcher = new Watcher(), PACE = {jarang: .35, sedang: 1, sering: 2.5};
 
 // Memakai baterai bila ada adaptor yang tidak tersambung.
 function onBattery() {
@@ -41,6 +45,9 @@ const work = () => { veno.sleeping = false; veno.work = veno.t + 1.4; };
 const strike = (id, x, y) => { work(); reach.strike(x, y, () => { if (id) hits.push(id); }); };
 const DO = {
     strike, work,
+    // Memegang kursor selama Veno memindahkannya, lalu melepasnya.
+    carry: id => { work(); reach.carry(() => hand ?? pointer, () => hits.push(id)); },
+    drop: secs => reach.drop(secs),
     seize: (id, rect) => { work(); reach.seize(rect, () => hits.push(id)); },
     sleep: on => { veno.sleeping = on; },
     feed: (x, y) => veno.feed(x, y),
@@ -49,7 +56,10 @@ const DO = {
     nest: () => { if (veno.mode === 'nest') veno.eat(); else veno.goHome(); },
     lash: () => { veno.lash(); reach.thrash(veno, 2, 230); },
     feel: (name, secs) => veno.mood.feel(name, secs),
-    typed: line => { veno.type(line.x + line.w, line.y); if (!veno.sleeping) reach.typed(line); },
+    typed: line => { if (cfg.typing === 'diam') return; veno.type(line.x + line.w, line.y); if (veno.sleeping || watcher.on) return; if (cfg.typing !== 'usil') reach.tease = 9; reach.typed(line); },
+    // Agent sedang bekerja: Veno pulang ke sarangnya dan menonton.
+    watch: (on, ok = true) => { if (on) watcher.start(); else says = watcher.stop(ok) ?? says; },
+    asked: () => { says = watcher.ask(); veno.mood.feel('penasaran', 3); },
     // Ctrl ditekan di layar: merobek bila di atas sarang, selain itu tentakel menyambar titik itu.
     down: (x, y) => { if (veno.nest && veno.nest.near(x, y, bounds) < 14) tearing = {x, y, moved: 0, from: [x, y]}; else if (!veno.sleeping) strike(0, x, y); },
     up: () => { if (tearing && tearing.moved < 6) strike(0, ...tearing.from); tearing = null; },
@@ -65,10 +75,22 @@ function tear([x, y]) {
     }
 }
 
+let says = null;
+function watch(dt) {
+    says = watcher.step(dt) ?? says;
+    if (!watcher.on || veno.sleeping || veno.grab || veno.food) return;
+    if (veno.mode === 'roam') veno.goHome();
+    else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8); // tidak keluyuran
+    veno.mood.feel(watcher.mood, .3);
+}
+
 function step(q) {
+    if (q.c) { if (q.c.color !== cfg.color) { shown = null; grown = ''; } cfg = q.c; watcher.lang = cfg.lang; watcher.voice = cfg.voice; }
     if (q.b) bounds = q.b;
     if (q.r) rects = q.r;
     if (q.p) pointer = q.p;
+    hand = q.h ?? null;
+    if (hand && veno) veno.work = Math.max(veno.work, veno.t + .5);
     if (!veno) {
         veno = new Symbiote(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
         mass = new Mass(veno); reach = new Reach();
@@ -78,21 +100,26 @@ function step(q) {
     if (veno.grab) { veno.grab.x = pointer[0]; veno.grab.y = pointer[1]; }
     const covers = reach.covers, n = Math.max(1, Math.min(5, Math.round(q.dt / FRAME)));
     for (let i = 0; i < n; i++) {
-        veno.step(FRAME, {pointer, rects, bounds}); reach.step(FRAME, veno); mass.step(FRAME, reach.drawn);
+        const t = FRAME * cfg.speed;
+        if (veno.mode === 'nest') veno.left -= t * (PACE[cfg.outings] - 1);
+        const cling = !cfg.kinds || cfg.kinds.length > 0;
+        if (!cling && !veno.act) veno.next = Math.max(veno.next, 5); // tidak mendatangi jendela
+        veno.step(t, {pointer: cfg.startle && !reach.carrying ? pointer : [-9999, -9999], rects: cling ? rects : [], bounds, kinds: cfg.kinds}); reach.step(t, veno); mass.step(t, reach.drawn);
     }
+    watch(q.dt);
     const reply = {}, slot = frame++ % 2, core = veno.spine[2];
     // Diam menempel di dinding: digambar separuh waktu, selama jendelanya juga diam.
-    const still = veno.act?.phase === 'diam' && !veno.act.swing && !q.r && !q.a && !veno.grab && Math.hypot(core.vx, core.vy) < 6 && reach.arms.every(a => a.phase === 'hold');
+    const still = veno.act?.phase === 'diam' && !veno.act.swing && !q.r && !q.a && !veno.grab && Math.hypot(core.vx, core.vy) < 6 && !hand && reach.arms.every(a => a.phase === 'hold');
     if (!shown || shown.old || !still) {
         const d = draw(mass, reach, bounds);
-        save(`body${slot}`, d.px, d.width * d.height * 4);
+        save(`body${slot}`, tint(d.px, cfg.color), d.width * d.height * 4);
         shown = {img: [slot, d.x, d.y, d.width, d.height], old: false};
     } else shown.old = true;
     reply.img = shown.img;
     const nest = veno.ruin ?? veno.nest, key = nest ? `${nest.corner} ${Math.floor(nest.grow * 70 + nest.eaten * 90)}` : '', stir = !!nest?.busy;
     if (!nest) { if (grown !== '') reply.nest = null; }
     else if (key !== grown || stir || stirred) {
-        for (const front of [false, true]) { const o = drawNest(nest, front); save(`${front ? 'front' : 'back'}${slot}`, o.px, o.width * o.height * 4); }
+        for (const front of [false, true]) { const o = drawNest(nest, front); save(`${front ? 'front' : 'back'}${slot}`, tint(o.px, cfg.color), o.width * o.height * 4); }
         const at = nest.place(bounds);
         reply.nest = [slot, at.left, at.top];
     }
@@ -105,6 +132,7 @@ function step(q) {
     });
     if (hits.length) { reply.hits = hits; hits = []; }
     if (veno.news) { reply.news = veno.news; veno.news = null; }
+    if (says) { reply.say = says; says = null; }
     if (reach.covers > covers) { reply.news = 'usil'; veno.mood.feel('usil', 2.6); }
     return reply;
 }

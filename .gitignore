@@ -8,3 +8,4 @@ apps/desktop/src-tauri/icons/ios/
 .env
 .env.*
 /concepts/
+__pycache__/

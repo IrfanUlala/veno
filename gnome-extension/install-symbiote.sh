@@ -5,8 +5,9 @@ cd "$(dirname "$0")"
 dest="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/symbiote@venoslime"
 mkdir -p "$dest"
 cp -r symbiote@venoslime/. "$dest/"
-cp veno@venoslime/commands.js "$dest/"
-for m in symbiote mass mass-draw mood nest reach rect visit; do cp "preview/$m.js" "$dest/body/"; done
+cp veno@venoslime/commands.js preview/lines.js "$dest/"
+cp ../apps/gnome/schemas/*.gschema.xml "$dest/schemas/" # pengaturan bersama dengan jendela Veno
+for m in symbiote mass mass-draw mood nest reach rect visit tint watcher lines; do cp "preview/$m.js" "$dest/body/"; done
 glib-compile-schemas --strict "$dest/schemas"
 echo "Terpasang di $dest"
 echo "Keluar-masuk sesi, lalu: gnome-extensions enable symbiote@venoslime"

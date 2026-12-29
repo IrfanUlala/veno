@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
+import GioUnix from 'gi://GioUnix';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -10,27 +11,28 @@ import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Host} from './host.js';
+import {Bridge, solid} from './bridge.js';
 import {parseCommand} from './commands.js';
+import {LINES, line} from './lines.js';
 
 const CORE = 56, NEST = 340;
 const HELP = 'buka browser · fokus terminal · workspace 2 · tutup jendela · tidur';
-const pick = a => a[Math.floor(Math.random() * a.length)];
-const NEWS = {
-    robek: ['Lepaskan sarang kita!', 'Jangan sentuh itu!'], runtuh: ['Rumah kita!', 'Kita akan ingat ini.'], tambal: ['Utuh lagi.'],
-    hilang: ['Siapa yang merusak rumah kita?', 'Sarang kita... hilang?'], rusak: ['Ada yang menyentuh sarang kita.'],
-    usil: ['Kita bosan.', 'Tulis tentang kita.', 'Ini milik kita sekarang.'],
-};
+const APP = 'io.github.irfanulala.Veno';
+const QUIET = new Set(['usil', 'tambal']); // ucapan yang dihemat saat Veno disuruh jarang bicara
 
 export default class SymbioteExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
-        Object.assign(this, {_stopped: false, _state: null, _queue: [], _sent: {}, _tasks: new Map(), _next: 1, _crashes: [], _tick: 0, _due: 0, _last: 0, _hush: 0, _held: false, _line: null});
+        this._prefs = this.getSettings('io.github.irfanulala.veno'); // diatur dari jendela Veno
+        this._prefs.connectObject('changed', () => this._config(), this);
+        Object.assign(this, {_stopped: false, _state: null, _queue: [], _sent: {}, _tasks: new Map(), _next: 1, _crashes: [], _tick: 0, _due: 0, _last: 0, _hush: 0, _held: false, _line: null, _hand: null, _signed: null});
 
         // Semua gambar tembus klik; hanya inti tubuh yang menerima klik, dan perisai saat sarang dirobek.
         this._layer = new St.Widget({reactive: false});
         const image = () => { const a = new St.Widget({reactive: false, visible: false}); this._layer.add_child(a); return a; };
         this._back = image(); this._skin = image(); this._front = image();
         this._bubble = new St.Label({style_class: 'symbiote-bubble', visible: false});
+        this._bubble.clutter_text.line_wrap = true;
         this._layer.add_child(this._bubble);
         this._shield = new St.Widget({width: NEST, height: NEST, reactive: true, visible: false});
         for (const s of ['button-press-event', 'button-release-event', 'motion-event']) this._shield.connect(s, () => Clutter.EVENT_STOP);
@@ -43,18 +45,21 @@ export default class SymbioteExtension extends Extension {
         this._indicator = new PanelMenu.Button(0.5, 'Veno');
         this._indicator.add_child(new St.Label({text: 'Veno', y_align: Clutter.ActorAlign.CENTER}));
         const menu = this._indicator.menu;
-        menu.addAction('Beri perintah…', () => this._openCommand());
+        menu.addAction('Buka Veno', () => this._openApp());
+        menu.addAction('Perintah cepat…', () => this._openCommand());
         menu.addAction('Beri makan', () => { const b = this._bounds(); this._do('feed', b.x + b.width * (.15 + .7 * Math.random()), b.y + b.height * (.15 + .7 * Math.random())); });
         menu.addAction('Buat sarang / telan sarang', () => this._do('nest'));
         menu.addAction('Tidur / bangun', () => this._do('sleep', !this._state?.sleeping));
         menu.addAction('Hentikan / hidupkan', () => this._stopped ? this._start() : this._stop());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
-        Main.wm.addKeybinding('symbiote-command', this._settings, Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => this._openCommand());
+        Main.wm.addKeybinding('symbiote-command', this._settings, Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => this._openApp());
         Main.wm.addKeybinding('symbiote-stop', this._settings, Meta.KeyBindingFlags.NONE, Shell.ActionMode.ALL, () => this._stop());
 
         this._power = Gio.PowerProfileMonitor.dup_default();
         this._power.connectObject('notify::power-saver-enabled', () => this._do('sleep', this._power.power_saver_enabled), this);
+        this._config();
+        this._bridge = new Bridge(this);
         // Hanya letak kursor teks; isi ketikan tidak dibaca.
         Main.inputMethod.connectObject('cursor-location-changed', (_o, r) => this._caret(r.get_x(), r.get_y(), r.get_height()), this);
         this._start();
@@ -62,6 +67,8 @@ export default class SymbioteExtension extends Extension {
 
     disable() {
         this._stop();
+        this._bridge.close(); this._bridge = null;
+        this._prefs.disconnectObject(this); this._prefs = null;
         this._power.disconnectObject(this);
         Main.inputMethod.disconnectObject(this);
         Main.wm.removeKeybinding('symbiote-command');
@@ -75,6 +82,7 @@ export default class SymbioteExtension extends Extension {
     _start() {
         this._stopped = false;
         this._sent = {}; this._queue = []; this._state = null; this._last = 0;
+        if (this._watching) this._do('watch', true);
         if (this._power.power_saver_enabled) this._do('sleep', true);
         try {
             this._host = new Host(`${this.path}/body/main.js`, o => this._show(o), () => this._crashed());
@@ -87,8 +95,10 @@ export default class SymbioteExtension extends Extension {
         this._stopped = true;
         this._grab?.dismiss(); this._grab = null;
         for (const k of ['_tick', '_revive']) { if (this[k]) GLib.source_remove(this[k]); this[k] = 0; }
-        for (const t of this._tasks.values()) GLib.source_remove(t.timer);
+        const lost = [...this._tasks.values()];
         this._tasks.clear();
+        for (const t of lost) { GLib.source_remove(t.timer); t.fail?.('Dihentikan.'); }
+        this._bridge?.stopped();
         this._dialog?.close();
         this._host?.close(); this._host = null;
         for (const a of [this._back, this._skin, this._front, this._bubble, this._shield, this._core]) { a.hide(); if (a !== this._bubble) a.set_content(null); }
@@ -114,8 +124,30 @@ export default class SymbioteExtension extends Extension {
         });
     }
 
+    // Ukuran: seluruh layar dihitung dalam satuan tubuh, jadi tentakel tetap mengenai sasarannya.
+    _config() {
+        const p = this._prefs, lang = p.get_string('language');
+        this._lang = LINES[lang] ? lang : 'id'; // "ikut" hanya berarti bagi jawaban AI
+        this._voice = p.get_string('voice');
+        this._size = p.get_double('body-size');
+        this._chatter = p.get_string('chatter');
+        this._avoid = p.get_strv('avoid-apps').map(a => a.trim().toLowerCase()).filter(Boolean);
+        this._cfg = {speed: p.get_double('body-speed'), color: p.get_string('body-color'), outings: p.get_string('outings'), kinds: p.get_strv('visits'),
+            typing: p.get_string('typing'), startle: p.get_boolean('startle'), lang: this._lang, voice: this._voice};
+        this._strikes = p.get_boolean('ctrl-strike'); this._draggable = p.get_boolean('draggable'); this._comments = p.get_boolean('watch-comments');
+    }
+
+    // Aplikasi yang dipakai termasuk yang tidak boleh didekati?
+    get _shy() {
+        const w = this._avoid.length ? global.display.focus_window : null;
+        return !!w && this._names(w).some(n => this._avoid.some(a => n.includes(a)));
+    }
+    _names(w) { return [w.get_wm_class(), Shell.WindowTracker.get_default().get_window_app(w)?.get_name()].filter(Boolean).map(s => s.toLowerCase()); }
+
     _bounds() { const {x, y, width, height} = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex); return {x, y, width, height}; }
     _do(...a) { if (!this._stopped) this._queue.push(a); }
+    // Letak di layar menjadi letak dalam satuan tubuh.
+    _in(r) { const k = this._size, o = {...r}; for (const n of ['x', 'y', 'width', 'height', 'w', 'h']) if (n in o) o[n] /= k; return o; }
 
     get _hidden() { return global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex) || Main.overview.visible; }
 
@@ -128,17 +160,20 @@ export default class SymbioteExtension extends Extension {
         const [x, y, mods] = global.get_pointer();
         if (!this._grab) this._ctrl(x, y, mods);
         const now = GLib.get_monotonic_time() / 1000;
-        if (this._bubble.visible && now > this._mute) this._bubble.hide();
+        if (this._bubble.visible && !this._signed && now > this._mute) this._bubble.hide();
         const rest = s?.sleeping ? 200 : 40, gap = this._queue.length || !s?.calm ? (s?.battery ? 60 : 40) : s.sleeping ? 200 : 120;
         if (now < this._due - 4 || !this._host.ready) return rest;
         this._due = now + gap;
-        const q = {dt: this._last ? Math.min(.2, (now - this._last) / 1000) : .04, p: [x, y]};
+        const q = {dt: this._last ? Math.min(.2, (now - this._last) / 1000) : .04, p: [x / this._size, y / this._size]};
+        if (this._hand) q.h = this._hand().map(v => v / this._size); // letak kursor sesaat lagi, supaya ujung tentakelnya tidak tertinggal
         this._last = now;
         const send = (k, v) => { const j = JSON.stringify(v); if (j !== this._sent[k]) { this._sent[k] = j; q[k] = v; } };
-        send('b', this._bounds());
+        const shy = this._shy;
+        send('c', shy ? {...this._cfg, kinds: [], typing: 'diam'} : this._cfg);
+        send('b', this._in(this._bounds()));
         send('r', this._windows().filter(w => w.get_monitor() === i && !w.minimized).map(w => {
             const r = w.get_frame_rect();
-            return {id: w.get_id(), x: r.x, y: r.y, width: r.width, height: r.height};
+            return this._in({id: w.get_id(), x: r.x, y: r.y, width: r.width, height: r.height});
         }));
         if (this._queue.length) { q.a = this._queue; this._queue = []; }
         this._host.ask(q);
@@ -147,10 +182,11 @@ export default class SymbioteExtension extends Extension {
 
     // Ctrl+klik di mana pun hanya diamati, kliknya tetap sampai ke aplikasi. Di atas sarang, perisai menahannya.
     _ctrl(x, y, mods) {
+        if (!this._strikes && !this._held) { this._shield.hide(); return; }
         const ctrl = !!(mods & Clutter.ModifierType.CONTROL_MASK), down = !!(mods & Clutter.ModifierType.BUTTON1_MASK);
         if (this._held) {
             if (!down) { this._held = false; this._do('up'); }
-        } else if (ctrl && down && !this._was && !this._dialog) { this._held = true; this._do('down', x, y); }
+        } else if (ctrl && down && !this._was && !this._dialog) { this._held = true; this._do('down', x / this._size, y / this._size); }
         this._was = down;
         this._shield.visible = this._back.visible && (this._held || ctrl && !!this._state?.near);
     }
@@ -162,33 +198,51 @@ export default class SymbioteExtension extends Extension {
             actor.set_content(St.ImageContent.new_with_preferred_size(w, h));
         this._cogl ??= global.stage.context.get_backend().get_cogl_context();
         actor.content.set_bytes(this._cogl, bytes, Cogl.PixelFormat.RGBA_8888_PRE, w, h, w * 4);
-        actor.set_position(x, y); actor.set_size(w, h);
+        const k = this._size;
+        actor.set_position(x * k, y * k); actor.set_size(w * k, h * k);
         actor.show();
     }
 
     _show(o) {
         this._state = o;
+        const s = this._size, at = [o.at[0] * s, o.at[1] * s];
         const [slot, x, y, w, h] = o.img;
         this._paint(this._skin, `body${slot}`, x, y, w, h);
         if (o.nest) {
             const [k, left, top] = o.nest;
             this._paint(this._back, `back${k}`, left, top, NEST, NEST); this._paint(this._front, `front${k}`, left, top, NEST, NEST);
-            this._shield.set_position(left, top);
+            this._shield.set_position(left * s, top * s); this._shield.set_size(NEST * s, NEST * s);
         } else if (o.nest === null) { this._back.hide(); this._front.hide(); }
-        this._core.set_position(Math.round(o.at[0] - CORE / 2), Math.round(o.at[1] - CORE / 2));
+        this._core.set_position(Math.round(at[0] - CORE / 2), Math.round(at[1] - CORE / 2));
         for (const id of o.hits ?? []) this._finish(id);
         const now = GLib.get_monotonic_time() / 1000;
-        if (o.news && now > this._hush) { this._hush = now + 2500; this._say(pick(NEWS[o.news])); }
+        if (o.say && this._comments) this._say(o.say, true);
+        else if (o.news && now > this._hush) { this._hush = now + (this._chatter === 'jarang' ? 30000 : 2500); if (this._chatter !== 'jarang' || !QUIET.has(o.news)) this._tell(o.news); }
         if (this._bubble.visible) {
             const b = this._bounds(), bw = this._bubble.get_preferred_width(-1)[1];
-            this._bubble.set_position(Math.round(Math.max(b.x + 6, Math.min(b.x + b.width - bw - 6, o.at[0] - bw / 2))), Math.round(o.at[1] > b.y + 110 ? o.at[1] - 100 : o.at[1] + 75));
+            this._bubble.set_position(Math.round(Math.max(b.x + 6, Math.min(b.x + b.width - bw - 6, at[0] - bw / 2))), Math.round(at[1] > b.y + 110 + this._bubble.height ? at[1] - 62 - this._bubble.height : at[1] + 75));
         }
     }
 
-    _say(text) { this._bubble.text = text; this._bubble.show(); this._mute = GLib.get_monotonic_time() / 1000 + 3000; }
+    // must: jawaban untuk pengguna, tetap tampil walau Veno disuruh diam.
+    _say(text, must = false) {
+        if (this._signed || this._chatter === 'diam' && !must) return; // tanda "mouse dipakai" tidak boleh tertutup celetukan
+        this._bubble.text = text.length > 160 ? `${text.slice(0, 157)}…` : text;
+        this._bubble.show();
+        this._mute = GLib.get_monotonic_time() / 1000 + 2400 + 45 * Math.min(160, text.length);
+    }
+    // Tulisan yang menetap di tubuh Veno sampai diganti null.
+    _sign(text) {
+        this._signed = text;
+        if (!this._bubble) return;
+        if (!text) { this._bubble.hide(); return; }
+        this._bubble.clutter_text.set_markup(`${GLib.markup_escape_text(text, -1)}\n<span size="x-small" weight="normal">Super+Alt+Esc = stop</span>`);
+        this._bubble.show();
+    }
+    _tell(key) { const text = line(this._lang, key, this._voice); if (text) this._say(text); } // gaya singkat mendiamkan celetukan
     _notify(text) { Main.notify('Veno', text); }
 
-    _windows() { return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, global.workspace_manager.get_active_workspace()); }
+    _windows() { return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, global.workspace_manager.get_active_workspace()).filter(solid); }
 
     // Kursor teks bergeser sedikit di baris yang sama berarti sedang mengetik.
     _caret(x, y, h) {
@@ -197,7 +251,7 @@ export default class SymbioteExtension extends Extension {
         const same = l && Math.abs(l.y - y) < 4 && Math.abs(l.at - x) < 90;
         if (same && l.at === x) return;
         this._line = same ? {x: Math.min(l.x, x), y, at: x} : {x, y, at: x};
-        if (same && h > 4) this._do('typed', {x: this._line.x, y, w: x - this._line.x, h});
+        if (same && h > 4) this._do('typed', this._in({x: this._line.x, y, w: x - this._line.x, h}));
     }
 
     _press(e) {
@@ -211,7 +265,7 @@ export default class SymbioteExtension extends Extension {
     _motion(e) {
         if (!this._grab) return Clutter.EVENT_PROPAGATE;
         const [x, y] = e.get_coords();
-        if (!this._moved && Math.hypot(x - this._from[0], y - this._from[1]) > 6) { this._moved = true; this._do('sleep', false); this._do('grab', ...this._from); }
+        if (this._draggable && !this._moved && Math.hypot(x - this._from[0], y - this._from[1]) > 6) { this._moved = true; this._do('sleep', false); this._do('grab', ...this._from.map(v => v / this._size)); }
         return Clutter.EVENT_STOP;
     }
 
@@ -219,23 +273,32 @@ export default class SymbioteExtension extends Extension {
         if (!this._grab) return Clutter.EVENT_PROPAGATE;
         this._grab.dismiss(); this._grab = null;
         this._was = false;
-        if (this._moved) this._do('release'); else this._openCommand();
+        if (this._moved) this._do('release'); else this._openApp();
         return Clutter.EVENT_STOP;
     }
 
+    // Jendela Veno: obrolan, tugas, dan pengaturan. Bila belum terpasang, kotak perintah lama yang muncul.
+    _openApp() {
+        const app = Shell.AppSystem.get_default().lookup_app(`${APP}.desktop`);
+        if (app) app.activate(); else this._openCommand();
+    }
+
+    // Hasil: dialognya terbuka atau tidak.
     _showDialog(build) {
-        if (this._stopped || this._dialog) return;
+        if (this._stopped || this._dialog) return false;
         const d = new ModalDialog.ModalDialog({destroyOnClose: true});
         this._dialog = d;
         d.connect('closed', () => { if (this._dialog === d) this._dialog = null; });
         build(d);
-        if (!d.open()) { d.destroy(); this._dialog = null; }
+        if (d.open()) return true;
+        d.destroy(); this._dialog = null;
+        return false;
     }
 
     _openCommand() {
         this._showDialog(d => {
             const box = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
-            const entry = new St.Entry({style_class: 'symbiote-entry', hint_text: 'Apa yang harus kita lakukan?', can_focus: true});
+            const entry = new St.Entry({style_class: 'symbiote-entry', hint_text: this._voice === 'kita' ? 'Apa yang harus kita lakukan?' : 'Apa yang harus dikerjakan?', can_focus: true});
             const hint = new St.Label({style_class: 'symbiote-hint', text: HELP});
             hint.clutter_text.line_wrap = true;
             box.add_child(new St.Label({style_class: 'symbiote-title', text: 'Veno'}));
@@ -243,7 +306,7 @@ export default class SymbioteExtension extends Extension {
             d.contentLayout.add_child(box);
             const run = () => {
                 const c = parseCommand(entry.get_text());
-                if (!c) { hint.text = `Hah? Kita tidak paham. Contoh: ${HELP}`; this._do('feel', 'bingung', 2.5); return; }
+                if (!c) { hint.text = `${line(this._lang, 'bingung', this._voice)} Contoh: ${HELP}`; this._do('feel', 'bingung', 2.5); return; }
                 d.close();
                 this.dispatch(c);
             };
@@ -254,12 +317,12 @@ export default class SymbioteExtension extends Extension {
     }
 
     // Tentakel dulu, aksinya saat menyentuh. Kalau tubuhnya tidak menjawab, aksi tetap dijalankan.
-    _task(name, target, run) {
+    _task(name, target, run, fail = null) {
         if (this._hidden) { run(); return; } // tak terlihat: langsung kerjakan
         const id = this._next++;
         const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => { this._finish(id, true); return GLib.SOURCE_REMOVE; });
-        this._tasks.set(id, {run, timer});
-        this._do(name, id, ...target);
+        this._tasks.set(id, {run, timer, fail});
+        this._do(name, id, ...target.map(v => typeof v === 'number' ? v / this._size : this._in(v)));
     }
 
     _finish(id, late = false) {
@@ -267,62 +330,107 @@ export default class SymbioteExtension extends Extension {
         if (!t) return;
         this._tasks.delete(id);
         if (!late) GLib.source_remove(t.timer);
-        try { t.run(); } catch (e) { logError(e, 'Veno'); this._notify('Aksi gagal dijalankan.'); }
+        try { t.run(); } catch (e) { logError(e, 'Veno'); t.fail?.('Aksinya gagal dijalankan.'); this._notify('Aksi gagal dijalankan.'); }
     }
 
-    dispatch(c) {
-        if (this._stopped) return;
-        const b = this._bounds(), lost = text => { this._do('feel', 'bingung', 2.5); this._say(text); };
-        if (c.type === 'sleep') { this._do('sleep', true); this._say('Jangan ganggu kita.'); }
-        else if (c.type === 'wake') { this._do('sleep', false); this._say('Kita bangun.'); }
+    // done(berhasil, keterangan) dipanggil sekali, saat aksinya benar-benar selesai atau batal.
+    dispatch(c, done = () => {}) {
+        if (this._stopped) return done(false, 'Veno sedang dihentikan.');
+        const no = text => done(false, text);
+        const b = this._bounds(), lost = text => { this._do('feel', 'bingung', 2.5); this._say(text, true); done(false, text); };
+        if (c.type === 'sleep') { this._do('sleep', true); this._tell('tidur'); done(true, 'Veno tidur.'); }
+        else if (c.type === 'wake') { this._do('sleep', false); this._tell('bangun'); done(true, 'Veno bangun.'); }
         else if (c.type === 'open') {
-            const app = this._findApp(c.query);
-            if (!app) return lost(`Aplikasi "${c.query}" tidak ada.`);
-            this._say('Kita muntahkan.');
-            this._task('strike', [b.x + b.width / 2, b.y + b.height / 2], () => app.activate());
+            const app = this._findApp(c.query), spare = app ? null : this._spareApp(c.query);
+            if (!app && !spare) return lost(`Aplikasi "${c.query}" tidak ada.`);
+            this._tell('buka');
+            this._task('strike', [b.x + b.width / 2, b.y + b.height / 2], () => this._launch(app, spare, !!c.fresh, done), no);
         } else if (c.type === 'workspace') {
             const wm = global.workspace_manager, now = wm.get_active_workspace_index(), i = c.index ?? now + (c.dir === 'next' ? 1 : -1);
             const ws = i >= 0 && i < wm.n_workspaces ? wm.get_workspace_by_index(i) : null;
             if (!ws) return lost('Workspace itu tidak ada.');
-            this._task('strike', [i < now ? b.x + 8 : b.x + b.width - 8, b.y + b.height / 2], () => ws.activate(global.get_current_time()));
+            this._task('strike', [i < now ? b.x + 8 : b.x + b.width - 8, b.y + b.height / 2], () => { ws.activate(global.get_current_time()); done(true, `Sekarang di workspace ${i + 1}.`); }, no);
         } else {
             const w = this._findWindow(c.query);
             if (!w) return lost('Jendela itu tidak ada.');
-            if (c.type === 'close') return this._confirmClose(w);
-            this._say(pick(['Kemari.', 'Kita tarik ke depan.']));
-            this._watch(w, 'seize', b => [b], () => Main.activateWindow(w));
+            if (c.type === 'close') return this._confirmClose(w, done);
+            this._tell('tarik');
+            this._watch(w, 'seize', b => [b], () => { Main.activateWindow(w); done(true, `Jendela "${w.get_title()}" sekarang di depan.`); }, no);
         }
     }
 
     // Tugas pada sebuah jendela; batal bila jendelanya keburu hilang.
-    _watch(win, name, target, run) {
+    _watch(win, name, target, run, fail = null) {
         let gone = false;
         const id = win.connect('unmanaged', () => { gone = true; });
         const r = win.get_frame_rect(), box = {x: r.x, y: r.y, width: r.width, height: r.height};
-        this._task(name, target(box), () => { if (gone) return; win.disconnect(id); run(); });
+        this._task(name, target(box), () => { if (gone) { fail?.('Jendelanya keburu tertutup.'); return; } win.disconnect(id); run(); }, fail);
     }
 
-    _confirmClose(win) {
-        let gone = false;
+    _confirmClose(win, done) {
+        let gone = false, yes = false;
         const id = win.connect('unmanaged', () => { gone = true; });
-        this._showDialog(d => {
+        const shown = this._showDialog(d => {
             d.contentLayout.add_child(new St.Label({style_class: 'symbiote-title', text: 'Tutup jendela ini?'}));
             d.contentLayout.add_child(new St.Label({text: win.get_title() ?? 'Tanpa judul'}));
-            d.connect('closed', () => { if (!gone) win.disconnect(id); });
+            d.connect('closed', () => { if (!gone) win.disconnect(id); if (!yes) done(false, 'Pengguna membatalkan penutupan jendela.'); });
             d.setButtons([
                 {label: 'Batal', action: () => d.close(), key: Clutter.KEY_Escape, default: true},
                 {label: 'Tutup', action: () => {
+                    yes = true;
                     d.close();
-                    if (gone) return;
-                    this._say(pick(['Kita remukkan.', 'Kita lapar. Jendela ini milik kita.']));
-                    this._watch(win, 'seize', b => [b], () => this._watch(win, 'strike', b => [b.x + b.width - 20, b.y + 18], () => win.delete(global.get_current_time())));
+                    if (gone) return done(false, 'Jendelanya sudah tertutup.');
+                    this._tell('remuk');
+                    const no = text => done(false, text);
+                    this._watch(win, 'seize', b => [b], () => this._watch(win, 'strike', b => [b.x + b.width - 20, b.y + 18], () => { win.delete(global.get_current_time()); done(true, 'Permintaan tutup sudah dikirim ke jendelanya.'); }, no), no);
                 }},
             ]);
         });
+        if (!shown) { if (!gone) win.disconnect(id); done(false, 'Ada dialog lain yang sedang terbuka.'); }
     }
 
+    // Laporannya baru dikirim setelah jendelanya sungguh muncul, dan menyebut apa adanya bila yang muncul jendela lama.
+    _launch(app, spare, fresh, done) {
+        const name = app?.get_name() ?? spare.get_name(), old = app?.get_windows() ?? [], front = global.display.focus_window;
+        let wait = 0, made = 0;
+        const end = (ok, text) => { if (!wait) return; GLib.source_remove(wait); wait = 0; global.display.disconnect(made); done(ok, text); };
+        const say = (w, how) => `${how}: "${w.get_title() || name}" (nomor ${w.get_id()}).`;
+        made = global.display.connect_after('window-created', (_d, w) => {
+            // Judul dan pemiliknya baru diketahui sesaat setelah jendelanya dibuat.
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => { if (wait && w.get_compositor_private() && !w.is_override_redirect() && (!app || !app.get_windows().length || app.get_windows().includes(w))) end(true, say(w, `Jendela baru ${name} terbuka`)); return GLib.SOURCE_REMOVE; });
+        });
+        wait = GLib.timeout_add(GLib.PRIORITY_DEFAULT, old.length && !fresh ? 1500 : 15000, () => {
+            const now = global.display.focus_window;
+            end(true, old.length ? now && now !== front && old.includes(now) ? say(now, `${name} sudah terbuka sebelumnya; jendela lamanya sekarang di depan`) : `${name} sudah terbuka sebelumnya dan tidak ada jendela baru yang muncul.` : `${name} sudah dijalankan, tetapi jendelanya belum muncul.`);
+            return GLib.SOURCE_REMOVE;
+        });
+        try {
+            if (spare) spare.launch([], global.create_app_launch_context(0, -1));
+            else if (fresh && old.length && app.can_open_new_window()) app.open_new_window(-1);
+            else app.activate();
+        } catch (e) { logError(e, 'Veno'); end(false, `${name} gagal dijalankan: ${e.message}`); }
+    }
+
+    // Pintasan lama di folder pribadi bisa menutupi aplikasi yang sebenarnya terpasang; cari yang programnya masih ada.
+    _spareApp(q) {
+        for (const dir of GLib.get_system_data_dirs()) {
+            let list;
+            try { list = Gio.File.new_for_path(`${dir}/applications`).enumerate_children('standard::name', 0, null); } catch { continue; }
+            for (let i; (i = list.next_file(null));) {
+                if (!i.get_name().endsWith('.desktop')) continue;
+                let app = null;
+                try { app = GioUnix.DesktopAppInfo.new_from_filename(`${dir}/applications/${i.get_name()}`); } catch { /* programnya tidak ada */ }
+                if (app?.should_show() && [app.get_name(), app.get_id() ?? i.get_name()].some(n => n?.toLowerCase().includes(q))) return app;
+            }
+        }
+        return null;
+    }
+
+    // Judul, nama aplikasi, atau nomor jendela dari daftarnya.
     _findWindow(q) {
-        const all = global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null);
+        const all = global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(solid), id = /^#(\d+)$|^(\d{3,})$/.exec(q ?? '')?.slice(1).find(Boolean);
+        const exact = id && all.find(w => String(w.get_id()) === id);
+        if (exact) return exact;
         if (!q) return global.display.focus_window ?? this._windows()[0] ?? null;
         const tracker = Shell.WindowTracker.get_default();
         return all.find(w => [w.get_title(), w.get_wm_class(), tracker.get_window_app(w)?.get_name()]
