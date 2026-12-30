@@ -24,3 +24,13 @@ export function route(from, to, {size = 30, rand = Math.random} = {}) {
     };
     return {ms, at: t => spot(t).map((v, i) => Math.max(Math.min(from[i], to[i], 2), v))}; // tidak menyentuh pojok panas di tepi layar
 }
+
+// Letak gelembung ucapan. prop: sisi benda yang sedang diperagakan tubuhnya (-1 di atas, 1 di bawah, 0 tidak ada); gelembungnya selalu di sisi lain.
+export function signAt([x, y], w, h, b, prop = 0) {
+    const fit = (v, from, size, own) => Math.max(from + 6, Math.min(from + size - own - 6, v)), up = y - 62 - h, down = y + 75;
+    const above = up >= b.y + 6, below = down + h + 10 <= b.y + b.height, spot = v => [Math.round(fit(x - w / 2, b.x, b.width, w)), Math.round(v)];
+    if (prop <= 0 && below) return spot(down);
+    if (prop >= 0 && above) return spot(up);
+    if (!prop) return spot(fit(down, b.y, b.height, h));
+    return [Math.round(x + 75 + w <= b.x + b.width - 6 ? x + 75 : Math.max(b.x + 6, x - 75 - w)), Math.round(fit(y - h / 2, b.y, b.height, h))]; // tidak muat di sisi lain: di samping badannya
+}

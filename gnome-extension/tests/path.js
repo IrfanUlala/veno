@@ -1,6 +1,6 @@
 // Jalankan: gjs -m gnome-extension/tests/path.js
 import System from 'system';
-import {route} from '../symbiote@venoslime/path.js';
+import {route, signAt} from '../symbiote@venoslime/path.js';
 import {Reach, press, vineAt} from '../preview/reach.js';
 
 let bad = 0, n = 0;
@@ -86,6 +86,14 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
         ok(slid < .01, `titik yang menempel tetap di tempatnya ${k} (${slid.toFixed(2)} px)`); ok(fell < 60, `sulurnya mengejar ujung tulisan ${k} (tertinggal ${fell.toFixed(0)} px)`);
         ok(!loose, `tidak ada sulur yang melayang lepas ${k} (${loose})`); ok(jump < 40, `panjangnya tidak melompat ${k} (${jump.toFixed(0)} px)`);
     }
+}
+// Gelembung ucapan tidak pernah menutupi badan atau benda yang sedang diperagakan, dan selalu di dalam layar
+const box = {x: 0, y: 30, width: 1000, height: 700};
+for (const x of [5, 200, 500, 995]) for (const y of [40, 100, 160, 400, 650, 725]) for (const prop of [-1, 0, 1]) {
+    const w = 150, h = 45, [l, t] = signAt([x, y], w, h, box, prop), name = `gelembung ${x},${y},${prop}: ${l},${t}`;
+    ok(l >= 0 && l + w <= 1000 && t >= 30 && t + h <= 730, `${name} di dalam layar`);
+    if (prop) ok(prop < 0 ? t >= y - 54 : t + h <= y + 54, `${name} tidak menutupi bendanya`);
+    ok(l > x + 40 || l + w < x - 40 || t > y + 40 || t + h < y - 40, `${name} tidak menutupi badannya`);
 }
 print(bad ? `${bad} dari ${n} gagal` : `path: ${n} lulus`);
 System.exit(bad ? 1 : 0);

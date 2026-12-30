@@ -77,6 +77,7 @@ async function main() {
         r = await call('jalankan_latar', {perintah: dev, alasan: 'uji', buka: true}); const at = `http://localhost:${port}/`, web = Number(/Nomor (\d+)/.exec(r.text)?.[1]);
         ok(r.ok && !asked.length && r.text.includes(`${at} menjawab dengan kode 200`), `server siap tanpa bertanya: ${r.text}`); eq(desktop.log.filter(l => l.url).map(l => l.url), [at], 'dibuka sekali di peramban');
         ok((await call('lihat_latar', {nomor: web, halaman: '/tidak-ada'})).text.includes('kode 404') && !(await call('lihat_latar', {nomor: web, halaman: '@jahat.id/'})).ok, 'halaman lain diperiksa, hanya di server itu');
+        r = await call('lihat_halaman', {nomor: web, halaman: '/tidak-ada'}); ok(!r.ok && r.text.includes('404') && !(await call('lihat_halaman', {nomor: web, halaman: '@jahat.id/'})).ok && !(await call('lihat_halaman', {nomor: 999})).ok, 'yang dipotret hanya halaman yang ada di server itu');
         r = await cmd(`curl -s -m 2 ${at}`); ok(!asked.length && r.text.includes('lihat_latar'), `curl yang terkurung diarahkan: ${r.text}`);
         await call('hentikan_latar', {nomor: web}); ctx.asked = 'rapikan kodenya';
         ok((await call('jalankan_latar', {perintah: dev, alasan: ''})).ok && !asked.length, 'menyalakan lagi yang sama tidak ditanyakan'); stopAll();

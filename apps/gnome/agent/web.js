@@ -36,7 +36,7 @@ const inner = a => a.is_loopback || a.is_site_local || a.is_link_local || a.is_a
 async function outside(url, cancel) {
     const host = hostOf(url), direct = Gio.InetAddress.new_from_string(host.replace(/^\[|\]$/g, ''));
     const all = direct ? [direct] : await Gio.Resolver.get_default().lookup_by_name_async(host, cancel);
-    if (!all.length || all.some(inner)) throw new Error('Alamat di komputer ini atau jaringan lokal tidak bisa dibaca dengan alat ini.');
+    if (!all.length || all.some(inner)) throw new Error('Alamat di komputer ini atau jaringan lokal tidak bisa dibaca dengan alat ini. Untuk server dari "jalankan_latar" pakai "lihat_halaman" (tampilannya) atau "lihat_latar" (jawabannya).');
 }
 
 // Hasil pencarian lewat halaman perantara yang menuliskan situs tujuannya; langsung diteruskan ke sana.

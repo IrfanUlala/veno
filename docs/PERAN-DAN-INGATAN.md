@@ -699,3 +699,16 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Letak widget:** `places()` di `window.js` mengirim nama dan letaknya lewat metode D-Bus `Places`, hanya bila berubah. Isi teks tidak dikirim.
 - **Mengalah:** saat pengguna mengetik, saat tubuhnya dipakai mengklik, dan saat jendela Veno tertutup jendela lain atau diciutkan. Kartu izin dan tombol kirim tidak ditutupi. Dengan baterai ia tetap di sarang.
 - **Obrolan umum** sekarang juga ditonton tubuh di desktop.
+
+## 38. Berputar tanpa hasil, dan alat yang kurang (2026-12-30, branch `tampilan-lapor-alat-kurang`)
+
+**Temuan pengguna:** sesi "jalankan server dev dan periksa tampilannya" bolak-balik 35 putaran (814 rb token masuk) tanpa hasil, dan tulisan "gw pake mouse lu" menutupi balon berpikir.
+
+- **Penyebab putarannya:** isi layar lama dipotong menjadi 200 huruf pertama, yang isinya tombol peramban, jadi modelnya lupa apa yang sudah dibaca lalu menggulir ulang dari atas. Tidak ada alat untuk melihat halaman lokal seutuhnya. Penjaga putaran hanya menghitung kegagalan, padahal semua langkahnya "berhasil".
+- **`lihat_halaman` (`jobs.js`):** memotret halaman dari server `jalankan_latar` dengan peramban tersembunyi berprofil kosong, layar lebar atau ponsel, per potongan 1500 piksel. Layar dan mouse pengguna tidak dipakai. Firefox memotret seutuh halamannya; Chrome hanya 2600 piksel pertama.
+- **Isi layar lama (`gist` di `agent.js`):** yang dibuang daftar tombolnya, tulisannya tetap dibawa.
+- **Penjaga (`Guard._circle`):** layar yang persis sama dilihat berulang: diperingatkan pada pengulangan kedua, ditahan sesudah yang kelima, lalu modelnya diminta menutup dengan laporan. Tugasnya dicatat `berputar` dan langsung muncul di "Perbaikan Veno".
+- **Alat yang kurang (`wants.js`):** petunjuk dasar meminta modelnya mencatat alat yang tidak ada lewat `lapor_kurang`. Laporannya tampil di "Perbaikan Veno" dengan tombol Tambahkan, yang menjalankan bengkel seperti perbaikan biasa. `/perbaiki` tanpa isi membuka daftar yang sama. Tidak ada yang dibuat tanpa persetujuan.
+- **Kegagalan kecil:** jendela yang tidak disebut berarti yang terakhir dilihat; `minus` dan `plus` dikenal.
+- **Gelembung (`signAt` di `path.js`):** selalu di sisi lain dari benda yang diperagakan, atau di samping badannya bila tidak muat.
+- **Belum dicoba:** tugas yang sama dengan model sungguhan, dan penambahan alat lewat bengkel dari awal sampai terpasang.

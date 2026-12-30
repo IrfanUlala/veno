@@ -28,6 +28,7 @@ import {relabel} from './agent/import.js';
 import {stopAll} from './agent/jobs.js';
 import {Lessons} from './agent/lessons.js';
 import {Links} from './agent/links.js';
+import {Wants} from './agent/wants.js';
 import {Recall} from './agent/recall.js';
 import {Schedule} from './agent/schedule.js';
 import {Skills} from './agent/skills.js';
@@ -61,6 +62,7 @@ export class VenoWindow {
         this.trail = data ? `${data}/jejak` : null; // potret folder kerja, untuk melihat dan mengembalikan perubahan
         this.recall = data ? new Recall(settings, data) : null;
         this.schedule = new Schedule(data ? `${data}/jadwal.json` : null);
+        this.wants = new Wants(data ? `${data}/kurang.json` : null);
         this.links = new Links(this);
         this.lessons = new Lessons(data ? `${data}/pelajaran.json` : null);
         this.briefs = new Briefs(data ? `${data}/proyek` : null, chats);

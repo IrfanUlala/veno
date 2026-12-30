@@ -5,7 +5,9 @@ import {sleep} from './run.js';
 export const STATUS = ['belum', 'jalan', 'selesai', 'batal'];
 const REFUSED = /^Pengguna menolak/;
 // Alat yang hanya melihat. Keberhasilannya tidak mengubah keadaan, jadi tidak membuat langkah yang gagal layak diulang.
-export const READ = /^(rencana|alat_lain|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|pakai_folder|selidiki|lihat_github)$/;
+export const READ = /^(rencana|alat_lain|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|pakai_folder|selidiki|lihat_github|lihat_halaman|periksa_diri|lapor_kurang)$/;
+// Alat yang hasilnya isi jendela. Bila yang terlihat itu-itu lagi, modelnya sedang berputar walau setiap langkahnya "berhasil".
+const EYES = /^(lihat_jendela|gulir|tekan|perbesar|beruntun)$/, HANDS = /^(klik|ketik)$/, WARN = 2, HALT = 5;
 
 export const open = plan => (plan ?? []).filter(s => s.status === 'belum' || s.status === 'jalan');
 export const planText = plan => plan.map((s, i) => `${i + 1}. [${s.status}] ${s.isi}${s.bukti ? ` (${s.status === 'batal' ? 'alasan' : 'bukti'}: ${s.bukti})` : ''}`).join('\n');
@@ -58,18 +60,38 @@ export const prove = ({files, failed, unseen}) => `[Pemeriksaan otomatis Veno, b
     : unseen ? `Gambar ini kamu buat tetapi belum kamu lihat: ${unseen.join(', ')}. Buka dengan "baca_berkas", lalu cocokkan dengan yang diminta: apakah benda yang disebut memang terlihat, dan tidak ada yang terpotong atau bertumpuk. Perbaiki yang tidak cocok, buat lagi, dan lihat lagi. Bila tidak bisa dilihat, katakan terus terang.`
     : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan sekarang tes yang terkait dengan berkas itu saja; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
 
+const CIRCLING = 'Tidak dijalankan: kamu berputar-putar melihat layar yang sama tanpa hasil baru. Berhenti melihat layar. Laporkan temuanmu sejauh ini, atau pakai alat yang lain.';
+export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu berputar-putar tanpa hasil baru. Jangan memanggil alat lagi. Tulis laporan untuk pengguna sekarang: apa yang sudah kamu temukan, apa yang belum bisa diperiksa, dan kenapa. Jangan menyebut pemeriksaan otomatis ini.';
+
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.check = null; this.most = 0; this.turned = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.check = null; this.most = 0; this.turned = false; this.dizzy = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
-    reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); }
+    reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this._fresh(); }
+    _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
 
     // Hasil: alasan langkah ini tidak dijalankan, atau null.
     before(name, args) {
         const key = `${name} ${JSON.stringify(args)}`;
         if (this.refused.has(key)) return 'Pengguna sudah menolak langkah yang persis sama ini. Jangan diulang; tanyakan maunya apa.';
         if ((this.failed.get(key) ?? 0) >= 2) return 'Tidak dijalankan: langkah yang persis sama sudah gagal dua kali tanpa ada yang berubah. Susun ulang rencananya dengan cara lain, atau laporkan apa yang menghalangi.';
+        if (this.rounds >= HALT && EYES.test(name) && !(args?.tunggu > 0)) { this.blocked++; return CIRCLING; }
         return null;
+    }
+    // circled: sempat berputar di layar yang sama. lost: tetap memaksa walau sudah dihentikan.
+    get circled() { return this.dizzy; }
+    get lost() { return this.blocked >= 3; }
+    // Hasil: peringatan bila layar yang persis sama sudah berkali-kali dilihat, atau kosong. Menunggu dengan "tunggu" tidak dihitung.
+    _circle(name, args, r) {
+        const eyes = EYES.test(name), at = r.text?.indexOf('Jendela #') ?? -1;
+        if (!eyes && !HANDS.test(name)) { if (!READ.test(name) && !(name === 'jalankan' && looking(args.perintah ?? ''))) this._fresh(); return ''; }
+        if (args?.tunggu > 0) return '';
+        const key = at < 0 ? null : `${!!r.image} ${r.text.slice(at)}`, old = this.views.has(key);
+        if (key) this.views.add(key);
+        if (!old) { if (!eyes) { this.rounds = 0; this.blocked = 0; } return ''; }
+        if (!eyes || ++this.rounds < WARN) return '';
+        this.dizzy = true;
+        return `\n(Layar ini sudah pernah kamu lihat persis sama, ${this.rounds} kali berulang. Jangan mengulang dari awal. Tulis sekarang apa yang sudah kamu temukan, lalu ganti cara atau selesaikan. Bila alatnya memang kurang, catat dengan "lapor_kurang".)`;
     }
 
     // Hasil: teks untuk modelnya, dengan peringatan bila alat yang sama terus gagal.
@@ -81,7 +103,7 @@ export class Guard {
             if (name !== 'rencana') this.worked = true;
             this.streak.delete(name);
             if (!READ.test(name)) this.failed.clear();
-            return r.text;
+            return r.text + this._circle(name, args, r);
         }
         if (REFUSED.test(r.text)) { this.refused.add(key); return r.text; }
         this.failed.set(key, (this.failed.get(key) ?? 0) + 1);
@@ -111,7 +133,7 @@ export class Guard {
         return this.unseen.size ? {unseen: [...this.unseen].slice(-6)} : null;
     }
     // Modelnya tampak macet: patut ditawari model lain.
-    get stuck() { return this.most >= 3 || !!this.check && !this.check.ok; }
+    get stuck() { return this.dizzy || this.most >= 3 || !!this.check && !this.check.ok; }
 
     // selesai: semua langkah berbukti dan aksi terakhirnya berhasil. sebagian: ada yang dibatalkan, ditolak, atau tertinggal.
     // bertanya: berhenti untuk menunggu jawaban pengguna.

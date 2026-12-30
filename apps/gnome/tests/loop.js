@@ -9,7 +9,7 @@ import {FakeKeyring} from '../keys.js';
 import {PROVIDERS, parseCustoms} from '../providers.js';
 import {Store} from '../store.js';
 import {Activity} from '../agent/activity.js';
-import {Agent, fit, mend} from '../agent/agent.js';
+import {Agent, fit, gist, mend} from '../agent/agent.js';
 import {Chats, newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {Guard, asks, checkPlan, useText} from '../agent/loop.js';
@@ -66,6 +66,15 @@ async function main() {
     const old = checkPlan([step('a', 'jalan'), step('b', 'belum')], null).plan;
     ok(checkPlan([step('a', 'jalan')], old, {strict: true}).why.includes('"b"') && checkPlan([step('a', 'jalan')], old).plan, 'langkah yang hilang');
 
+    // Berputar di layar yang sama walau semua langkahnya berhasil
+    const eye = new Guard(), view = (t, image) => ({ok: true, text: `Sudah digulir. Isinya sekarang:\nJendela #1 "x"\n${t}`, ...image ? {image} : {}}), roll = {arah: 'bawah'};
+    for (let i = 0; i < 9; i++) ok(eye.after('gulir', roll, view(`bagian ${i}`)).endsWith(`bagian ${i}`), 'menggulir halaman panjang bukan berputar');
+    ok(!eye.after('lihat_jendela', {}, view('bagian 1')).includes('persis sama') && eye.after('gulir', roll, view('bagian 2')).includes('lapor_kurang') && eye.circled && eye.stuck, 'diperingatkan');
+    for (let i = 3; i < 6; i++) eye.after('gulir', roll, view(`bagian ${i}`));
+    ok(!eye.before('lihat_jendela', {tunggu: 5}) && !eye.before('klik', {nomor: 1}) && !eye.lost && [1, 2, 3].every(() => eye.before('gulir', roll)) && eye.lost, 'dihentikan; menunggu dan mengklik tetap boleh');
+    eye.after('klik', {nomor: 1}, view('halaman baru')); ok(!eye.before('gulir', roll) && !eye.lost, 'layar baru: boleh melihat lagi');
+    ok(gist('Sudah digulir.\nJendela #1 "x"\n[1] tombol "Close"\n# Judul\nIsi') === 'Jendela #1 "x"\n# Judul\nIsi\n… (daftar unsur lamanya dibuang)', 'yang tersisa dari layar lama adalah tulisannya');
+
     // Kegagalan berulang dan penolakan
     const g = new Guard(), bad = {ok: false, text: 'x'}, good = {ok: true, text: 'y'};
     g.after('klik', {nomor: 1}, bad); ok(!g.before('klik', {nomor: 1}), 'sekali gagal masih boleh');
@@ -104,6 +113,11 @@ async function main() {
     replies.push(calls('buka_aplikasi', {nama: 'x'}), calls('buka_aplikasi', {nama: 'x'}), says('Baik.')); t.log.length = 0;
     await t.agent.send(c, 'buka x', t.ui);
     ok(c.state === 'sebagian' && t.log.filter(l => l[0] === 'izin').length === 1, 'yang ditolak tidak ditanyakan dua kali dan tidak dilaporkan selesai');
+
+    // Tugas yang berputar: diminta menutup dengan laporan, dan tercatat supaya bisa diperbaiki
+    c = newChat('chat'); for (let i = 0; i < 9; i++) replies.push(calls('lihat_jendela', {jendela: 'Peta'})); replies.push(says('Yang terlihat hanya peta.'));
+    eq(await t.agent.send(c, 'periksa peta', t.ui), 'Yang terlihat hanya peta.', 'ditutup dengan laporan');
+    ok(c.messages.some(m => m.auto && m.text.includes('berputar-putar')) && !replies.length && t.desktop.log.filter(l => l.look).length === 6, 'enam kali melihat, sisanya ditahan');
 
     c = newChat('chat'); t.settings.set_boolean('allow-open', true);
     replies.push(calls('buka_aplikasi', {nama: 'x'}), says('x terbuka. Berikutnya y.'), calls('buka_aplikasi', {nama: 'y'}), says('Keduanya terbuka.'));

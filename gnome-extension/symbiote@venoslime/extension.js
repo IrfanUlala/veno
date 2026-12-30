@@ -14,6 +14,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Host} from './host.js';
 import {Bridge, solid} from './bridge.js';
 import {parseCommand} from './commands.js';
+import {signAt} from './path.js';
 import {LINES, line} from './lines.js';
 
 const CORE = 56, NEST = 340;
@@ -260,7 +261,7 @@ export default class SymbioteExtension extends Extension {
         else if (o.news && now > this._hush) { this._hush = now + (this._chatter === 'jarang' ? 30000 : 2500); if (this._chatter !== 'jarang' || !QUIET.has(o.news)) this._tell(o.news); }
         if (this._bubble.visible) {
             const b = this._bounds(), bw = this._bubble.get_preferred_width(-1)[1];
-            this._bubble.set_position(Math.round(Math.max(b.x + 6, Math.min(b.x + b.width - bw - 6, at[0] - bw / 2))), Math.round(at[1] + 85 + this._bubble.height > b.y + b.height ? at[1] - 62 - this._bubble.height : at[1] + 75));
+            this._bubble.set_position(...signAt(at, bw, this._bubble.height, b, o.prop));
         }
     }
 

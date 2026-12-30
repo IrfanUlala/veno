@@ -66,8 +66,8 @@ export const COMMANDS = [
     }},
     {name: 'rangkuman', alias: ['detail'], about: 'Buka rangkuman, catatan, dan ingatan proyek ini', run: ({app, chat}) => { const f = homeOf(chat); if (!f) throw new Error('Percakapan ini tidak punya proyek.'); app.showProject(rootOf(f)); }},
     {name: 'import', alias: ['impor'], about: 'Bawa percakapan Claude Code ke Veno', run: ({app}) => { app.bringIn(); }},
-    {name: 'perbaiki', alias: ['fix', 'lapor'], about: 'Laporkan masalah Veno; Veno memperbaiki salinan kodenya', free: true, run: ({app}, keluhan) => {
-        if (!keluhan) throw new Error('Tulis masalahnya, misalnya /perbaiki tombol salin tidak bekerja.');
+    {name: 'perbaiki', alias: ['fix', 'lapor'], about: 'Laporkan masalah Veno, atau kosongkan untuk melihat yang bisa diperbaiki', free: true, run: ({app}, keluhan) => {
+        if (!keluhan) { app.care.showMends(); return; }
         const jejak = (app.activity?.list() ?? []).filter(e => e.hasil === 'gagal').slice(-8).map(e => `${e.waktu.slice(0, 16)} ${e.alat ?? 'satu pesan'}: ${e.sebab ?? 'tanpa keterangan'}`);
         app.care.fixing = app.care.fix({keluhan, jejak});
     }},

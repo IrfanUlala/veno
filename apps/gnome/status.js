@@ -20,7 +20,7 @@ export const STAGES = {
     salin: ['Menyiapkan salinan folder'],
 };
 const KIND = [
-    ['baca', /^(baca_(berkas|database|paket_video)|daftar_berkas|lihat_(latar|github)|pakai_skill|buka_dokumen)$/],
+    ['baca', /^(baca_(berkas|database|paket_video)|daftar_berkas|lihat_(latar|github|halaman)|pakai_skill|buka_dokumen)$/],
     ['cari', /^(cari_\w+|selidiki|baca_web)$/],
     ['tulis', /^((tulis|ubah|pindah|buang)_berkas|ingat|lupakan|simpan_skill)$/],
     ['perintah', /^(jalankan(_latar)?|hentikan_latar|kirim_git|buat_pr|panggil_api|pakai_alat)$/],

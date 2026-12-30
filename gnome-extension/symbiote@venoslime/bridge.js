@@ -32,13 +32,13 @@ const MAX = 2000, IDLE = 30 * 60, // detik tanpa dipakai sampai izin memakai kom
 // Teks yang masuk ke sini langsung menjadi perintah, jadi tiap ketikannya diperlihatkan dulu.
 const SHELLS = /ptyxis|terminal|console|kgx|konsole|kitty|alacritty|foot|wezterm|ghostty|tilix|xterm|terminator|warp/i, EDITORS = /code|codium|cursor|zed|jetbrains|idea|builder/i;
 const KEYS = {enter: 'Return', esc: 'Escape', escape: 'Escape', tab: 'Tab', backspace: 'BackSpace', delete: 'Delete', insert: 'Insert', spasi: 'space', space: 'space', atas: 'Up', up: 'Up', bawah: 'Down', down: 'Down', kiri: 'Left', left: 'Left',
-    kanan: 'Right', right: 'Right', home: 'Home', end: 'End', pageup: 'Page_Up', pagedown: 'Page_Down', ...Object.fromEntries(Array.from({length: 12}, (_, i) => [`f${i + 1}`, `F${i + 1}`]))};
+    kanan: 'Right', right: 'Right', home: 'Home', end: 'End', minus: '-', plus: '+', tambah: '+', equal: '=', slash: '/', comma: ',', period: '.', titik: '.', pageup: 'Page_Up', pagedown: 'Page_Down', ...Object.fromEntries(Array.from({length: 12}, (_, i) => [`f${i + 1}`, `F${i + 1}`]))};
 const MODS = {ctrl: 'Control_L', control: 'Control_L', shift: 'Shift_L', alt: 'Alt_L'};
 const CALM = new Set(['Up', 'Down', 'Left', 'Right', 'Home', 'End', 'Page_Up', 'Page_Down', 'Escape']);
 
 // "ctrl+shift+t" menjadi daftar tombol, atau teks penolakannya. Pintasan milik desktop tidak bisa ditekan.
 export function parseKeys(text) {
-    const parts = String(text).trim().toLowerCase().split(text.trim() === '+' ? /$^/ : /\s*\+\s*/), last = parts.pop(), mods = parts.map(p => MODS[p]);
+    const parts = String(text).trim().toLowerCase().split(text.trim() === '+' ? /$^/ : /\s*\+\s*(?!$)/), last = parts.pop(), mods = parts.map(p => MODS[p]);
     if (mods.includes(undefined)) return 'Gabungan tombolnya tidak dikenal. Contoh yang benar: "ctrl+l", "enter", "shift+tab".';
     const key = KEYS[last] ?? ([...last].length === 1 ? last : null);
     if (!key) return `Tombol "${last}" tidak dikenal.`;

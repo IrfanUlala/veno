@@ -12,7 +12,8 @@ import {FakeDesktop} from '../agent/desktop.js';
 import {checkup, reason, repeats, report} from '../agent/health.js';
 import {Recall} from '../agent/recall.js';
 import {Skills} from '../agent/skills.js';
-import {toolsFor, use} from '../agent/tools.js';
+import {prepare, toolsFor, use} from '../agent/tools.js';
+import {Wants, order} from '../agent/wants.js';
 
 let n = 0;
 const eq = (a, b, m) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); };
@@ -34,6 +35,18 @@ async function main() {
     const app = {settings, store, desktop, recall, skills: new Skills(settings, `${dir}/rumah`), activity};
     const ctx = {mode: 'work', folder: '/p/satu', settings, store, desktop, activity, app, skills: app.skills, session: {}, cancel: null, approve: async () => 'yes'}, call = (name, args) => use(name, args, ctx);
     settings.set_boolean('allow-work', true);
+
+    // Alat yang kurang: dilaporkan otaknya, digabung bila sama, dan bisa diabaikan
+    ok(!toolsFor(ctx).some(t => t.name === 'lapor_kurang') && !systemPrompt(ctx, '').includes('lapor_kurang'), 'tanpa catatan alatnya tidak ditawarkan');
+    let told = 0; app.wants = new Wants(`${data}/kurang.json`); app.wants.changed = () => told++;
+    ok(systemPrompt(ctx, '').includes('lapor_kurang') && !(await call('lapor_kurang', {alat: '--', guna: 'x'})).ok, 'model diberi tahu; yang kosong ditolak');
+    await call('lapor_kurang', {alat: 'Potret halaman', guna: 'Memotret halaman web.'}); await call('lapor_kurang', {alat: 'potret-halaman', guna: 'Memotret halaman web utuh.', kurang: 'Harus menggulir.'});
+    const [lack] = new Wants(`${data}/kurang.json`).open; eq([app.wants.items.length, lack.kali, lack.guna, told], [1, 2, 'Memotret halaman web utuh.', 2], 'yang sama digabung dan tersimpan');
+    ok(order(lack).keluhan.includes('potret-halaman') && order(lack).ingin === lack.id && !JSON.stringify(activity.list()).includes('Memotret'), 'menjadi permintaan perbaikan; isinya tidak masuk log');
+    app.wants.ignore(lack.id); await call('lapor_kurang', {alat: 'potret halaman', guna: 'x'}); eq([app.wants.open.length, app.wants.items.length], [0, 1], 'yang diabaikan tidak muncul lagi');
+    // Jendela yang tidak disebut
+    eq([prepare('alat_lain', {nama: 'lihat_jendela'}, ctx).args.jendela, prepare('tekan', {tombol: 'a'}, ctx).args.jendela ?? null], ['terakhir', null], 'melihat boleh tanpa menyebut jendela');
+    ctx.session.view = {id: '#7', isi: []}; eq(prepare('tekan', {tombol: 'a'}, ctx).args.jendela, '#7', 'menekan: jendela yang terakhir dilihat'); delete ctx.session.view;
 
     // Lingkup dan penggantian
     await call('ingat', {isi: 'Tinggal di Solo', jenis: 'anda'});
@@ -85,6 +98,7 @@ async function main() {
 
     // Kegagalan berulang dan pemeriksaan diri
     const at = d => new Date(Date.now() - d * 864e5).toISOString(), bad = (alat, d, m = {}) => ({waktu: at(d), tahap: 'selesai', alat, hasil: 'gagal', sebab: 'waktu habis', ...m}), good = (alat, d) => ({waktu: at(d), tahap: 'selesai', alat, hasil: 'berhasil'});
+    eq(repeats([{waktu: new Date().toISOString(), tahap: 'tugas', hasil: 'terhenti', sebab: 'berputar'}]).map(p => p.kali), [1], 'berputar cukup sekali');
     eq(repeats([bad('klik', 1), bad('klik', 2), bad('klik', 3), bad('ketik', 1), bad('gulir', 9), bad('gulir', 9), bad('gulir', 9), bad('tekan', 3), bad('tekan', 3), bad('tekan', 3), good('tekan', 1), good('tekan', 1), good('tekan', 1), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1})]).map(p => [p.alat, p.kali, p.sebab, p.daftar.length]), [['klik', 3, 'waktu habis', 3]], 'hanya yang berulang, baru, dan belum pulih');
     eq([reason('Tidak bisa menghubungi api.x'), reason('Berkasnya tidak ada.'), reason('hmm')], ['tidak tersambung', 'tidak ditemukan', 'lain'], 'jenis kesalahan');
     activity.kept.length = 0; ctx.mode = 'work'; await call('baca_berkas', {letak: 'rahasia-nama'}); ok(activity.kept.at(-1).sebab, 'jenis kesalahan tercatat');

@@ -155,7 +155,7 @@ function step(q) {
     grown = key; stirred = stir;
     if (veno.t > power) { power = veno.t + 10; battery = onBattery(); }
     Object.assign(reply, {
-        at: [veno.x, veno.y], sleeping: veno.sleeping, mode: veno.mode, battery,
+        at: [veno.x, veno.y], sleeping: veno.sleeping, mode: veno.mode, battery, prop: watcher.prop?.up ?? 0,
         calm: (veno.sleeping || veno.mode === 'nest' && !stir && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !tearing && !veno.lively,
         near: !!tearing || !!veno.nest && Math.hypot(pointer[0] - veno.nest.place(bounds).x, pointer[1] - veno.nest.place(bounds).y) < 420 && veno.nest.near(...pointer, bounds) < 14,
     });

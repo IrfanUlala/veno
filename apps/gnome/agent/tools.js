@@ -16,6 +16,7 @@ import * as project from './project.js';
 import * as recall from './recall.js';
 import * as scout from './scout.js';
 import * as upload from './upload.js';
+import * as wants from './wants.js';
 import {write} from './backup.js';
 import {computerGuide} from './guide.js';
 import {fix, linter, splice} from './mend.js';
@@ -38,7 +39,7 @@ const MAX = 40000;
 const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} huruf berikutnya dipotong` : t;
 
 // Kelompok alat di berkas lain. Masing-masing: tools(ctx), say (kalimat untuk pengguna), aim (sasaran untuk log), dan run.
-const MORE = [form, upload, recall, health, habit, links, files, jobs, git, scout, project];
+const MORE = [form, upload, recall, health, habit, wants, links, files, jobs, git, scout, project];
 const INSIDE = [files, jobs, git]; // bekerja di folder kerja
 // Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
 export const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
@@ -50,6 +51,16 @@ ASIDE.delete('pakai_alat');
 export const shown = ctx => toolsFor(ctx).filter(t => ctx.mode === 'work' && !ctx.scouting ? !ASIDE.has(t.name) : t.name !== 'alat_lain');
 // Membuka bungkus "alat_lain" dan membetulkan bentuk panggilannya. Hasil: {name, args, why?}
 export function prepare(name, args, ctx) {
+    const r = unwrap(name, args, ctx);
+    return {...r, args: aimed(r.name, r.args, ctx)};
+}
+// Jendela yang tidak disebut berarti jendela yang terakhir dilihat; untuk melihat, boleh juga yang terakhir dipakai pengguna.
+function aimed(name, args, {session}) {
+    if (!args || args.jendela || !/^(lihat_jendela|tekan|ketik|baca_formulir)$/.test(name)) return args;
+    const jendela = session?.view?.id ?? (/^(lihat|baca)/.test(name) ? 'terakhir' : null);
+    return jendela ? {...args, jendela} : args;
+}
+function unwrap(name, args, ctx) {
     const defs = toolsFor(ctx);
     if (name === 'alat_lain' && args?.nama) { name = args.nama; args = typeof args.isian === 'string' ? fix('alat_lain', args, defs).args.isian : args.isian ?? {}; }
     return fix(name, args, defs);
@@ -277,6 +288,7 @@ async function hands(name, args, ctx, {no, refused, act}) {
 // ctx: {mode, folder, settings, store, skills, desktop, cancel, activity, backups, run, model, session: {edits, places}, approve({title, detail, note, always}) → 'no' | 'yes' | 'always'}
 // Hasil: {ok, text, undo?, image?}
 export async function use(name, args, ctx) {
+    args = aimed(name, args, ctx);
     const {activity} = ctx, t0 = GLib.get_monotonic_time();
     const known = toolsFor(ctx).some(t => t.name === name), id = GLib.uuid_string_random().slice(0, 8);
     let izin = 'otomatis', begun = false;

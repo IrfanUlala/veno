@@ -296,7 +296,12 @@ async function pages({w, settings, keyring, activity, shot}) {
     ok(w.mend.tooltip_text === '1 masalah bisa diperbaiki' && inside().includes('klik: waktu habis') && !inside().includes('Sedang diperbaiki'), `popup perbaikan: ${inside()}`);
     w.care.shop = {title: 'klik: <b>', done: false}; w.care._mends(); await wait(100); ok(inside().includes('klik: <b>') && inside().includes('Lihat'), 'yang sedang dikerjakan tampil');
     w.care.shop.done = true; w.care._mends(); await wait(100); await shot('11d-siap', 700); ok(inside().includes('Periksa') && labels(w.mend).includes('Siap'), 'menunggu keputusan');
-    w.care.shop = null; w.care._mends(); w.care.mends.close(); await wait(300); ok(!w.care.mends, 'popup ditutup');
+    w.care.shop = null; w.wants.add({alat: 'potret <halaman>', guna: 'Memotret halaman web seutuhnya.', kurang: 'Harus menggulir satu per satu.'}); await wait(200); await shot('11e-alat-kurang', 700);
+    ok(inside().includes('potret <halaman>') && inside().includes('Tambahkan') && w.mend.tooltip_text === '2 masalah bisa diperbaiki', `alat yang kurang tampil: ${inside()}`);
+    const fixing = w.care.fix; let asked = null; w.care.fix = async p => { asked = p; }; [...walk(w.care.mends.lacks)].find(x => x instanceof Gtk.Button && x.label === 'Tambahkan').emit('clicked'); w.care.fix = fixing;
+    ok(asked?.ingin && asked.keluhan.includes('potret <halaman>'), 'menjadi permintaan perbaikan'); await wait(300); w.care.showMends(); await wait(200);
+    [...walk(w.care.mends.lacks)].find(x => x instanceof Gtk.Button && x.label === 'Abaikan').emit('clicked'); await wait(100); ok(!inside().includes('potret <halaman>') && !w.care.lacks.visible, 'diabaikan');
+    w.care.mends.close(); await wait(300); ok(!w.care.mends, 'popup ditutup');
     w.care.search.text = 'tidak-ada-ini'; await wait(400); ok(labels(w.care.widget).includes('Tidak ada yang cocok'), 'log disaring'); w.care.search.text = '';
     [...walk(w.care.trouble)].find(x => x instanceof Gtk.Button && x.label === 'Abaikan').emit('clicked'); await wait(100); ok(!labels(w.care.trouble).includes('klik: waktu habis'), 'diabaikan');
     const pl = w.care.editPlan(); pl.isi.text = 'Cek cuaca'; pl.jam.text = 'nanti'; pl.ok.emit('clicked'); ok(pl.why.visible, 'jam keliru'); pl.jam.text = '06:15'; pl.ulang.selected = 1; pl.ok.emit('clicked'); await wait(300);
