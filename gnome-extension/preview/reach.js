@@ -4,6 +4,7 @@
 // Hanya memakai posisi baris ketik dan waktu ketukan; isi ketikan tidak pernah diterima di sini.
 export const NODES = 26;
 const TAU = Math.PI * 2;
+const EDGE = 60; // sejauh ini sasaran boleh berada di luar layar
 const MAX = 4;
 const FINGERS = 5, ORDER = [2, 0, 3, 1, 4]; // jari yang mengetuk bergantian, tidak berurutan seperti roda
 const PRESS = .055, LIFT = .17; // detik turun dan naiknya satu jari
@@ -141,10 +142,12 @@ export class Reach {
 
     _arm(q, dt, veno) {
         if ((q.delay -= dt) > 0) return;
-        const c = veno.spine[q.root] ?? veno.spine[2], to = q.at();
-        q.aim ??= [...to];
+        const c = veno.spine[q.root] ?? veno.spine[2], to = q.at(), b = veno.world?.bounds;
+        // Sasaran yang jauh di luar layar membuat belalainya melar jadi batang lurus yang kaku.
+        const goal = b ? [Math.max(b.x - EDGE, Math.min(b.x + b.width + EDGE, to[0])), Math.max(b.y - EDGE, Math.min(b.y + b.height + EDGE, to[1]))] : to;
+        q.aim ??= [...goal];
         const f = q.tag === 'under' ? 1 - Math.exp(-dt * 9) : 1; // ujungnya merayap mengejar kursor teks
-        q.aim[0] += (to[0] - q.aim[0]) * f; q.aim[1] += (to[1] - q.aim[1]) * f;
+        q.aim[0] += (goal[0] - q.aim[0]) * f; q.aim[1] += (goal[1] - q.aim[1]) * f;
         const dx = q.aim[0] - c.x, dy = q.aim[1] - c.y, d = Math.hypot(dx, dy) || 1;
         const ease = r => 1 - Math.exp(-dt * r);
         if (q.phase === 'go') { // mengumpul pelan, melesat, lalu mengerem sebelum menyentuh
@@ -167,7 +170,9 @@ export class Reach {
             for (let i = 0; i < FINGERS; i++) q.tips[i] += dt;
             for (let i = 0; i < q.waves.length; i++) q.waves[i] += dt;
             q.waves = q.waves.filter(a => a < .5);
-            q.push += (-620 * q.bob - 26 * q.push) * dt; q.bob += q.push * dt; ty += q.bob;
+            // Dihitung dalam langkah kecil: dengan langkah di atas .04 (laju tubuh tinggi) pegas ini meledak dan ujungnya terlempar ke luar layar.
+            for (let i = 0, n = Math.ceil(dt / .016), h = dt / n; i < n; i++) { q.push += (-620 * q.bob - 26 * q.push) * h; q.bob += q.push * h; }
+            ty += q.bob;
         }
         // Lengkung kubik: keluar menyamping dari massa, lalu melengkung masuk ke sasaran.
         const bow = q.bend * (1 - .8 * q.tense) * Math.min(1, d / 130), ca = Math.cos(bow), sa = Math.sin(bow);

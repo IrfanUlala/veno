@@ -98,5 +98,27 @@ for (let k = 1; k <= 8; k++) {
     v.release(); go(2.5); ok(v.fight < .05 && !v.clings.length && !r.arms.some(q => q.tag === 'ronta' && q.phase !== 'back'), `reda setelah dilepas ${k}`);
     ok(v.spine.every(p => Number.isFinite(p.x + p.y + p.vx + p.vy)), `angkanya wajar ${k}`);
 }
+
+// Sasaran yang ngawur, misalnya letak kursor teks yang salah, tidak boleh melarkan belalainya keluar layar.
+for (const y of [1e4, 2147483647, -1e6]) {
+    const rand = seeded(77), v = new Symbiote(683, 400, rand), r = new Reach(rand);
+    let hit = false, most = 0;
+    v.step(DT, {pointer: [20, 60], rects: [], bounds});
+    r.strike(700, y, () => { hit = true; });
+    for (let i = 0; i < 75; i++) { v.step(DT, {pointer: [20, 60], rects: [], bounds}); r.step(DT, v); for (const q of r.arms) most = Math.max(most, q.long ?? 0); }
+    ok(hit && most < 1200, `sasaran di y=${y} tidak melarkan belalai (${most.toFixed(0)} px)`);
+}
+
+// Tentakel mengetik tetap di dekat tulisannya pada semua laju tubuh yang bisa dipilih.
+for (const speed of [.5, 1, 1.25, 1.5]) {
+    const rand = seeded(78), v = new Symbiote(683, 400, rand), r = new Reach(rand), dt = .04 * speed;
+    let most = 0;
+    for (let i = 0; i < 300; i++) {
+        if (i % 4 === 0) { r.tease = 99; r.typed({x: 500, y: 300, w: 60 + i, h: 18}); }
+        v.step(dt, {pointer: [20, 60], rects: [], bounds}); r.step(dt, v);
+        for (const q of r.arms) if (q.tag === 'under') most = Math.max(most, Math.abs(q.bob));
+    }
+    ok(most > .5 && most < 15, `laju ${speed}: ujung pengetik tersentak wajar (${most.toPrecision(3)} px)`);
+}
 print(bad ? `${bad} dari ${n} gagal` : `Tarikan dan rontaan: ${n} lulus`);
 System.exit(bad ? 1 : 0);

@@ -45,6 +45,8 @@ const work = () => { veno.sleeping = false; veno.work = veno.t + 1.4; };
 let ours = 0; // sampai kapan ketikan dianggap buatan Veno
 const typing = () => veno.t < ours;
 const strike = (id, x, y) => { work(); reach.strike(x, y, () => { if (id) hits.push(id); }); };
+// Sebagian aplikasi melaporkan letak kursor teks yang ngawur, jauh di luar layar.
+const onScreen = (x, y) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height;
 const DO = {
     strike, work,
     // Memegang kursor selama Veno memindahkannya, lalu melepasnya.
@@ -61,7 +63,7 @@ const DO = {
     // Menyapa orangnya: baru kembali, atau sudah terlalu lama bekerja.
     greet: what => { if (!watcher.on) veno.bond.greet(veno, what, what === 'istirahat' ? 'meregang' : 'gembira'); },
     tickle: () => veno.bond.tickle(veno),
-    typed: line => { if (cfg.typing === 'diam' && !typing()) return; veno.type(line.x + line.w, line.y); if (veno.sleeping && !typing()) return; if (watcher.on && !typing()) return; if (cfg.typing !== 'usil' || typing()) reach.tease = Math.max(reach.tease, 4); reach.typed(line); },
+    typed: line => { if (!onScreen(line.x + line.w, line.y)) return; if (cfg.typing === 'diam' && !typing()) return; veno.type(line.x + line.w, line.y); if (veno.sleeping && !typing()) return; if (watcher.on && !typing()) return; if (cfg.typing !== 'usil' || typing()) reach.tease = Math.max(reach.tease, 4); reach.typed(line); },
     // Veno sendiri yang mengetik, satu kali per huruf. area: jendelanya, dipakai bila letak kursor teksnya tidak diketahui.
     tap: area => {
         ours = veno.t + .8; work();
