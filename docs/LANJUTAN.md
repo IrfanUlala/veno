@@ -15,7 +15,7 @@ Untuk siapa pun yang meneruskan. Hapus berkas ini bila daftarnya habis. Rincian 
 - Riwayat perintah latar, penolakan bukti palsu, batas membaca tanpa menulis.
 - MCP (`kendali.js`, `agent/kendali.py`, pengaturan `remote-control`), pemadatan otomatis di tengah tugas, tampilan besar harus dipotret sebelum selesai.
 
-## Di branch `tampilan-gambar-di-obrolan`, belum di `main`
+## Menyusul, sekarang juga di `main`
 
 - `potret.js`, alat `tampilkan_gambar`, dan gambar dari `r.image` di obrolan (`chat.js`).
 - Penulisan MCP tidak lagi membekukan jendela (`serve` di `agent/claude.js`), dan jendela tes tidak lagi mengambil soket Veno yang asli (`window.js`).
@@ -24,11 +24,11 @@ Untuk siapa pun yang meneruskan. Hapus berkas ini bila daftarnya habis. Rincian 
 
 ## Yang harus dikerjakan
 
-1. Loloskan `tests/kendali.js` (butuh layar virtual), lalu `screen`, `agent`, `kerangka`, `links`, `test`, dan `ui.js`.
-2. Cadangkan `~/.local/share/veno-app`, pasang, gabungkan ke `main`, push, buka lagi Veno.
+1. (selesai) Tes lolos, terpasang, dan digabung ke `main`.
+2. (selesai) Cadangan: `veno-app-sebelum-gambar`.
 3. Ulangi `tests/tugas.js 9router:good-ai` untuk `ngoding`, `sulit`, dan tugas umum. Bandingkan jumlah putaran dan token dengan angka di bawah.
-4. Selesaikan uji landing page di `~/.cache/veno-uji/web2` (sesi "pada bagian landing page…"), nilai hasilnya, lalu simpan ke branch baru di `veno-website` lewat worktree.
-5. Bersihkan: sesi dan proyek `web2` dari Veno, dan kembalikan `work-folder` ke `veno-website`.
+4. Selesaikan uji landing page di `~/.cache/veno-uji/web3` (sesi "pada bagian landing page…"), nilai hasilnya, lalu simpan ke branch baru di `veno-website` lewat worktree.
+5. Bersihkan: sesi dan proyek `web3` dari Veno, dan kembalikan `work-folder` ke `veno-website`.
 6. Perbarui `PERAN-DAN-INGATAN.md` (bagian 42), lalu laporan akhir.
 
 ## Angka sejauh ini (good-ai)

@@ -16,9 +16,9 @@ export async function serve(conn, tools, run) {
     // Bergiliran dan tanpa menunggu di jalur utama: potret yang besar atau pembaca yang lambat tidak boleh membekukan jendelanya.
     let last = Promise.resolve();
     const send = o => { last = last.then(async () => {
-        let b = new GLib.Bytes(enc({jsonrpc: '2.0', ...o}));
-        while (b.get_size()) { const n = await out.write_bytes_async(b, GLib.PRIORITY_DEFAULT, null); b = b.new_from_bytes(n, b.get_size() - n); }
-    }).catch(() => { /* sudah ditutup */ }); };
+        const all = enc({jsonrpc: '2.0', ...o});
+        for (let at = 0; at < all.length;) at += await out.write_bytes_async(new GLib.Bytes(all.subarray(at, at + 65536)), GLib.PRIORITY_DEFAULT, null);
+    }).catch(e => { if (!(e instanceof GLib.Error)) logError(e, 'Veno'); }); }; // GLib.Error: pembacanya sudah pergi
     for (;;) {
         const [l] = await input.read_line_async(GLib.PRIORITY_DEFAULT, null);
         if (l === null) return;

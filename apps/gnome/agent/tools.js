@@ -35,6 +35,8 @@ export const TUNABLE = {
 };
 const WINDOW = 'Bagian dari judul jendela, nama aplikasi, nomor jendelanya, atau "terakhir" untuk jendela yang terakhir dipakai pengguna';
 const HANDS = ['klik', 'ketik', 'tekan', 'gulir'];
+// Tanda sebuah perintah gagal karena tidak ada jaringan.
+const OFFLINE = /could not resolve|network is unreachable|temporary failure in name resolution|name or service not known|ENOTFOUND|EAI_AGAIN|ENETUNREACH|issue establishing a connection|failed to fetch .{0,80}(font|https?:)/i;
 const MAX = 40000;
 const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} huruf berikutnya dipotong` : t;
 
@@ -453,7 +455,7 @@ async function perform(name, args, ctx) {
         const tail = new Tail(), skip = new Gio.Cancellable(), hide = ctx.live?.(describe(name, args), {get text() { return tail.text; }, stop: () => skip.cancel()});
         let r;
         try { r = await shell(cmd, root, {tail, skip, cancel, inside: closed, net, hide: desk ? secrets(root) : [], secs: Math.max(1, Math.min(600, args.detik ?? 120))}); } finally { hide?.(); }
-        const hint = /\bgit\s+(-\S+\s+)*push\b|(^|[\s;&|(])gh\s/.test(cmd) && r.code && closed ? '\n(Kunci GitHub sengaja tidak terlihat dari sini. Pakai "kirim_git", "buat_pr", atau "lihat_github".)' : r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
+        const hint = /\bgit\s+(-\S+\s+)*push\b|(^|[\s;&|(])gh\s/.test(cmd) && r.code && closed ? '\n(Kunci GitHub sengaja tidak terlihat dari sini. Pakai "kirim_git", "buat_pr", atau "lihat_github".)' : r.code && closed && !net && OFFLINE.test(r.text) ? '\n(PENYEBABNYA: perintah ini dijalankan tanpa internet, bukan kesalahan di kodenya. Jangan mengubah atau membuang kode, font, atau paketnya karena ini. Ulangi perintah yang sama dengan "internet": true.)' : r.code && closed && /read-only file system/i.test(r.text) || r.code && closed && OFFLINE.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
         const deaf = closed && !net && /localhost|127\.0\.0\.1|\b(ss|netstat|lsof)\s+-/.test(cmd) && jobs.running() ? '\n(Perintah ini terkurung tanpa jaringan, jadi server di latar tidak terlihat dari sini walau sedang berjalan. Periksa dengan "lihat_latar".)' : '';
         return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}${deaf}`};
     }

@@ -98,7 +98,7 @@ export class Kendali {
         b.emit('clicked'); await sleep(50);
         return this._until(t, secs ?? 60);
     }
-    async _hentikan({sesi: id}) { const {t} = this._thread(id); if (!t.cancel) throw new Error('Sesi itu tidak sedang bekerja.'); t.cancel.cancel(); return this._until(t, 15); }
+    async _hentikan({sesi: id}) { const {t} = this._thread(id); if (!t.cancel) throw new Error('Sesi itu tidak sedang bekerja.'); t.cancel.cancel(); t.ask = null; return this._until(t, 15); }
     _daftar_sesi({jumlah = 20}) { return {text: JSON.stringify(this.app.chats.heads().sort((a, b) => b.at - a.at).slice(0, Math.max(1, Math.min(200, jumlah))).map(c => ({sesi: c.id, judul: c.title, jenis: c.mode === 'work' ? 'tugas' : 'obrolan', folder: c.folder, keadaan: c.state, waktu: new Date(c.at).toISOString()})), null, 1)}; }
     _baca_sesi({sesi: id, jumlah = 20, panjang = 1500}) {
         const c = this._page(id)?.threads.find(id).chat ?? (/^[\w-]+$/.test(id ?? '') ? this.app.chats.load(id) : null);

@@ -37,6 +37,7 @@ async function main() {
     put(`${work}/.env`, 'KUNCI=1\n'); put(`${work}/a.txt`, 'a\n');
     if (caged()) {
         ctx.said = 'always'; await cmd('cat a.txt'); ok(asked.length === 1 && asked[0].always.includes('terkurung'), 'ditawarkan sekali'); ctx.said = 'no';
+        const cut = await cmd('echo "There was an issue establishing a connection while requesting https://fonts.contoh"; exit 1'); ok(cut.text.includes('bukan kesalahan di kodenya') && cut.text.includes('"internet": true') && !(await cmd('echo salah ketik; exit 1')).text.includes('PENYEBABNYA'), `tanpa internet disebut sebabnya: ${cut.text}`);
         ok((await cmd('ls')).ok && !asked.length, 'perintah lain di tugas ini tidak ditanyakan lagi'); eq(settings.get_strv('always-run'), [], 'tidak tersimpan untuk tugas lain');
         for (const c of ['rm a.txt', 'npm install x', 'git push', 'cat .env', 'python3 -c "print(open(\'.env\').read())"']) ok(!(await cmd(c)).ok && asked.length === 1 && !asked[0].always, `tetap ditanyakan: ${c}`);
         ok(!(await cmd('ls', {internet: true})).ok && asked.length === 1, 'internet tetap ditanyakan'); ok(there(`${work}/a.txt`), 'yang ditolak tidak berjalan');
