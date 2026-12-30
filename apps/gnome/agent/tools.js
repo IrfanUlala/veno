@@ -103,6 +103,8 @@ export function toolsFor(ctx) {
         T('perbesar', 'Melihat satu bagian jendela yang terakhir dilihat dengan lebih jelas, untuk tulisan kecil atau gambar. Isi "nomor", atau "x" dan "y" sebagai titik tengahnya di potret.', {nomor, x: titik('Titik tengah mendatar'), y: titik('Titik tengah tegak'), lebar: N('Lebar bagiannya di potret, bawaan 320'), tinggi: N('Tingginya, bawaan 200')}, []),
         T('beruntun', 'Menjalankan 2 sampai 6 langkah klik, ketik, tekan, atau gulir sekaligus. Lebih hemat daripada satu per satu. Nomor unsurnya memakai hasil lihat_jendela terakhir untuk semua langkah. Berhenti di kegagalan pertama.',
             {langkah: {type: 'array', description: 'Langkah berurutan', items: {type: 'object', required: ['alat', 'isian'], properties: {alat: S('Nama alatnya', {enum: HANDS}), isian: {type: 'object', description: 'Isian alat itu, sama seperti bila dipanggil sendiri'}}}}}));
+    if (ctx.shows && (settings.get_string('control') !== 'mati' || project.local(ctx))) list.push(T('tampilkan_gambar', 'Memperlihatkan gambar kepada pengguna di percakapan ini: tangkapan layar sebuah jendela, atau berkas gambar. Pakai bila ia minta melihat, menampilkan, atau mengambil tangkapan layar. Kamu sendiri tidak menerima gambarnya.',
+        {...settings.get_string('control') !== 'mati' ? {jendela: S(WINDOW)} : {}, ...project.local(ctx) ? {letak: S('Letak berkas gambarnya, bila bukan tangkapan layar')} : {}}, []));
     if (skills.active.length) list.push(T('cari_skill', 'Mencari skill (petunjuk kerja) yang aktif.', {kata: S('Kata kunci')}), T('pakai_skill', 'Membaca petunjuk sebuah skill sebelum mengerjakan tugas yang cocok dengannya.', {nama: S('Id skill')}));
     if (project.local(ctx)) list.push(
         T('daftar_berkas', 'Melihat isi sebuah folder di dalam folder kerja.', {folder: S('Letak relatif terhadap folder kerja; "." untuk folder kerjanya')}),
@@ -124,7 +126,7 @@ export function describe(name, args) {
         buka_aplikasi: () => `Membuka ${a.nama}${a.baru ? ' di jendela baru' : ''}`, daftar_jendela: () => 'Melihat jendela yang terbuka', fokus_jendela: () => `Membawa ${a.cari} ke depan`, tutup_jendela: () => `Menutup ${a.cari}`,
         pindah_workspace: () => `Pindah ke workspace ${a.ke}`, tubuh: () => `Veno: ${a.aksi}`, ubah_pengaturan: () => `Mengubah ${a.nama} menjadi ${a.nilai}`, ingat: () => `Diingat: ${a.isi}`, lupakan: () => `Dilupakan: ${a.isi}`,
         ketik: () => `Mengetik "${a.teks}" di ${a.jendela}`, cari_web: () => `Mencari "${a.kata}" di internet`, baca_web: () => `Membaca ${a.alamat}`, buka_web: () => `Membuka ${a.alamat}`,
-        lihat_jendela: () => `Melihat isi ${a.jendela}`, klik: () => a.nomor ? `Mengklik unsur ${a.nomor}` : `Mengklik titik ${a.x}, ${a.y}`, tekan: () => `Menekan ${a.tombol} di ${a.jendela}`, gulir: () => `Menggulir ke ${a.arah}`,
+        tampilkan_gambar: () => a.letak ? `Menampilkan ${a.letak}` : 'Mengambil tangkapan layar', lihat_jendela: () => `Melihat isi ${a.jendela}`, klik: () => a.nomor ? `Mengklik unsur ${a.nomor}` : `Mengklik titik ${a.x}, ${a.y}`, tekan: () => `Menekan ${a.tombol} di ${a.jendela}`, gulir: () => `Menggulir ke ${a.arah}`,
         rencana: () => 'Menyusun rencana', baca_pilihan: () => a.dari === 'disorot' ? 'Membaca teks yang disorot' : 'Membaca papan klip', perbesar: () => 'Melihat lebih dekat',
         alat_lain: () => 'Melihat alat lain', beruntun: () => (Array.isArray(a.langkah) ? a.langkah : []).map(s => describe(s?.alat, s?.isian)).join(', lalu '), cari_skill: () => `Mencari skill ${a.kata}`, pakai_skill: () => `Memakai skill ${a.nama}`, daftar_berkas: () => `Melihat folder ${a.folder}`, cari_teks: () => `Mencari "${a.pola}"`,
         baca_berkas: () => `Membaca ${a.letak}`, tulis_berkas: () => `Menulis ${a.letak}`, ubah_berkas: () => `Mengubah ${a.letak}`, jalankan: () => `Menjalankan ${a.perintah}`,
@@ -374,6 +376,11 @@ async function perform(name, args, ctx) {
         const v = await desktop.look(view.id, true, cancel, [bx + bw / 2 - wide / 2 - view.left, by + bh / 2 - high / 2 - view.top, wide, high]);
         return v.ok && v.shot ? {ok: true, text: 'Bagian yang diperbesar terlampir. Ini hanya untuk dilihat; titik "klik" tetap dihitung dari potret jendela yang utuh.', image: v.shot} : no(v.text ?? 'Potretnya tidak bisa diambil.');
     }
+    case 'tampilkan_gambar': {
+        if (args.letak) break; // berkas: di bawah, bersama pemeriksaan letaknya
+        const v = settings.get_string('control') === 'mati' ? {text: 'Isi "letak" berkas gambarnya.'} : await desktop.look(await pick(ctx, args.jendela || 'terakhir'), true, cancel);
+        return v.ok && v.shot ? {ok: true, text: `Tangkapan jendela "${v.title}" sudah tampil di percakapan. Kamu sendiri tidak melihatnya.`, show: v.shot} : no(v.text ?? 'Potretnya tidak bisa diambil.');
+    }
     case 'lihat_jendela': return args.tunggu > 0 ? patient(ctx, args) : look(ctx, args.jendela, args.gambar);
     case 'klik': case 'gulir': case 'ketik': case 'tekan': return hands(name, args, ctx, {no, refused, act});
     case 'fokus_jendela': return await may('allow-focus', `Pindah ke ${args.cari}?`) ? act({type: 'focus', query: args.cari}) : refused;
@@ -463,6 +470,13 @@ async function perform(name, args, ctx) {
         const e = Gio.File.new_for_path(path).enumerate_children('standard::name,standard::type,standard::size', 0, null), out = [];
         for (let i; out.length < 500 && (i = e.next_file(null));) out.push(i.get_file_type() === Gio.FileType.DIRECTORY ? `${i.get_name()}/` : `${i.get_name()} (${i.get_size()} bita)`);
         return yes(out.sort().join('\n') || '(kosong)');
+    }
+    if (name === 'tampilkan_gambar') {
+        if (!home) return no('Itu di luar folder kerja.');
+        if (!PICTURE.test(path)) return no('Itu bukan berkas gambar.');
+        const info = Gio.File.new_for_path(path).query_info('standard::size,standard::type', 0, cancel);
+        if (info.get_file_type() !== Gio.FileType.REGULAR || info.get_size() > 30e6) return no('Gambarnya terlalu besar atau bukan berkas biasa.');
+        try { return {ok: true, text: `Gambar ${short(path)} sudah tampil di percakapan. Kamu sendiri tidak melihatnya.`, show: picture(GLib.file_get_contents(path)[1])}; } catch { return no('Gambarnya tidak bisa dibaca.'); }
     }
     if (name === 'baca_berkas') {
         let skill = false;

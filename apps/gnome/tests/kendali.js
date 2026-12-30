@@ -3,7 +3,9 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Adw from 'gi://Adw?version=1';
-import {exit} from 'system';
+import {exit, programArgs} from 'system';
+import Gtk from 'gi://Gtk?version=4.0';
+import {picture} from '../agent/attach.js';
 import {VenoWindow, loadStyle} from '../window.js';
 import {loadSettings} from '../settings.js';
 import {Kendali} from '../kendali.js';
@@ -23,7 +25,7 @@ async function run() {
     const settings = loadSettings(Gio.memory_settings_backend_new()); settings.set_string('brain', 'claude'); settings.set_boolean('allow-work', true);
     const w = new VenoWindow(app, {settings, store: demoStore(), keyring: demoKeys(), chats: new Chats(), desktop: new FakeDesktop(), activity: new Activity(), programs: demoPrograms(), demo: false});
     w.win.present(); await w.ready;
-    const k = new Kendali(w, `${dir}/soket-uji`); ok(!k.service, 'mati secara bawaan'); settings.set_boolean('remote-control', true); w.kendali.stop(); // yang dites hanya soket di folder sementara
+    const k = new Kendali(w, `${dir}/soket-uji`); ok(!k.service, 'mati secara bawaan'); settings.set_boolean('remote-control', true); ok(!w.kendali, 'jendela tes tidak memegang soket Veno yang asli');
     ok(k.service && Gio.File.new_for_path(k.path).query_info('unix::mode', 0, null).get_attribute_uint32('unix::mode') % 0o1000 === 0o700, 'folder soketnya hanya untuk pemiliknya');
     const conn = await new Promise((yes, no) => new Gio.SocketClient().connect_async(new Gio.UnixSocketAddress({path: `${k.path}/soket`}), null, (c, r) => { try { yes(c.connect_finish(r)); } catch (e) { no(e); } }));
     const input = new Gio.DataInputStream({base_stream: conn.get_input_stream()}); let id = 0;
@@ -45,6 +47,13 @@ async function run() {
     r = await use('potret', {halaman: 'link'}); ok(r.image?.mimeType === 'image/png' && r.image.data.length > 5000, 'potret jendela'); ok((await use('tutup')).bad, 'menutup perlu yakin');
     // Perintah yang dijalankan Veno sendiri tidak boleh bisa menyetujui izinnya sendiri
     if (caged()) for (const net of [false, true]) { const real = `${GLib.get_user_runtime_dir()}/veno-kendali`, held = GLib.file_test(real, GLib.FileTest.EXISTS); if (!held) GLib.mkdir_with_parents(real, 0o700); const out = await shell(`ls -d ${real} ${GLib.get_user_runtime_dir()}/bus 2>&1; true`, proj, {inside: true, net}); if (!held) GLib.rmdir(real); ok(!out.text.split('\n').includes(real), `tidak terjangkau dari kurungan (net ${net}): ${out.text}`); }
+    // Gambar hasil potret tampil di percakapan
+    const shot = picture(GLib.file_get_contents(`${GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0])}/../../desktop/src-tauri/icons/128x128@2x.png`)[1]); let shows = false;
+    w.agent.send = async (c, text, ui) => { shows = ui.shows; c.messages.push({role: 'user', text}); ui.note('Mengambil tangkapan layar', {ok: true, text: '', name: 'tampilkan_gambar', show: shot}); ui.note('Mengklik unsur 3', {ok: true, text: '', name: 'klik', image: shot}); ui.note('Melihat isi Rusak', {ok: true, text: '', name: 'perbesar', image: {type: 'image/jpeg', data: 'QUJD'}}); c.state = 'selesai'; return ''; };
+    r = await use('kirim', {pesan: 'tunjukkan', detik: 5}); const kids = []; for (let q = w.chat.shown.list.get_first_child(); q; q = q.get_next_sibling()) kids.push(q);
+    const big = kids.filter(q => q.has_css_class('potret')), folded = kids.filter(q => q instanceof Gtk.Expander); ok(shows && big.length === 1 && folded.length === 1 && !folded[0].expanded, `satu gambar terbuka, satu dilipat, yang rusak dilewati: ${big.length} ${folded.length}`);
+    r = await use('potret'); if (programArgs[0]) GLib.file_set_contents(`${programArgs[0]}/gambar.png`, GLib.base64_decode(r.image.data));
+    big[0].emit('clicked'); await sleep(600); ok(w.win.visible_dialog?.title === 'Mengambil tangkapan layar', 'diklik: tampil besar'); w.win.visible_dialog.close();
     settings.set_boolean('remote-control', false); ok(!k.service && !GLib.file_test(`${k.path}/soket`, GLib.FileTest.EXISTS), 'dimatikan: soketnya hilang'); ok((await use('keadaan')).bad, 'sambungan lama ikut tidak berlaku');
     GLib.rmdir(k.path); GLib.rmdir(dir); GLib.rmdir(proj);
 }

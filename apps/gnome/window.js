@@ -70,7 +70,6 @@ export class VenoWindow {
         this.briefs = new Briefs(data ? `${data}/proyek` : null, chats);
         this.telegram = new Telegram(this);
         this.background = new Background(this);
-        this.kendali = new Kendali(this);
         // Teks yang disorot atau disalin, dibaca hanya saat alatnya dipanggil. Wayland hanya memberikannya ke jendela yang sedang dipakai.
         this.clip = primary => new Promise(done => { const d = this.win.get_display(), c = primary ? d.get_primary_clipboard() : d.get_clipboard(); c.read_text_async(null, (_c, r) => { try { done(c.read_text_finish(r)); } catch { done(null); } }); });
         this.agent = new Agent(this);
@@ -117,14 +116,14 @@ export class VenoWindow {
         settings.connect('changed::customs', () => { this.brain.build(); this.refresh(); });
         this.refresh(); this._body();
         this.ready = Promise.all([this._keys(), programs ? null : this.scan().catch(e => logError(e, 'Veno'))]).then(() => { this.refresh(); this._cut(); });
-        if (data) this.kendali.sync();
+        if (data) { this.kendali = new Kendali(this); this.kendali.sync(); } // tanpa data: jendela contoh atau tes, tidak menyentuh soket Veno yang asli
         if (data) relabel(chats).catch(e => logError(e, 'Veno'));
         if (data) { settings.connect('changed::background', () => { try { autostart(settings.get_boolean('background')); } catch (e) { logError(e, 'Veno'); this.toast('Mulai otomatisnya tidak bisa diatur.'); } }); this.background.start(); this.telegram.start().catch(e => logError(e, 'Veno')); }
         // Dilanjutkan di proyek yang terakhir dipakai, bukan di obrolan yang tidak bisa menyentuh berkas.
         this.go(settings.get_boolean('allow-work') && !folderProblem(settings.get_string('work-folder')) ? 'work' : 'chat');
     }
 
-    close() { if (this._toys) GLib.source_remove(this._toys); this._toys = 0; this.work.background.close(); this.telegram.stop(); stopAll(); this.kendali.stop(); this.background.stop(); this.links.close(); hush(); }
+    close() { if (this._toys) GLib.source_remove(this._toys); this._toys = 0; this.work.background.close(); this.telegram.stop(); stopAll(); this.kendali?.stop(); this.background.stop(); this.links.close(); hush(); }
     quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
     help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
     checkup() { return checkup(this); }

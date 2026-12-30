@@ -6,13 +6,19 @@ import GLib from 'gi://GLib';
 Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish_utf8');
 Gio._promisify(Gio.Subprocess.prototype, 'wait_async', 'wait_finish');
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_utf8_finish');
+Gio._promisify(Gio.OutputStream.prototype, 'write_bytes_async', 'write_bytes_finish');
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const enc = o => new TextEncoder().encode(`${JSON.stringify(o)}\n`);
 
 // Satu sambungan MCP: satu baris JSON untuk tiap pesan. run(nama, isian) → {ok, text, image?}
 export async function serve(conn, tools, run) {
     const input = new Gio.DataInputStream({base_stream: conn.get_input_stream()}), out = conn.get_output_stream();
-    const send = o => { try { out.write_all(enc({jsonrpc: '2.0', ...o}), null); } catch { /* sudah ditutup */ } };
+    // Bergiliran dan tanpa menunggu di jalur utama: potret yang besar atau pembaca yang lambat tidak boleh membekukan jendelanya.
+    let last = Promise.resolve();
+    const send = o => { last = last.then(async () => {
+        let b = new GLib.Bytes(enc({jsonrpc: '2.0', ...o}));
+        while (b.get_size()) { const n = await out.write_bytes_async(b, GLib.PRIORITY_DEFAULT, null); b = b.new_from_bytes(n, b.get_size() - n); }
+    }).catch(() => { /* sudah ditutup */ }); };
     for (;;) {
         const [l] = await input.read_line_async(GLib.PRIORITY_DEFAULT, null);
         if (l === null) return;

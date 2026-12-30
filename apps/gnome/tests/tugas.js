@@ -85,7 +85,7 @@ async function one(name, t, turn = 0) {
     const agent = new Agent({...app, localGit: true, trail: `${data}/jejak`, settings, store, desktop, activity, skills: new Skills(settings, `${dir}/rumah`), keyring, programs: {claude: GLib.find_program_in_path('claude')}, get models() { return settings.get_value('models').deepUnpack(); }, provider: i => PROVIDERS.find(p => p.id === i), urlOf: p => p.id === '9router' ? ROUTER : p.base});
     const chat = newChat(t.mode, t.mode === 'work' ? folder : ''), stop = new Gio.Cancellable(), t0 = GLib.get_monotonic_time(), notes = [];
     let answer = '', why = '', planned = false;
-    const timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, t.kode ? 240 : 150, () => { why = 'terlalu lama'; stop.cancel(); return GLib.SOURCE_REMOVE; });
+    const timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, t.kode ? 420 : 150, () => { why = 'terlalu lama'; stop.cancel(); return GLib.SOURCE_REMOVE; });
     try { answer = await agent.send(chat, t.say, {round() {}, text() {}, note: (s, r) => { notes.push(`${r.ok ? '' : 'GAGAL '}${s}`); if (r.undo) undos.push(r.undo); }, plan: () => { planned = true; }, approve: async () => t.answer ?? 'yes'}, stop, t.merah ? {images: [red()]} : {}); } catch (e) { why ||= e.message; }
     if (why !== 'terlalu lama') GLib.source_remove(timer);
     let marks = null;

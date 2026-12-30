@@ -14,6 +14,7 @@ import {carried, fullness, newChat} from './agent/chats.js';
 import {cancelled} from './agent/http.js';
 import {short, useText} from './agent/loop.js';
 import {describe, folderProblem} from './agent/tools.js';
+import {ROUTINE, photo} from './potret.js';
 import {plain, toMarkup} from './markup.js';
 import {Background, terminal} from './terminal.js';
 import {stageOf} from './status.js';
@@ -421,6 +422,7 @@ export class ChatPage {
         const save = () => { if (sick) return; try { if (chat.messages.length) app.chats.save(chat); } catch (e) { sick = true; logError(e, 'Veno'); this.on(t, () => this.note('Riwayat obrolan ini tidak bisa disimpan.')); } };
         const flush = () => { if (timer) GLib.source_remove(timer); timer = 0; if (live) this._fill(live, shown); };
         const ui = {
+            shows: true, // gambar bisa diperlihatkan di sini
             round: () => { flush(); live = null; doing('pikir'); },
             begin: (name, said) => { flush(); doing(stageOf(name), said); },
             usage: use => t.status.count(use),
@@ -433,7 +435,9 @@ export class ChatPage {
                 flush(); live = null;
                 if (t.state === 'layar') doing('pikir');
                 const failed = !r.ok && r.name ? `${s}: ${r.text.split('\n')[0].slice(0, 200)}` : s;
+                const pic = r.show ?? r.image, shot = pic && r.ok ? photo(app, pic, s, ROUTINE.test(r.name)) : null;
                 if (r.name === 'jalankan') this._output(s, r); else this.note(failed, r.undo ? 'Urungkan' : null, r.undo && (() => this._undo(r.undo, chat)));
+                if (shot) this._add(shot);
             }),
             plan: at(steps => { flush(); live = null; if (!card) this._add(card = new Gtk.Box({orientation: V, spacing: 4, css_classes: ['rencana']})); this._plan(card, steps); }),
             // Perintah yang sedang berjalan. Setelah selesai diganti hasil akhirnya dari note().

@@ -25,6 +25,9 @@ async function main() {
     const form = [el('kolom', 'Nama', [0, 0, 100, 20]), el('kolom', 'Kota', [0, 30, 100, 20]), el('tombol', 'Lanjut', [0, 60, 50, 20]), el('tombol', 'Kirim', [60, 60, 50, 20])];
     const reset = isi => { Object.assign(desktop, {isi, app: 'Web'}); desktop.log.length = asked.length = 0; ctx.session = {}; ctx.said = 'yes'; };
 
+    // Tangkapan layar untuk pengguna: tampil di percakapan, tidak dikirim ke otak
+    reset(form); ok(!(await call('tampilkan_gambar', {})).ok, 'tanpa jendela obrolan alatnya tidak ada'); ctx.shows = true; ctx.blind = () => true;
+    const photo = await call('tampilkan_gambar', {}); ok(photo.ok && photo.show?.data && !photo.image && photo.text.includes('Contoh') && !(await call('tampilkan_gambar', {letak: '/etc/passwd'})).ok, `gambar untuk pengguna: ${photo.text}`); delete ctx.shows; delete ctx.blind;
     // Layar tidak berubah: potret ikut dikirim. Berubah: tidak.
     reset(form); await call('lihat_jendela', {jendela: 'x'});
     let r = await call('klik', {nomor: 3});

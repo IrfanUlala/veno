@@ -5,7 +5,7 @@ import {sleep} from './run.js';
 export const STATUS = ['belum', 'jalan', 'selesai', 'batal'];
 const REFUSED = /^Pengguna menolak/;
 // Alat yang hanya melihat. Keberhasilannya tidak mengubah keadaan, jadi tidak membuat langkah yang gagal layak diulang.
-export const READ = /^(rencana|alat_lain|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|pakai_folder|selidiki|lihat_github|lihat_halaman|periksa_diri|lapor_kurang)$/;
+export const READ = /^(rencana|alat_lain|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|pakai_folder|selidiki|lihat_github|lihat_halaman|tampilkan_gambar|periksa_diri|lapor_kurang)$/;
 // Alat yang hasilnya isi jendela. Bila yang terlihat itu-itu lagi, modelnya sedang berputar walau setiap langkahnya "berhasil".
 const EYES = /^(lihat_jendela|gulir|tekan|perbesar|beruntun)$/, HANDS = /^(klik|ketik)$/, WARN = 2, HALT = 5;
 
