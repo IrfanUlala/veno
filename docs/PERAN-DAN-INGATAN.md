@@ -592,3 +592,12 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Tidak ditanyakan lagi:** skrip server polos (`npm run dev` dan sejenisnya) bila pengguna memintanya di proyek yang bisa dikembalikan; menyalakan ulang perintah yang sudah disetujui di percakapan itu; `npx`, `curl`, dan `kill` di kurungan tanpa jaringan.
 - **Tetap ditanyakan:** perintah latar lain, membuka server ke jaringan rumah lewat `--host`, dan semua yang memakai internet.
 - **Risiko yang diterima:** server dev berjalan dengan internet, jadi kode proyeknya bisa mengirim data keluar.
+
+## 29. Terminal langsung, dan model yang diunduh ulang (2026-12-30, branch `tampilan-terminal-langsung`)
+
+**Catatan pengguna:** perintah yang sedang jalan tidak terlihat, dan pembuatan video what-if macet sampai dihentikan.
+
+- **Penyebab macet:** kurungan mengganti `~/.cache`, jadi model suara Kokoro (327 MB) yang sudah ada diunduh lagi. 65 MB dalam 3 menit, tanpa keterangan di layar.
+- Model dan peramban yang sudah pernah diunduh (`MODELS` di `run.js`) disalin ke penyimpanan paket proyek dengan reflink: seketika, tidak memakan tempat, yang asli tidak bisa diubah, dan tokennya tidak ikut. Di sistem berkas tanpa reflink dilewati, jadi tetap diunduh ulang.
+- `terminal.js`: keluaran langsung di obrolan selama `jalankan` berjalan, lama berjalannya, dan "diam N dtk" bila tidak ada keluaran baru. "Hentikan" menghentikan perintah itu saja; tugasnya berlanjut. Perintah latar punya bilah sendiri di atas kotak tulis, dengan tombol Buka dan Hentikan.
+- **Hasil uji:** suara contoh dengan Kokoro jadi dalam 38 detik di dalam kurungan; di luar kurungan 34 detik.

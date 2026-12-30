@@ -20,7 +20,7 @@ import {computerGuide} from './guide.js';
 import {fix, linter, splice} from './mend.js';
 import {checkPlan, planText} from './loop.js';
 import {keying, needsFocus, pointing, pressing, told} from './gate.js';
-import {SECRET, caged, history, needsRoot, peeks, risky, run, secrets, shell, sleep} from './run.js';
+import {SECRET, Tail, caged, history, needsRoot, peeks, risky, run, secrets, shell, sleep} from './run.js';
 import {list} from './screen.js';
 import * as web from './web.js';
 
@@ -425,7 +425,10 @@ async function perform(name, args, ctx) {
             else if (said === 'always' && !hot) settings.set_strv('always-run', [...settings.get_strv('always-run'), entry]);
         }
         ctx.begin();
-        const r = await shell(cmd, root, {cancel, inside: closed, net, hide: desk ? secrets(root) : [], secs: Math.max(1, Math.min(600, args.detik ?? 120))});
+        // Keluarannya diperlihatkan selama berjalan, dan pengguna bisa menghentikan perintah ini saja.
+        const tail = new Tail(), skip = new Gio.Cancellable(), hide = ctx.live?.(describe(name, args), {get text() { return tail.text; }, stop: () => skip.cancel()});
+        let r;
+        try { r = await shell(cmd, root, {tail, skip, cancel, inside: closed, net, hide: desk ? secrets(root) : [], secs: Math.max(1, Math.min(600, args.detik ?? 120))}); } finally { hide?.(); }
         const hint = /\bgit\s+(-\S+\s+)*push\b|(^|[\s;&|(])gh\s/.test(cmd) && r.code && closed ? '\n(Kunci GitHub sengaja tidak terlihat dari sini. Pakai "kirim_git", "buat_pr", atau "lihat_github".)' : r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
         const deaf = closed && !net && /localhost|127\.0\.0\.1|\b(ss|netstat|lsof)\s+-/.test(cmd) && jobs.running() ? '\n(Perintah ini terkurung tanpa jaringan, jadi server di latar tidak terlihat dari sini walau sedang berjalan. Periksa dengan "lihat_latar".)' : '';
         return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}${deaf}`};

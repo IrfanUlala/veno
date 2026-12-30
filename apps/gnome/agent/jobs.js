@@ -2,14 +2,14 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {B, N, S, T} from './def.js';
-import {cage, caged, launcher, needsRoot, peeks, risky, run as program, sleep} from './run.js';
+import {Tail, cage, caged, launcher, needsRoot, peeks, risky, run as program, sleep} from './run.js';
 
 Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async', 'read_bytes_finish');
 Gio._promisify(Gio.Subprocess.prototype, 'wait_async', 'wait_finish');
 const MOST = 4, KEEP = 20000, READY = 45, jobs = new Map(); // READY: detik paling lama menunggu server siap
-const SERVER = /\b(dev|start|serve|server|preview|vite|runserver|http\.server|storybook)\b/i, LOCAL = /(https?):\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(\/[\w.~/-]*)?/;
+const SERVER = /\b(dev|studio|start|serve|server|preview|vite|runserver|http\.server|storybook)\b/i, LOCAL = /(https?):\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(\/[\w.~/-]*)?/;
 // Skrip server bawaan proyek, dan permintaan pengguna yang memang tentang menjalankannya.
-const PLAIN = /^(npm|pnpm|yarn|bun)( run)? (dev|start|serve|preview)( --)?( (-p|--port)[ =]\d+| (-H|--host|--hostname)[ =](127\.0\.0\.1|localhost))*$/, WANTED = /\b(dev|server|localhost|pratinjau|preview|jalankan (web|website|situs|aplikasi|proyek|project)(nya)?)\b/i;
+const PLAIN = /^(npm|pnpm|yarn|bun)( run)? (dev|start|serve|preview|studio)( --)?( (-p|--port)[ =]\d+| (-H|--host|--hostname)[ =](127\.0\.0\.1|localhost))*$/, WANTED = /\b(dev|studio|server|localhost|pratinjau|preview|jalankan (web|website|situs|aplikasi|proyek|project))(nya)?\b/i;
 let last = 0;
 
 export const tools = ({mode, settings}) => mode !== 'work' || !settings.get_boolean('allow-work') ? [] : [
@@ -21,10 +21,14 @@ export const say = {jalankan_latar: a => `Menjalankan ${a.perintah} di latar`, l
 export const aim = {lihat_latar: a => `nomor ${a.nomor}`, hentikan_latar: a => `nomor ${a.nomor}`};
 
 const alive = () => [...jobs.values()].filter(j => j.code === null);
+// Untuk jendelanya: dipanggil setiap ada perintah latar yang mulai atau berhenti, dan daftar yang masih hidup.
+export const hear = new Set();
+const tell = () => { for (const f of hear) try { f(); } catch (e) { logError(e, 'Veno'); } };
+export const list = () => alive().map(j => ({id: j.id, command: j.command, root: j.root, get text() { return said(j); }, get url() { const a = address(j); return a && a.base + a.page; }, stop: () => end(j)}));
 export const running = () => alive().length > 0;
 const end = j => { if (j.code === null) { if (j.inside) j.proc.force_exit(); else j.proc.send_signal(15); } }; // mematikan pengurungnya mematikan semua isinya
 export const stopAll = () => { for (const j of alive()) end(j); };
-const said = j => new TextDecoder().decode(j.raw).replace(/\x1b\[[\d;?]*[A-Za-z]/g, '');
+const said = j => j.out.text;
 const state = j => `Nomor ${j.id}, ${j.code === null ? 'masih berjalan' : `sudah berhenti dengan kode ${j.code}`}: ${j.command}\n${said(j).slice(-8000).trim() || '(belum ada keluaran)'}`;
 
 // Alamat yang disebut servernya sendiri. Selalu dibuka lewat localhost, apa pun yang tertulis.
@@ -41,7 +45,7 @@ const verdict = (at, page, r) => !r.code ? `${at.base}${page} belum menjawab.` :
 async function ready(j, open, ctx) {
     const wait = open || SERVER.test(j.command) ? READY * 4 : 16;
     let at = null;
-    for (let i = 0; i < wait && j.code === null && !(at = address(j)); i++) { await sleep(250); if (ctx.cancel?.is_cancelled()) return ''; if (wait === 16 && i >= 7 && j.raw.length) break; }
+    for (let i = 0; i < wait && j.code === null && !(at = address(j)); i++) { await sleep(250); if (ctx.cancel?.is_cancelled()) return ''; if (wait === 16 && i >= 7 && j.out.raw.length) break; }
     if (!at) return wait > 16 && j.code === null ? '\n\nServernya belum menyebut alamatnya. Lihat lagi nanti dengan "lihat_latar".' : '';
     let r = {code: 0};
     for (let i = 0; i < 20 && !r.code && j.code === null && !ctx.cancel?.is_cancelled(); i++) { r = await probe(at); if (!r.code) await sleep(500); }
@@ -53,18 +57,16 @@ async function ready(j, open, ctx) {
 function start(command, root, inside) {
     const l = launcher(root);
     if (inside) for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'WAYLAND_DISPLAY', 'DISPLAY', 'SSH_AUTH_SOCK', 'XAUTHORITY']) l.unsetenv(v);
-    l.setenv('PYTHONUNBUFFERED', '1', true); // tanpa ini alamat server Python tertahan di penyangganya
-    const proc = l.spawnv(inside ? cage(command, root, true) : ['timeout', '-k', '2', '43200', 'bash', '-c', command]), j = {id: ++last, command, root, inside, proc, raw: new Uint8Array(), code: null}, pipe = proc.get_stdout_pipe();
+    const proc = l.spawnv(inside ? cage(command, root, true) : ['timeout', '-k', '2', '43200', 'bash', '-c', command]), j = {id: ++last, command, root, inside, proc, out: new Tail(KEEP), code: null}, pipe = proc.get_stdout_pipe();
     (async () => {
         for (;;) {
             const b = (await pipe.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, null)).toArray();
             if (!b.length) return;
-            const all = new Uint8Array(j.raw.length + b.length); // disimpan sebagai bita: TextDecoder di GJS tidak bisa membaca sepotong-sepotong
-            all.set(j.raw); all.set(b, j.raw.length); j.raw = all.slice(-KEEP);
+            j.out.add(b);
         }
     })().catch(e => logError(e, 'Veno'));
-    proc.wait_async(null).then(() => { j.code = proc.get_if_exited() ? proc.get_exit_status() : -1; }, () => { j.code = -1; });
-    jobs.set(j.id, j);
+    proc.wait_async(null).then(() => { j.code = proc.get_if_exited() ? proc.get_exit_status() : -1; }, () => { j.code = -1; }).finally(tell);
+    jobs.set(j.id, j); tell();
     return j;
 }
 

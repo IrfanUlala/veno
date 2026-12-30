@@ -113,7 +113,7 @@ export class VenoWindow {
         this.go(settings.get_boolean('allow-work') && !folderProblem(settings.get_string('work-folder')) ? 'work' : 'chat');
     }
 
-    close() { this.telegram.stop(); stopAll(); this.background.stop(); this.links.close(); hush(); }
+    close() { this.work.background.close(); this.telegram.stop(); stopAll(); this.background.stop(); this.links.close(); hush(); }
     quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
     help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
     checkup() { return checkup(this); }

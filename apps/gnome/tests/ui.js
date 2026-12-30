@@ -15,6 +15,7 @@ import {pair} from '../remote.js';
 import {demoChat, demoKeys, demoPrograms, demoStore} from '../demo.js';
 import {Activity} from '../agent/activity.js';
 import {Chats} from '../agent/chats.js';
+import {list, run as latar} from '../agent/jobs.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {assess, gather} from '../agent/needs.js';
 
@@ -318,6 +319,17 @@ async function projects({w, settings, store, keyring, chats, desktop, activity, 
     await until(() => side().includes('veno') && side().includes('warnai veno'), () => `sesinya tampil di bawah proyeknya: ${side()}`); await shot('19-proyek', 500);
     w.toProject(two, true); ok(w.work.shown.chat.id !== c.id && sub().startsWith('veno'), 'sesi baru di proyek yang sama'); w.openChat(c.id); ok(w.work.shown.chat.id === c.id, 'sesi lama dibuka lagi');
     ok(settings.get_string('work-folder') === two && w.projects().some(p => p.root === two), 'proyek terakhir diingat');
+    // Terminal langsung di obrolan, dan bilah perintah latar yang tetap ada sesudahnya.
+    settings.set_string('brain', 'claude'); await wait(200);
+    const old = w.agent.send, src = {text: 'npm run tts\n  synthesized s1', stopped: 0, stop() { this.stopped++; }}; let end = null, over = null;
+    w.agent.send = async (q, text, ui) => { q.messages.push({role: 'user', text}); ui.round(); const hide = ui.live('Menjalankan npm run tts', src); await new Promise(r => { end = r; }); hide(); ui.note('Menjalankan npm run tts', {ok: true, name: 'jalankan', text: 'Kode keluar 0'}); over = true; return 'Beres.'; };
+    w.toProject(two, true); w.work.text.buffer.text = 'buat narasi'; w.work.send(); await wait(300); const seen = () => labels(w.work.widget);
+    ok(seen().includes('Menjalankan npm run tts') && seen().some(l => l.includes('synthesized s1')), `keluaran langsung: ${seen()}`); src.text += '\n  synthesized s2'; await wait(700); ok(seen().some(l => l.includes('synthesized s2')), 'diperbarui selama berjalan');
+    const kept = await latar.jalankan_latar({perintah: 'echo server si""ap; sleep 60', alasan: ''}, {settings, session: {}, desktop, approve: async () => 'yes', begin() {}}, {no: text => ({ok: false, text}), root: two}); ok(kept.ok, kept.text);
+    await wait(700); ok(seen().some(l => l.startsWith('Latar: echo')) && seen().some(l => l.includes('server siap')), 'perintah latar terlihat'); await shot('20-terminal', 300);
+    [...walk(w.work.list)].find(x => x instanceof Gtk.Button && x.label === 'Hentikan').emit('clicked'); ok(src.stopped === 1 && !w.work.cancel.is_cancelled(), 'menghentikan perintahnya saja');
+    end(); await w.work.done; ok(over && !seen().some(l => l.includes('synthesized')) && seen().some(l => l.startsWith('Latar: echo')), 'diganti hasil akhirnya, bilah latar tetap');
+    [...walk(w.work.background.widget)].find(x => x instanceof Gtk.Button && x.label === 'Hentikan').emit('clicked'); await until(() => !list().length && !w.work.background.widget.visible, () => 'bilahnya hilang setelah berhenti'); w.agent.send = old; GLib.unlink(`${two}/tidak-ada`);
     // Dibuka lagi: langsung di proyek terakhir.
     const again = new VenoWindow(app, {settings, store, keyring, chats, desktop, activity, programs: demoPrograms(), demo: false}); await again.ready; ok(again.talk === again.work && again.heading.subtitle.startsWith('veno'), 'mulai di proyek terakhir'); again.win.destroy();
     for (const d of [one, two, base]) GLib.rmdir(d);

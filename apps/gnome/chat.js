@@ -14,6 +14,7 @@ import {cancelled} from './agent/http.js';
 import {useText} from './agent/loop.js';
 import {describe, folderProblem} from './agent/tools.js';
 import {plain, toMarkup} from './markup.js';
+import {Background, terminal} from './terminal.js';
 import {MOST as TASKS, Thread, Threads} from './threads.js';
 import {hush} from './agent/voice.js';
 
@@ -41,6 +42,7 @@ export class ChatPage {
         this.widget = new Gtk.Box({orientation: V});
         this.widget.append(this.threads.strip);
         this.widget.append(this.stack);
+        if (mode === 'work') this.widget.append(new Adw.Clamp({maximum_size: 720, child: (this.background = new Background()).widget}));
         this.widget.append(this.composer = new Adw.Clamp({maximum_size: 720, child: this._composer()}));
         if (mode === 'work') app.settings.connect('changed::allow-work', () => this.refresh());
     }
@@ -397,6 +399,13 @@ export class ChatPage {
                 if (r.name === 'jalankan') this._output(s, r); else this.note(failed, r.undo ? 'Urungkan' : null, r.undo && (() => this._undo(r.undo, chat)));
             }),
             plan: at(steps => { flush(); live = null; if (!card) this._add(card = new Gtk.Box({orientation: V, spacing: 4, css_classes: ['rencana']})); this._plan(card, steps); }),
+            // Perintah yang sedang berjalan. Setelah selesai diganti hasil akhirnya dari note().
+            live: at((title, source) => {
+                flush(); live = null; doing('Menunggu perintahnya selesai…');
+                const w = terminal(title, source), {list} = t;
+                this._add(w.widget);
+                return () => { w.end(); list.remove(w.widget); doing('Bekerja…'); };
+            }),
             wait: secs => doing(`Penyedianya terganggu. Mencoba lagi dalam ${secs} detik…`),
             waiting: s => doing(s, 'layar'),
             saved: save,

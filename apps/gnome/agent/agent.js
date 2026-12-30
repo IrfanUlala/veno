@@ -213,7 +213,7 @@ export class Agent {
         if (wrong && chat.pelajaran?.length) { lessons?.judge(chat.pelajaran, false); chat.pelajaran = null; } // hasil yang dibetulkan pengguna bukan keberhasilan
         chat.messages.push(turn[0]);
         Object.assign(chat, {state: 'berjalan', run: GLib.uuid_string_random().slice(0, 8)});
-        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
+        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => m.text).join('\n'); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const system = systemPrompt(ctx, text), tools = shown(ctx);
         // Potret folder kerja diambil sambil modelnya berpikir, dan ditunggu sebelum aksi pertama yang bisa mengubah sesuatu.

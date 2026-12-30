@@ -13,7 +13,7 @@ import {keying} from '../agent/gate.js';
 import {bring, sessions} from '../agent/import.js';
 import {running, stopAll} from '../agent/jobs.js';
 import {prompt} from '../agent/repair.js';
-import {caged, peeks, risky, shell} from '../agent/run.js';
+import {Tail, caged, cage, peeks, risky, shell} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
 import {use} from '../agent/tools.js';
 import {named, simple} from '../agent/web.js';
@@ -58,11 +58,22 @@ async function main() {
     ok((await call('hentikan_latar', {nomor: id})).ok && !running(), 'dihentikan'); r = await call('jalankan_latar', {perintah: 'echo ru""sak; exit 3', alasan: ''}); ok(!r.ok && r.text.includes('kode 3') && r.text.includes('rusak'), `yang langsung mati dilaporkan gagal: ${r.text}`);
     ok(!(await call('jalankan_latar', {perintah: 'sudo id', alasan: ''})).ok && !asked.length, 'sudo ditolak'); ctx.mode = 'chat'; ok(!(await call('jalankan_latar', {perintah: 'id', alasan: ''})).ok, 'hanya di mode tugas'); ctx.mode = 'work';
 
+    // Keluaran terlihat selama berjalan, dan satu perintah bisa dihentikan tanpa menghentikan tugasnya
+    const tail = new Tail(8), utf = new TextEncoder().encode('é'); tail.add(utf.slice(0, 1)); tail.add(utf.slice(1)); eq(tail.text, 'é', 'huruf yang terpotong disambung'); tail.add(new TextEncoder().encode('123456789')); eq(tail.text, '23456789', 'hanya ujungnya');
+    const bar = new Tail(); bar.add(new TextEncoder().encode('a\r\n10%\r\x1b[1m90%\x1b[0m\r')); eq(bar.text, 'a\n90%', 'baris kemajuan dan warna');
+    let hidden = 0, early = ''; ctx.live = (title, s) => { const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => { early = s.text; s.stop(); return GLib.SOURCE_REMOVE; }); return () => { hidden++; void id; }; };
+    const t0 = Date.now(); r = await cmd('echo mu""lai; sleep 30'); ok(!r.ok && early.includes('mulai') && hidden === 1 && Date.now() - t0 < 5000 && r.text.includes('Pengguna menghentikan'), `dihentikan sendiri: ${r.text}`); delete ctx.live;
+    // Model yang sudah diunduh ikut masuk ke kurungan, tokennya tidak, dan yang asli tidak berubah
+    const house = GLib.build_filenamev([GLib.get_home_dir(), '.cache', `veno-uji-${GLib.uuid_string_random()}`]), hub = `${house}/.cache/huggingface`;
+    put(`${hub}/hub/models--a/x`, 'model'); put(`${hub}/token`, 'rahasia'); const argv = cage('true', work, false, house), store = argv[argv.indexOf(`${house}/.cache`) - 1];
+    if (there(`${store}/huggingface/hub/models--a/x`)) { put(`${store}/huggingface/hub/models--a/x`, 'diubah'); eq(new TextDecoder().decode(GLib.file_get_contents(`${hub}/hub/models--a/x`)[1]), 'model', 'yang asli tetap'); } else print('dilewati: tanpa reflink');
+    ok(!there(`${store}/huggingface/token`), 'token tidak ikut'); Gio.Subprocess.new(['rm', '-rf', '--', house], 0).wait(null);
+
     // Server: ditunggu sampai menjawab, dibuka sekali, dan tidak ditanyakan bila memang diminta
     if (caged() && GLib.find_program_in_path('curl') && GLib.find_program_in_path('npm')) {
         const port = 20000 + Math.floor(Math.random() * 20000), dev = 'npm run dev';
         put(`${work}/package.json`, JSON.stringify({scripts: {dev: `python3 -m http.server ${port} --bind 127.0.0.1`}}));
-        Object.assign(ctx, {undoable: true, asked: 'coba jalankan dev server dan buka di firefox', said: 'no'}); desktop.log.length = 0;
+        Object.assign(ctx, {undoable: true, asked: 'buatkan dan perlihatkan previewnya di browser', said: 'no'}); desktop.log.length = 0;
         r = await call('jalankan_latar', {perintah: dev, alasan: 'uji', buka: true}); const at = `http://localhost:${port}/`, web = Number(/Nomor (\d+)/.exec(r.text)?.[1]);
         ok(r.ok && !asked.length && r.text.includes(`${at} menjawab dengan kode 200`), `server siap tanpa bertanya: ${r.text}`); eq(desktop.log.filter(l => l.url).map(l => l.url), [at], 'dibuka sekali di peramban');
         ok((await call('lihat_latar', {nomor: web, halaman: '/tidak-ada'})).text.includes('kode 404') && !(await call('lihat_latar', {nomor: web, halaman: '@jahat.id/'})).ok, 'halaman lain diperiksa, hanya di server itu');

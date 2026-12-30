@@ -56,6 +56,8 @@
 
 /* Kartu persetujuan: satu-satunya yang berwarna hangat, supaya tidak terlewat. */
 .izin { padding: 12px 14px; border-radius: 14px; background: #2a2619; border: 1px solid #a8853c; }
+.terminal { padding: 8px 10px; border-radius: 14px; background: #1d2330; }
+.terminal button { padding: 2px 8px; min-height: 24px; }
 .isi { padding: 8px 10px; border-radius: 8px; background: #0b0c12; color: #dfe5f3; }
 .folder { font-weight: normal; color: #b4bed4; border-radius: 12px; }
 

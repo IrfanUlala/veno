@@ -35,10 +35,20 @@ export function secrets(dir, deep = 1) {
     return out;
 }
 
+// Ujung keluaran perintah yang masih berjalan. Disimpan sebagai bita: TextDecoder di GJS tidak bisa membaca sepotong-sepotong.
+export class Tail {
+    raw = new Uint8Array();
+    constructor(keep = 20000) { this.keep = keep; }
+    add(b) { const all = new Uint8Array(this.raw.length + b.length); all.set(this.raw); all.set(b, this.raw.length); this.raw = all.slice(-this.keep); }
+    // Tanpa kode warna, dan baris kemajuan yang ditimpa-timpa hanya tampil yang terakhir.
+    get text() { return new TextDecoder().decode(this.raw).replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').replace(/[^\n]*\r(?=[^\r\n])/g, '').replace(/\r/g, ''); }
+}
+
 // Rahasia di lingkungan tidak ikut terbawa ke perintah yang diminta model.
 export function launcher(cwd) {
     const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE});
     for (const v of GLib.listenv()) if (/KEY|TOKEN|SECRET|PASSW/i.test(v)) l.unsetenv(v);
+    l.setenv('PYTHONUNBUFFERED', '1', true); // tanpa ini keluaran Python baru terlihat setelah selesai
     l.set_cwd(cwd);
     return l;
 }
@@ -50,11 +60,23 @@ const HIDE = ['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.password
 // Tautan simbolis diikuti, supaya yang ditutup adalah isi aslinya.
 export function follow(p) { for (let i = 0; i < 9 && GLib.file_test(p, GLib.FileTest.IS_SYMLINK); i++) p = GLib.canonicalize_filename(GLib.file_read_link(p), GLib.path_get_dirname(p)); return p; }
 const STORES = {npm_config_cache: 'npm', npm_config_store_dir: 'pnpm', YARN_CACHE_FOLDER: 'yarn', BUN_INSTALL_CACHE_DIR: 'bun', PIP_CACHE_DIR: 'pip', UV_CACHE_DIR: 'uv', CARGO_HOME: 'cargo', GOMODCACHE: 'go-mod', GOCACHE: 'go-build', DENO_DIR: 'deno'};
+// Model dan peramban yang sudah pernah diunduh pengguna, supaya tidak diunduh ulang di dalam kurungan. Tokennya tidak ikut.
+const MODELS = ['huggingface/hub', 'whisper', 'torch/hub', 'ms-playwright', 'puppeteer'], seeded = new Set();
+// Salinannya berbagi isi dengan aslinya (reflink), jadi seketika dan tidak memakan tempat, tetapi mengubahnya tidak mengubah yang asli. Di sistem berkas tanpa reflink dilewati.
+function seed(dir, home) {
+    if (seeded.has(dir)) return;
+    seeded.add(dir);
+    for (const m of MODELS) {
+        const from = `${home}/.cache/${m}`, to = `${dir}/${m}`;
+        if (!GLib.file_test(from, GLib.FileTest.IS_DIR) || GLib.mkdir_with_parents(to, 0o700) !== 0) continue;
+        try { GLib.spawn_sync(null, ['timeout', '20', 'cp', '-a', '--update=none', '--reflink=always', '--', `${from}/.`, to], null, GLib.SpawnFlags.SEARCH_PATH, null); } catch (e) { logError(e, 'Veno'); }
+    }
+}
 // Paket yang diunduh disimpan per folder kerja, jadi paket jahat di satu proyek tidak bisa mengotori proyek lain. Yang sebulan tidak dipakai dibuang.
 function pantry(cwd, net, home) {
     const base = `${home}/.cache/veno-paket`, name = GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, cwd, -1).slice(0, 24), dir = `${base}/${name}`;
     if (!GLib.file_test(dir, GLib.FileTest.IS_DIR)) {
-        if (!net || GLib.mkdir_with_parents(dir, 0o700) !== 0) return null; // tanpa internet tidak ada yang perlu disimpan
+        if (!net && !MODELS.some(m => GLib.file_test(`${home}/.cache/${m}`, GLib.FileTest.IS_DIR)) || GLib.mkdir_with_parents(dir, 0o700) !== 0) return null; // tanpa internet dan tanpa model tidak ada yang perlu disimpan
         try {
             const e = Gio.File.new_for_path(base).enumerate_children('standard::name,time::modified', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null), old = Date.now() / 1000 - 30 * 86400;
             for (let i; (i = e.next_file(null));) if (/^[0-9a-f]{24}$/.test(i.get_name()) && i.get_name() !== name && i.get_modification_date_time().to_unix() < old) Gio.Subprocess.new(['rm', '-rf', '--', `${base}/${i.get_name()}`], 0);
@@ -62,6 +84,7 @@ function pantry(cwd, net, home) {
     }
     if (GLib.file_test(dir, GLib.FileTest.IS_SYMLINK)) return null;
     try { Gio.File.new_for_path(dir).set_attribute_uint64('time::modified', Math.floor(Date.now() / 1000), 0, null); } catch { /* hanya penanda umur */ }
+    seed(dir, home);
     return dir;
 }
 export const caged = () => !!GLib.find_program_in_path('bwrap');
@@ -77,18 +100,19 @@ export function cage(command, cwd, net = false, home = GLib.get_home_dir(), hide
 const HEAD = 6000, TAIL = 14000;
 // Hasil: {code, text}. timeout menjalankan bash dalam grupnya sendiri, jadi menghentikannya menghentikan semua anaknya.
 // inside: true berarti di dalam pengurung; net: boleh memakai jaringan; hide: berkas yang ditutup di dalam pengurung.
-export async function shell(command, cwd, {secs = 120, cancel = null, inside = false, net = false, hide = []} = {}) {
+// tail: ikut menerima keluarannya selama berjalan; skip: menghentikan perintah ini saja, bukan tugasnya.
+export async function shell(command, cwd, {secs = 120, cancel = null, inside = false, net = false, hide = [], tail = null, skip = null} = {}) {
     const l = launcher(cwd);
     if (inside) for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'WAYLAND_DISPLAY', 'DISPLAY', 'SSH_AUTH_SOCK', 'XAUTHORITY']) l.unsetenv(v);
     const proc = l.spawnv(['timeout', '-k', '2', String(secs), ...inside ? cage(command, cwd, net, undefined, hide) : ['bash', '-c', command]]);
-    const stop = cancel?.connect(() => proc.send_signal(15)), pipe = proc.get_stdout_pipe(), end = new Gio.Cancellable();
+    const stop = cancel?.connect(() => proc.send_signal(15)), halt = skip?.connect(() => proc.send_signal(15)), pipe = proc.get_stdout_pipe(), end = new Gio.Cancellable();
     const parts = [];
     let total = 0, ended = false;
     const reading = (async () => {
         for (;;) {
             const b = (await pipe.read_bytes_async(65536, GLib.PRIORITY_DEFAULT, end)).toArray();
             if (!b.length) return;
-            parts.push(b); total += b.length;
+            parts.push(b); total += b.length; tail?.add(b);
             if (total > 2e7) { proc.send_signal(15); return; }
         }
     })().catch(e => { if (!end.is_cancelled()) throw e; }).finally(() => { ended = true; });
@@ -97,12 +121,13 @@ export async function shell(command, cwd, {secs = 120, cancel = null, inside = f
     end.cancel();
     await reading;
     if (stop) cancel.disconnect(stop);
+    if (halt) skip.disconnect(halt);
     const all = new Uint8Array(total);
     let at = 0;
     for (const p of parts) { all.set(p, at); at += p.length; }
     const said = new TextDecoder().decode(all), cut = said.length - HEAD - TAIL, code = proc.get_if_exited() ? proc.get_exit_status() : -1;
     const text = cut > 0 ? `${said.slice(0, HEAD)}\n… ${cut} huruf dilewati …\n${said.slice(-TAIL)}` : said;
-    return {code, text: code === 124 ? `${text}\n(dihentikan setelah ${secs} detik)` : text};
+    return {code, text: code === 124 ? `${text}\n(dihentikan setelah ${secs} detik)` : skip?.is_cancelled() ? `${text}\n(Pengguna menghentikan perintah ini. Jangan diulang begitu saja; cari tahu kenapa lama, atau pakai cara lain.)` : text};
 }
 
 // Lingkungan tanpa rahasia dan tanpa pengaturan git yang menyelinap lewat variabel.
