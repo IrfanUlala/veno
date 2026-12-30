@@ -1,6 +1,7 @@
 // Penghubung ke tubuh Veno di desktop. Semua panggilan aman walau ekstensinya tidak hidup.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import {sleep} from './run.js';
 import * as screen from './screen.js';
 
 const NAME = 'io.github.irfanulala.Veno.Body', PATH = '/io/github/irfanulala/Veno/Body';
@@ -15,8 +16,17 @@ export class Desktop {
         this._stop = this._bus.signal_subscribe(NAME, NAME, 'Stopped', PATH, null, Gio.DBusSignalFlags.NONE, onStop);
     }
     async _call(method, args = null, cancel = null) {
+        if (!this.alive) await this._unlock(cancel);
         if (!this.alive) throw new Error('Tubuh Veno di desktop tidak aktif. Nyalakan ekstensinya, lalu keluar dan masuk lagi ke sesi.');
         return (await this._bus.call(NAME, PATH, NAME, method, args, null, Gio.DBusCallFlags.NONE, 180000, cancel)).deepUnpack();
+    }
+    // Selama layar terkunci ekstensinya mati. Yang butuh layar menunggu sampai dibuka; pekerjaan berkas tidak lewat sini.
+    async locked() {
+        try { return (await this._bus.call('org.gnome.ScreenSaver', '/org/gnome/ScreenSaver', 'org.gnome.ScreenSaver', 'GetActive', null, null, Gio.DBusCallFlags.NO_AUTO_START, 3000, null)).deepUnpack()[0]; } catch { return false; }
+    }
+    async _unlock(cancel, nap = 2000) {
+        while (!this.alive && await this.locked()) { cancel?.set_error_if_cancelled(); await sleep(nap); }
+        for (let i = 0; i < 5 && !this.alive; i++) { cancel?.set_error_if_cancelled(); await sleep(nap / 4); } // ekstensinya sedang hidup lagi
     }
     async act(action, cancel) { const [ok, text] = await this._call('Do', new GLib.Variant('(s)', [JSON.stringify(action)]), cancel); return {ok, text}; }
     async windows() { return JSON.parse((await this._call('Windows'))[0]); }

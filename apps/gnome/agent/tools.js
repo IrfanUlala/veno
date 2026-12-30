@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import {KINDS, looksSecret} from '../store.js';
 import {target} from './activity.js';
 import {N, S, T} from './def.js';
+import {picture} from './attach.js';
 import * as files from './files.js';
 import * as form from './form.js';
 import * as git from './git.js';
@@ -18,7 +19,8 @@ import * as upload from './upload.js';
 import {write} from './backup.js';
 import {computerGuide} from './guide.js';
 import {fix, linter, splice} from './mend.js';
-import {checkPlan, planText} from './loop.js';
+import {PICTURE, checkPlan, planText} from './loop.js';
+import {allows, answered, freed} from './consent.js';
 import {keying, needsFocus, pointing, pressing, told} from './gate.js';
 import {SECRET, Tail, caged, history, needsRoot, peeks, risky, run, secrets, shell, sleep} from './run.js';
 import {list} from './screen.js';
@@ -94,7 +96,7 @@ export function toolsFor(ctx) {
     if (project.local(ctx)) list.push(
         T('daftar_berkas', 'Melihat isi sebuah folder di dalam folder kerja.', {folder: S('Letak relatif terhadap folder kerja; "." untuk folder kerjanya')}),
         T('cari_teks', 'Mencari teks di semua berkas dalam folder kerja (ungkapan reguler grep -E).', {pola: S('Pola'), folder: S('Folder relatif, "." untuk semuanya')}, ['pola']),
-        T('baca_berkas', 'Membaca berkas teks.', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
+        T('baca_berkas', 'Membaca berkas teks, atau melihat berkas gambar (PNG, JPG, WebP). Untuk video, ambil dulu beberapa bingkainya sebagai gambar.', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
         T('tulis_berkas', 'Membuat berkas baru atau mengganti seluruh isinya.', {letak: S('Letak berkas'), isi: S('Isi lengkapnya')}),
         T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama, tanpa nomor baris, dan hanya muncul sekali kecuali "semua" diisi true.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya'), semua: {type: 'boolean', description: 'Ganti semua kemunculannya, misalnya untuk mengganti nama'}}, ['letak', 'lama', 'baru']),
         T('jalankan', 'Menjalankan perintah bash di folder kerja sampai selesai, tanpa masukan. /tmp selalu kosong di awal setiap perintah, jadi buat dan pakai berkas sementara dalam satu perintah. Untuk server atau perintah yang terus berjalan pakai "jalankan_latar".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}, detik: N('Batas waktunya, bawaan 120, paling lama 600. Naikkan untuk build dan tes yang lama')}, ['perintah', 'alasan']));
@@ -218,10 +220,11 @@ async function hands(name, args, ctx, {no, refused, act}) {
     const middle = item && [item.kotak[0] + item.kotak[2] / 2, item.kotak[1] + item.kotak[3] / 2];
     const point = middle ?? (args.x !== undefined && args.y !== undefined && view ? [args.x / view.scale + view.left, args.y / view.scale + view.top] : null);
     // Pertanyaan dari gerbang izin. Titik yang diizinkan hanya berlaku di jendela itu selama obrolan ini.
-    const agree = async ask => {
+    const agree = async (ask, at = view) => {
         const free = ctx.session.places ??= [];
         if (!ask || ask.place && free.includes(ask.place)) return true;
-        const {place, ...req} = ask, said = await ctx.approve(req);
+        if (answered(ask, at, ctx)) return true;
+        const {place, name: _name, unsure, ...req} = ask, said = await ctx.approve(req);
         if (said === 'always' && place) free.push(place);
         return said !== 'no';
     };
@@ -233,15 +236,17 @@ async function hands(name, args, ctx, {no, refused, act}) {
     let r;
     if (name === 'klik') {
         if (!point) return no('Isi "nomor", atau "x" dan "y".');
+        const {due, sent} = ctx.session;
         if (!await agree(item ? pressing(item, view.title) : pointing(view, point, !!args.kanan))) return refused;
         r = await act({type: 'click', query: view.id, x: point[0], y: point[1], right: !!args.kanan, twice: !!args.ganda, ...item ? {size: Math.min(item.kotak[2], item.kotak[3])} : {}});
+        if (!r.ok) Object.assign(ctx.session, {due, sent}); // kliknya tidak terjadi, jadi izinnya belum terpakai
     } else if (name === 'gulir') r = await act({type: 'scroll', query: view.id, steps: (args.arah === 'atas' ? -1 : 1) * Math.max(1, Math.min(20, args.jumlah ?? 5)), ...point ? {x: point[0], y: point[1]} : {}});
     else if (name === 'tekan') {
         let query = args.jendela;
         if (needsFocus(args.tombol)) {
             const now = await active(query);
             if (!now.on) return no(now.text);
-            if (!await agree(keying(args.tombol, now.focus, now.on))) return refused;
+            if (!await agree(keying(args.tombol, now.focus, now.on), {id: now.id, ...now.on})) return refused;
             query = now.id;
         }
         r = await act({type: 'key', query, keys: args.tombol});
@@ -253,7 +258,7 @@ async function hands(name, args, ctx, {no, refused, act}) {
             const now = item ? {on: {app: view.app, title: view.title}, focus: [item], id: view.id} : await active(query);
             if (!now.on) return no(now.text);
             const ask = keying('enter', point && !item ? [] : now.focus, now.on, args.teks); // yang akan diklik di titik itu belum diketahui
-            if (!await agree(ask)) return refused;
+            if (!await agree(ask, {id: now.id, ...now.on})) return refused;
             asked = !!ask;
             query = now.id;
         }
@@ -401,7 +406,7 @@ async function perform(name, args, ctx) {
     if (other) return other.run[name](args, ctx, {yes, no, refused, act, may, clip, pick, settled, problem: folderProblem});
 
     // Sisanya bekerja di dalam folder kerja.
-    const desk = project.desk(ctx), grant = desk ?? ctx.session, free = !desk && !!ctx.undoable && settings.get_boolean('auto-work'); // free: di proyek yang keadaannya sudah dipotret, jadi bisa dikembalikan
+    const desk = project.desk(ctx), grant = desk ?? ctx.session, loose = freed(ctx), free = !desk && !!ctx.undoable && (loose || settings.get_boolean('auto-work')); // free: di proyek yang keadaannya sudah dipotret, jadi bisa dikembalikan
     if (ctx.mode === 'chat' && !desk) return no('Belum ada folder kerja di obrolan ini. Panggil "pakai_folder" dulu.');
     const root = desk || ctx.folder ? await real(desk?.root ?? ctx.folder) : '', bad = folderProblem(root);
     if (bad) return no(bad);
@@ -409,7 +414,7 @@ async function perform(name, args, ctx) {
     // Untuk memindah dan membuang: tautan simbolisnya sendiri yang dipakai, bukan yang ditunjuknya.
     const spot = async p => { const full = GLib.canonicalize_filename(p, root); return full === root ? root : `${await real(GLib.path_get_dirname(full))}/${GLib.path_get_basename(full)}`; };
     const local = INSIDE.find(m => Object.hasOwn(m.run, name));
-    if (local) return local.run[name](args, ctx, {yes, no, refused, clip, grant, free, root, at, spot, short, inside});
+    if (local) return local.run[name](args, ctx, {yes, no, refused, clip, grant, free, loose, root, at, spot, short, inside});
     if (name === 'jalankan') {
         const cmd = args.perintah.trim();
         if (!cmd || cmd.includes('\0')) return no('Perintahnya kosong.');
@@ -417,7 +422,7 @@ async function perform(name, args, ctx) {
         const closed = settings.get_boolean('sandbox') && caged(), net = !closed || args.internet === true, entry = `${root}\t${cmd}`, hot = risky(cmd, closed && !net) || peeks(cmd) || closed && net;
         const walls = closed ? ` Terkurung: hanya folder itu yang bisa diubah, ${net ? 'dengan internet' : 'tanpa internet'}.` : ' Tanpa pengurung: perintahnya berjalan dengan semua hak Anda.';
         // Izin seluruh tugas hanya untuk perintah yang terkurung, tanpa internet, dan tidak berisiko.
-        if (hot || !(closed && (grant.runs || free && !history(cmd))) && !settings.get_strv('always-run').includes(entry)) {
+        if (!allows(cmd, ctx, {closed, net}) && (hot || !(closed && (grant.runs || free && !history(cmd))) && !settings.get_strv('always-run').includes(entry))) {
             const note = `${args.alasan ? `${args.alasan} ` : ''}Di ${root}.${walls}${hot ? peeks(cmd) ? ' Perintah ini menyebut berkas rahasia, dan keluarannya dikirim ke otak yang aktif.' : ' Perintah ini bisa menghapus, mengirim, atau memasang sesuatu.' : ''}`;
             const said = await ctx.approve({title: 'Jalankan perintah ini?', detail: cmd, note, always: hot ? null : closed ? 'Izinkan semua yang terkurung di tugas ini' : 'Selalu izinkan'});
             if (said === 'no') return refused;
@@ -452,6 +457,12 @@ async function perform(name, args, ctx) {
         for (const s of home ? [] : skills.active) if (inside(path, await real(s.path))) { skill = true; break; }
         if (!home && !skill) return no('Itu di luar folder kerja.');
         if (SECRET.test(path) && await ctx.approve({title: 'Baca berkas ini?', detail: short(path), note: 'Isinya mungkin rahasia dan akan dikirim ke penyedia otak yang aktif.'}) === 'no') return refused;
+        if (PICTURE.test(path)) {
+            if (ctx.blind?.()) return no('Otak ini tidak bisa melihat gambar. Katakan ke pengguna bahwa tampilannya belum diperiksa.');
+            const info = Gio.File.new_for_path(path).query_info('standard::size,standard::type', 0, cancel);
+            if (info.get_file_type() !== Gio.FileType.REGULAR || info.get_size() > 30e6) return no('Gambarnya terlalu besar atau bukan berkas biasa.');
+            try { return {ok: true, text: `Gambar ${short(path)} terlampir. Sebutkan dulu apa yang benar-benar terlihat, lalu bandingkan dengan yang seharusnya.`, image: picture(GLib.file_get_contents(path)[1])}; } catch { return no('Gambarnya tidak bisa dibaca.'); }
+        }
         const lines = load(path).split('\n'), from = Math.max(1, args.mulai ?? 1), n = Math.max(1, args.jumlah ?? 400);
         const part = lines.slice(from - 1, from - 1 + n);
         return yes(clip(part.map((l, i) => `${from + i}\t${l}`).join('\n')) + (from - 1 + n < lines.length ? `\n(${lines.length} baris seluruhnya)` : ''));

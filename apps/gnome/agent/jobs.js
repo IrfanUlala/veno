@@ -71,7 +71,7 @@ function start(command, root, inside) {
 }
 
 export const run = {
-    async jalankan_latar({perintah, alasan, buka = false}, ctx, {no, refused, root, free}) {
+    async jalankan_latar({perintah, alasan, buka = false}, ctx, {no, refused, root, free, loose}) {
         const cmd = perintah.trim(), inside = ctx.settings.get_boolean('sandbox') && caged();
         if (!cmd || cmd.includes('\0')) return no('Perintahnya kosong.');
         if (needsRoot(cmd)) return no('Perintah administrator (sudo dan sejenisnya) tidak pernah dijalankan. Minta pengguna menjalankannya sendiri.');
@@ -81,7 +81,7 @@ export const run = {
         // Jaringannya terbuka, karena tanpa itu servernya tidak bisa dibuka dari peramban. Karena itu ditanyakan, kecuali skrip server proyek yang memang diminta pengguna,
         // atau perintah sama yang sudah ia setujui di percakapan ini.
         const agreed = ctx.session.servers ??= [], key = `${root}\t${cmd}`, calm = inside && !risky(cmd) && !peeks(cmd);
-        if (!(calm && (agreed.includes(key) || free && PLAIN.test(cmd) && WANTED.test(ctx.asked ?? ''))) && await ctx.approve({title: 'Jalankan ini di latar?', detail: cmd, note: `${alasan ? `${alasan} ` : ''}Di ${root}. ${inside ? 'Terkurung: hanya folder itu yang bisa diubah, dengan internet.' : 'Tanpa pengurung: perintahnya berjalan dengan semua hak Anda.'} Berjalan sampai dihentikan atau Veno ditutup.`}) === 'no') return refused;
+        if (!(calm && (loose || agreed.includes(key) || free && PLAIN.test(cmd) && WANTED.test(ctx.asked ?? ''))) && await ctx.approve({title: 'Jalankan ini di latar?', detail: cmd, note: `${alasan ? `${alasan} ` : ''}Di ${root}. ${inside ? 'Terkurung: hanya folder itu yang bisa diubah, dengan internet.' : 'Tanpa pengurung: perintahnya berjalan dengan semua hak Anda.'} Berjalan sampai dihentikan atau Veno ditutup.`}) === 'no') return refused;
         if (!agreed.includes(key)) agreed.push(key);
         ctx.begin();
         const j = start(cmd, root, inside);

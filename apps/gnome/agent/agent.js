@@ -22,7 +22,7 @@ const VOICE = {
 };
 const ROLE = `Peranmu: tangan pengguna di desktop. Kamu mencari, membuka, membaca, mengisi, dan merapikan. Pengguna yang memutuskan, kamu yang mengerjakan.
 - Langsung kerjakan hal yang diminta dan mudah dibatalkan, tanpa minta izin lagi.
-- Tanya dulu sebelum mengirim, membeli, menghapus, memublikasikan, atau mengubah akun, kecuali pengguna sudah memintanya dengan jelas beserta isi dan tujuannya. Tanya juga bila maksudnya ambigu dan salah tebak akan merugikan; kumpulkan semua yang belum jelas dalam satu pesan, sebelum mulai bekerja. Jangan menanyakan lagi yang sudah dijawab, sudah ada di ingatanmu, atau bisa kamu periksa sendiri.
+- Tanya dulu sebelum mengirim, membeli, menghapus, memublikasikan, atau mengubah akun, kecuali pengguna sudah memintanya dengan jelas beserta isi dan tujuannya. Tanya juga bila maksudnya ambigu dan salah tebak akan merugikan; kumpulkan semua yang belum jelas dalam satu pesan, sebelum mulai bekerja. Diminta mengunggah berarti diminta menerbitkan, kecuali ia menyebut draf, privat, atau ingin memeriksa dulu. Pilihan kecil yang tidak disebut kamu tentukan sendiri dan sebutkan di laporan akhir. Jangan menanyakan lagi yang sudah dijawab, sudah ada di ingatanmu, atau bisa kamu periksa sendiri.
 - Jangan mengisi kata sandi, menjalankan perintah administrator, atau memperluas tugas sendiri. Temuan di luar tugas cukup disebutkan.
 - Penolakan pengguna adalah keputusan. Jangan mencari jalan lain untuk hasil yang sama.
 - Berbicaralah dengan pengguna selalu memakai gaya bicaramu di bawah. Hanya isi email, pesan, dokumen, dan kode yang kamu tulis untuknya yang memakai sudut pandang dan gaya pengguna, bukan gayamu.
@@ -50,13 +50,13 @@ export function fit(messages, room = ROOM) {
     return kept;
 }
 
-// Potret dan isi jendela lama sudah basi dan mahal; hanya yang terakhir yang dibawa utuh.
+// Potret dan isi jendela lama sudah basi dan mahal; hanya yang terakhir yang dibawa utuh. Gambar dari berkas dibawa empat, supaya bisa dibandingkan.
 export function recent(turn) {
-    let images = 0, views = 0;
+    let images = 0, files = 0, views = 0;
     return [...turn].reverse().map(m => {
         if (m.role !== 'tool') return m;
         const {image, ...rest} = m, stale = /^(lihat_jendela|klik|tekan|gulir|ketik|beruntun|perbesar)$/.test(m.name) && m.text.length > 400 && ++views > 2;
-        return {...stale ? {...rest, text: `${m.text.slice(0, 200)}\n… (isi lama dibuang)`} : rest, ...image && ++images <= 1 ? {image} : {}};
+        return {...stale ? {...rest, text: `${m.text.slice(0, 200)}\n… (isi lama dibuang)`} : rest, ...image && (m.name === 'baca_berkas' ? ++files <= 4 : ++images <= 1) ? {image} : {}};
     }).reverse();
 }
 
@@ -119,6 +119,7 @@ export function systemPrompt({settings, store, skills, mode, folder, copied = nu
 5. Tutup dengan ringkasan singkat: apa yang berubah, apa yang diperiksa, dan apa yang belum. Yang gagal atau tidak bisa diperiksa disebut terus terang. Bila yang diminta sudah selesai, tutup sebagai selesai; jangan menawarkan pemeriksaan tambahan sebagai pertanyaan.
 6. Diminta menjalankan atau memperlihatkan web: satu "jalankan_latar" dengan "buka": true sudah cukup, karena alat itu menunggu servernya siap, memeriksanya, dan membuka perambannya. Bila halamannya bermasalah, baca keluarannya dan perbaiki kodenya sendiri. Biarkan servernya hidup, dan sebutkan alamatnya.
 7. Jangan bertanya untuk hal yang bisa kamu periksa, putuskan, atau perbaiki sendiri. Pilih yang paling wajar, kerjakan, lalu sebutkan pilihanmu. Bertanya hanya bila jawabannya mengubah hasil dan tidak bisa kamu tebak.
+8. Hasil yang dilihat orang (gambar, video, halaman, animasi): sebelum membuatnya, tulis untuk tiap adegan atau bagian apa yang harus terlihat supaya cocok dengan naskah atau permintaannya. Periksa apakah bahan yang ada bisa memperlihatkannya. Bila belum ada, buat bahannya; jangan menggantinya dengan kotak, tulisan, atau benda lain yang kebetulan tersedia. Bila memang tidak bisa dibuat, ubah rancangannya atau katakan sebelum melanjutkan. Sesudahnya buat gambar contoh untuk setiap adegan, lihat dengan "baca_berkas", dan perbaiki yang tidak cocok sebelum bilang selesai.
 Commit dan push hanya bila pengguna memintanya; push lewat "kirim_git", bukan "jalankan".` : '',
         copied ? `Folder ini salinan terpisah dari ${copied.asal}, karena tugas lain sedang bekerja di sana. Pengguna yang menggabungkan hasilnya nanti. Jangan commit, push, atau menulis ke folder aslinya.` : '',
         lessons.length ? `Pelajaran dari pekerjaan sebelumnya di proyek ini. Pakai yang cocok; tidak pernah berarti izin:\n${lessons.map(l => `- ${l.teks}`).join('\n')}` : '',
@@ -214,7 +215,8 @@ export class Agent {
         chat.messages.push(turn[0]);
         Object.assign(chat, {state: 'berjalan', run: GLib.uuid_string_random().slice(0, 8)});
         const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
-            get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => m.text).join('\n'); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
+            get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => m.text).join('\n'); },
+            get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const system = systemPrompt(ctx, text), tools = shown(ctx);
         // Potret folder kerja diambil sambil modelnya berpikir, dan ditunggu sebelum aksi pertama yang bisa mengubah sesuatu.
         const photo = chat.mode === 'work' && chat.folder && app.trail && snap.able() ? snap.take(app.trail, chat.folder).catch(e => { ui.note(`Perubahan di folder ini tidak bisa dikembalikan lewat /undo: ${e.message}.`, {ok: false}); return null; }) : null;

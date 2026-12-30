@@ -48,14 +48,19 @@ const BROKE = /^FAILED\b|^FAIL\b|^--- FAIL|^not ok \d|test result: FAILED|\b[1-9
 const LOOKS = /^\s*(cd\s+\S+\s*(&&|;)\s*)?(ls|cat|git|grep|rg|find|head|tail|wc|echo|pwd|tree|diff|stat|file|mkdir|which|sed|awk|cp|mv|touch|rm)\b/;
 const looking = cmd => cmd.split(/&&|\|\||;|\n/).every(p => !p.trim() || LOOKS.test(p) || /^\s*cd\s/.test(p));
 
+// Gambar yang bisa dilihat lewat "baca_berkas", dan baris keluaran yang menyebut gambar baru saja dibuat.
+export const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i;
+const MADE = /\b(saved?|wrote|written|rendered|created|generated|tersimpan|disimpan|dibuat)\b.*?([^\s"'`:]+\.(?:png|jpe?g|webp))\b/i;
+
 const NONE = /\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|\bno tests? (were )?found\b/i; // proyeknya memang tidak punya tes: bukan gagal, dan bukan bukti
 
-export const prove = ({files, failed}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
+export const prove = ({files, failed, unseen}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
+    : unseen ? `Gambar ini kamu buat tetapi belum kamu lihat: ${unseen.join(', ')}. Buka dengan "baca_berkas", lalu cocokkan dengan yang diminta: apakah benda yang disebut memang terlihat, dan tidak ada yang terpotong atau bertumpuk. Perbaiki yang tidak cocok, buat lagi, dan lihat lagi. Bila tidak bisa dilihat, katakan terus terang.`
     : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan sekarang tes yang terkait dengan berkas itu saja; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.check = null; this.most = 0; this.turned = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.check = null; this.most = 0; this.turned = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); }
 
@@ -91,6 +96,8 @@ export class Guard {
     _track(name, args, r) {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
         if (r.ok && name === 'buang_berkas') this.dirty.delete(args.letak);
+        if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
+        if (name === 'jalankan' && r.code === 0 && !looking(args.perintah ?? '')) for (const l of (r.text ?? '').split('\n')) { const m = MADE.exec(l); if (m) this.unseen.add(m[2]); }
         if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
         const cmd = args.perintah, suite = TESTS.test(cmd), ok = r.code === 0 && !(suite && BROKE.test(r.text ?? '')), was = this.check;
         // Tes proyek yang gagal hanya bisa ditutup oleh tes proyek juga, atau perintah yang sama persis.
@@ -100,7 +107,8 @@ export class Guard {
     // Yang masih harus dibuktikan sebelum boleh berhenti, atau null.
     owed(answer = '') {
         if (this.check && !this.check.ok && !FAILED.test(answer) && !ADMITS.test(answer) && !asks(answer)) return {failed: this.check.cmd.replace(/\s+/g, ' ').slice(0, 200)};
-        return this.dirty.size && ![...this.refused].some(k => k.startsWith('jalankan ')) ? {files: [...this.dirty].slice(0, 8)} : null;
+        if (this.dirty.size && ![...this.refused].some(k => k.startsWith('jalankan '))) return {files: [...this.dirty].slice(0, 8)};
+        return this.unseen.size ? {unseen: [...this.unseen].slice(-6)} : null;
     }
     // Modelnya tampak macet: patut ditawari model lain.
     get stuck() { return this.most >= 3 || !!this.check && !this.check.ok; }

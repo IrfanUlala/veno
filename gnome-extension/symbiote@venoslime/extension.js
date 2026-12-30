@@ -69,8 +69,9 @@ export default class SymbioteExtension extends Extension {
         this._start();
     }
 
+    // Layar yang dikunci juga mematikan ekstensi. Itu bukan perintah berhenti, jadi tugasnya dibiarkan berjalan.
     disable() {
-        this._stop();
+        this._stop(false);
         this._bridge.close(); this._bridge = null;
         this._prefs.disconnectObject(this); this._prefs = null;
         this._power.disconnectObject(this);
@@ -90,19 +91,19 @@ export default class SymbioteExtension extends Extension {
         if (this._power.power_saver_enabled) this._do('sleep', true);
         try {
             this._host = new Host(`${this.path}/body/main.js`, o => this._show(o), () => this._crashed());
-        } catch (e) { logError(e, 'Veno'); this._stop(); this._notify('Tubuh Veno tidak bisa dijalankan.'); return; }
+        } catch (e) { logError(e, 'Veno'); this._stop(false); this._notify('Tubuh Veno tidak bisa dijalankan.'); return; }
         this._schedule(40);
     }
 
-    // Tombol darurat: hentikan prosesnya, batalkan aksi tertunda, tutup dialog, tolak perintah.
-    _stop() {
+    // Tombol darurat: hentikan prosesnya, batalkan aksi tertunda, tutup dialog, tolak perintah. told: pengguna yang menghentikan, jadi agent ikut berhenti.
+    _stop(told = true) {
         this._stopped = true;
         this._grab?.dismiss(); this._grab = null;
         for (const k of ['_tick', '_revive']) { if (this[k]) GLib.source_remove(this[k]); this[k] = 0; }
         const lost = [...this._tasks.values()];
         this._tasks.clear();
-        for (const t of lost) { GLib.source_remove(t.timer); t.fail?.('Dihentikan.'); }
-        this._bridge?.stopped();
+        for (const t of lost) { GLib.source_remove(t.timer); t.fail?.(told ? 'Dihentikan.' : 'Terputus karena layar terkunci atau tubuh Veno dihidupkan ulang. Coba lagi.'); }
+        this._bridge?.stopped(told);
         this._dialog?.close();
         this._host?.close(); this._host = null;
         for (const a of [this._back, this._skin, this._front, this._bubble, this._shield, this._core]) { a.hide(); if (a !== this._bubble) a.set_content(null); }
@@ -113,7 +114,7 @@ export default class SymbioteExtension extends Extension {
         const now = GLib.get_monotonic_time() / 1e6;
         this._crashes = [...this._crashes.filter(t => now - t < 60), now];
         const again = this._crashes.length < 4;
-        this._stop();
+        this._stop(false);
         if (!again) { this._notify('Veno berhenti karena terus bermasalah. Hidupkan lagi lewat menunya.'); return; }
         this._revive = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => { this._revive = 0; this._start(); return GLib.SOURCE_REMOVE; });
     }

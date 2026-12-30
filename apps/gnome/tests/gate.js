@@ -9,8 +9,10 @@ import {Skills} from '../agent/skills.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {Activity} from '../agent/activity.js';
 import {Agent, systemPrompt} from '../agent/agent.js';
+import {allows, freed, released, uploads} from '../agent/consent.js';
 import {keying, told} from '../agent/gate.js';
 import {write} from '../agent/backup.js';
+import {risky} from '../agent/run.js';
 import {folderProblem, use} from '../agent/tools.js';
 import {LINES, VOICES, line, lines} from '../../../gnome-extension/preview/lines.js';
 import {Watcher} from '../../../gnome-extension/preview/watcher.js';
@@ -42,6 +44,20 @@ async function main() {
     for (const [t, u] of [['claude', user], ['folder veno', user], ['claude --continue\nls', user], ['ls', 'jangan jalankan ls'], ['make bersih', 'jalankan "make bersih --dry-run"'], ['', 'ketik '], ['a.c', 'ketik abc']]) ok(!told(t, u), `bukan permintaan persis: ${t}`);
     const typed = async (teks, from) => { reset('Terminal', []); ctx.asked = from; await call('ketik', {jendela: 'x', teks, enter: true}); delete ctx.asked; return desktop.log.find(l => l.type === 'type').wanted ?? false; };
     eq([await typed('claude --continue', user), await typed('npm test', user), await typed('rm -rf x', 'ketik rm -rf x'), await typed('sudo ls', 'ketik sudo ls'), await typed('cat .env', 'ketik cat .env')], [true, false, false, false, false], 'yang berisiko atau dikarang otak tetap ditanyakan');
+
+    // Izin yang ditulis pengguna di obrolannya
+    const real = 'coba buatkan vidio baru judul bebas materi bebas dan silahkan upload ke youtube what-if. saya izinkan semua izin penggunaan komputer.';
+    for (const t of [real, 'oke izinkan semua', 'Saya izinkan semuanya.', 'kerjakan saja, tidak perlu tanya dulu', 'jangan minta izin lagi']) ok(released([t]), `izin penuh: ${t}`);
+    for (const t of ['izinkan semua cookie', 'jangan izinkan semua', 'kenapa kamu hapus tanpa izin', 'kenapa tidak ada konfirmasi.', 'saya izinkan semua orang masuk', 'halo', 'tanya dulu sebelum menghapus']) ok(!released([t]), `bukan izin penuh: ${t}`);
+    eq([released([real, 'mulai sekarang tanya dulu']), released([real, 'halo']), released(['tanya dulu ya', 'oke izinkan semua']), freed({quiet: true, asks: [real]})], [false, true, true, false], 'pesan terbaru menang, tugas tanpa penonton tidak ikut');
+    for (const t of [real, 'upload video ini', 'jangan lupa publish ya', 'siapkan videonya lalu unggah', 'jangan tanya, langsung terbitkan']) eq(uploads([t]), 'terbit', `minta diterbitkan: ${t}`);
+    for (const t of ['upload tapi jangan publish', 'jangan publish dulu, upload saja', 'unggah sebagai draf', 'upload privat', 'upload, tapi saya cek dulu', 'kenapa upload gagal', 'bagaimana cara upload?', 'siapkan paket upload', 'video kemarin sudah diupload', 'halo']) eq(uploads([t]), null, `belum minta diterbitkan: ${t}`);
+    eq([uploads(['upload dan jadwalkan besok jam 7']), uploads(['upload', 'jangan publish dulu']), uploads(['jangan publish dulu', 'oke publish sekarang'])], ['jadwal', null, 'terbit'], 'jadwal dan urutan pesan');
+    const lets = (cmd, more = {}, box = {closed: true, net: false}) => allows(cmd, {asks: [real], undoable: true, ...more}, box);
+    ok(lets('rm out/a.png') && lets('node a.js') && lets('npm install', {}, {closed: true, net: true}) && lets('node a.js', {undoable: false}), 'perintah proyek langsung jalan');
+    for (const c of ['rm -rf .', 'rm -rf *', 'rm -rf .git', 'git push', 'git reset --hard', 'git commit -m x', 'cat .env']) ok(!lets(c), `tetap ditanyakan: ${c}`);
+    ok(!lets('rm a', {undoable: false}) && !lets('ls', {}, {closed: false, net: true}) && !lets('curl x.id', {}, {closed: true, net: true}) && !lets('ls', {asks: ['halo']}), 'tanpa potret, tanpa kurungan, mengirim, atau tanpa izin');
+    ok(!risky("Popen(['npx','remotion'])", true) && risky("Popen(['npx','remotion'])"), 'npx di dalam skrip terkurung tidak dianggap mengunduh');
 
     // Enter: hanya kolom pencarian, kolom alamat, dan penyunting teks yang tidak bertanya
     const chat = [el('kolom', 'Tulis pesan', [0, 500, 300, 40], 'fokus'), el('tombol', 'Emoji', [310, 500, 40, 40])];

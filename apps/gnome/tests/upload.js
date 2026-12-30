@@ -82,6 +82,22 @@ async function main() {
     await call('baca_paket_video', {folder: `${root}/out/pipa-01-b`}); ctx.said = 'no'; asked.length = 0; ok(!(await fill()).ok && asked[0].includes('GANTI-LINK-1'), 'teks yang belum diganti ditanyakan dulu'); ctx.said = 'yes';
 
     const b = nama => ({jenis: 'tombol', nama}); ok(pressing(b('Jadwalkan'), 'x') && pressing(b('Schedule'), 'x') && pressing(b('Save'), 'Channel content - YouTube Studio') && !pressing(b('Save'), 'Editor') && !pressing(b('Berikutnya'), 'YouTube Studio'), 'menjadwalkan ditanyakan');
+    // Menerbitkan: langsung bila memang diminta, hanya untuk video yang baru dipilih, dan hanya sekali.
+    {
+        const was = desktop.look; let title = 'Channel content - YouTube Studio', tombol = 'Publish';
+        desktop.look = async (...a) => { const v = await was.apply(desktop, a); return {...v, title, isi: v.isi.map(i => i.nama === 'Kirim' ? {...i, nama: tombol} : i)}; };
+        const go = async (asks, {due = true, name = 'Publish', at = 'Channel content - YouTube Studio', times = 1} = {}) => {
+            [title, tombol] = [at, name]; ctx.said = 'no'; ctx.asks = asks; ctx.session.sent = 0; ctx.session.due = null; await call('lihat_jendela', {jendela: 'x'});
+            if (due) ctx.session.due = {window: ctx.session.view.id, taps: 0};
+            asked.length = 0; for (let i = 0; i < times; i++) await call('klik', {nomor: 3}); return asked.length;
+        };
+        const up = ['buat video lalu upload ke youtube'];
+        eq([await go(up), await go(up, {times: 2}), await go(up, {due: false}), await go(['halo']), await go([...up, 'jangan publish dulu'])], [0, 1, 1, 1, 1], 'terbit tanpa ditanya hanya bila diminta, sekali');
+        eq([await go(up, {at: 'Toko'}), await go(up, {name: 'Delete'}), await go(up, {name: 'Schedule'}), await go(['upload, jadwalkan besok jam 7'], {name: 'Schedule', times: 2}), await go(['upload, jadwalkan besok jam 7'])], [1, 1, 1, 0, 1], 'situs, tombol, dan waktu yang tidak sesuai ditanyakan');
+        const all = ['saya izinkan semua']; eq([await go(all, {due: false, name: ''}), await go(all, {due: false, name: '', at: 'WhatsApp'}), await go(all, {due: false, name: 'Bayar'})], [0, 1, 1], 'izin penuh tidak mencakup pesan dan pembayaran');
+        tombol = 'Select files'; title = 'Channel content - YouTube Studio'; Object.assign(ctx, {asks: up, asked: up[0]}); ctx.session.handed = ctx.session.due = null; await call('baca_paket_video', {folder: dir}); await call('lihat_jendela', {jendela: 'x'}); ok((await call('pilih_berkas', {nomor: 3, berkas: '@video'})).ok && ctx.session.due?.window === ctx.session.view.id, 'video yang dipilih ditandai');
+        desktop.look = was; delete ctx.asks; ctx.asked = ''; ctx.said = 'yes';
+    }
     const names = more => toolsFor({...ctx, ...more}).map(t => t.name); ok(names().includes('pilih_berkas') && !names({quiet: true}).includes('pilih_berkas'), 'tidak dipakai tanpa ditonton'); settings.set_string('control', 'mati'); ok(!names().includes('pilih_berkas'), 'ikut izin memakai komputer');
     ok(!JSON.stringify(activity.list()).includes('Baris satu'), 'isinya tidak masuk log');
     GLib.spawn_command_line_sync(`rm -r -- ${root}`);

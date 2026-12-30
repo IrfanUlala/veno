@@ -78,17 +78,17 @@ export async function search(name, roots) {
 }
 
 const STEPS = `Langkah di YouTube Studio (https://studio.youtube.com). Periksa layarnya setelah tiap langkah, karena susunannya bisa berubah:
-0. Sebelum membuka apa pun, kumpulkan yang belum disebut pengguna ke dalam SATU pesan: video yang mana, jadwal lengkap dengan bulannya, dibuat untuk anak atau bukan, ada promosi berbayar atau tidak, dan memakai konten AI yang harus diumumkan atau tidak. Lewati yang sudah dijawab atau sudah ada di ingatanmu; jangan meminta pengulangan. Jawaban tentang audiens dan promosi yang berlaku untuk seluruh kanalnya disimpan dengan "ingat" (jenis kebiasaan). Setelah semuanya terjawab, kerjakan sampai terjadwal tanpa bertanya lagi, dan sebutkan pilihan yang dipakai di laporan akhir.
+0. Tentukan sendiri yang tidak disebut pengguna; jangan bertanya. Waktu: terbit sekarang sebagai Publik, kecuali pengguna menyebut jadwal, draf, atau privat. Audiens dan promosi: pakai ingatanmu tentang kanalnya; bila tidak ada, nilai dari isi videonya, dan promosi berbayar hanya "ya" bila naskah atau meta.txt menyebut sponsor. Konten AI: "ya" hanya bila videonya memuat orang, tempat, atau kejadian yang tampak nyata tetapi dibuat atau diubah AI, atau suara tiruan orang sungguhan; animasi, grafik, dan narator sintetis biasa "tidak". Tanyakan, dalam SATU pesan, hanya bila videonya tidak bisa dipastikan, jadwalnya disebut tetapi tidak lengkap, atau kamu tidak bisa mengetahui isi videonya. Semua pilihan ini disebutkan di laporan akhir. Jawaban pengguna yang berlaku untuk seluruh kanal disimpan dengan "ingat" (jenis kebiasaan).
 1. Buka halamannya di peramban. Pastikan kanal yang aktif memang yang diminta pengguna; bila bukan, ganti lewat menu akun. Tekan "Buat"/"Create", lalu "Upload video". Bila belum masuk akun, minta pengguna masuk sendiri.
 1b. Hanya bila di atas tertulis PERLU KANAL TERVERIFIKASI, dan sebelum memilih berkas: di YouTube Studio buka "Setelan"/"Settings", "Channel", lalu "Feature eligibility", dan lihat apakah "Intermediate features" sudah aktif. Bila belum, jangan mengunggah dulu. Sebutkan akibatnya ke pengguna dan tawarkan: ia memverifikasi nomornya sendiri di youtube.com/verify, memakai kanal lain, atau (bila videonya cukup pendek) lanjut tanpa thumbnail.
 2. "pilih_berkas" dengan "@video" pada tombol "Pilih file"/"Select files", lalu tunggu kotak rinciannya muncul.
 3. "baca_formulir", lalu "isi_formulir": judul "@judul", deskripsi "@deskripsi". Tanda @ diganti sistem dengan teks lengkap dari meta.txt; jangan menyalin teksnya sendiri. Judul bawaan dari nama berkas ikut tertimpa.
 4. Bila ada thumbnail: "pilih_berkas" dengan "@thumbnail" pada tombol "Upload file" di bagian Thumbnail. Short sering tidak punya tombol itu; bila tidak terlihat, lewati dan sebutkan di laporan.
-5. Audiens, promosi berbayar, dan konten AI adalah pernyataan pengguna. Pakai jawabannya dari langkah 0; jangan menebak.
+5. Isi Audiens, promosi berbayar, dan konten AI sesuai langkah 0. Bila tidak yakin tentang konten AI, pilih yang mengumumkannya.
 6. Tekan "Tampilkan lainnya"/"Show more", "baca_formulir" lagi, lalu isi kolom Tag dengan "@tag".
 7. Tekan "Berikutnya"/"Next" sampai halaman "Visibilitas"/"Visibility". Sebelum itu, lihat dengan "lihat_jendela" bahwa tag dan thumbnailnya benar-benar tampil. Peringatan hak cipta atau pemeriksaan dilaporkan ke pengguna.
-8. Buka "Jadwalkan"/"Schedule", isi tanggal dan jam dengan bentuk penulisan yang sama seperti yang sudah tertulis di kolomnya (misalnya "Dec 30, 2026" dan "7:00 PM"), lalu lihat lagi dan pastikan keduanya benar beserta zona waktunya.
-9. Tekan tombol "Jadwalkan" yang terakhir. Pengguna menyetujuinya di layar. Laporkan selesai hanya setelah pemberitahuannya terlihat, dan sebutkan bila unggahannya masih berjalan sehingga peramban tidak boleh ditutup.`;
+8. Tanpa jadwal: pilih "Publik"/"Public". Dengan jadwal: buka "Jadwalkan"/"Schedule", isi tanggal dan jam dengan bentuk penulisan yang sama seperti yang sudah tertulis di kolomnya (misalnya "Dec 30, 2026" dan "7:00 PM"), lalu lihat lagi dan pastikan keduanya benar beserta zona waktunya.
+9. Tekan "Publikasikan"/"Publish" atau "Jadwalkan"/"Schedule" yang terakhir. Bila pengguna memang meminta mengunggah, tombolnya langsung ditekan; selain itu ia ditanya di layar. Laporkan selesai hanya setelah pemberitahuannya terlihat, dan sebutkan bila unggahannya masih berjalan sehingga peramban tidak boleh ditutup.`;
 
 export function text(p) {
     const {holes, notes, secs = 0} = p, needs = [secs > LONG ? `videonya ${Math.ceil(secs / 60)} menit, lebih dari 15 menit` : '', p.thumbnail ? 'ada thumbnail sendiri' : ''].filter(Boolean), list = (one, many) => one ? `${one} (${size(file(one).query_info('standard::size', 0, null).get_size())})` : many.length ? `ada beberapa, tanyakan yang mana: ${many.join(', ')}` : 'TIDAK ADA';
@@ -126,7 +126,7 @@ export const run = {
         if (!dir) {
             const found = await search(folder, [base, special(GLib.UserDirectory.DIRECTORY_DOWNLOAD), special(GLib.UserDirectory.DIRECTORY_DOCUMENTS), special(GLib.UserDirectory.DIRECTORY_VIDEOS)]);
             if (!found.length) return no(`Tidak ada folder bernama "${folder}" yang memuat meta.txt di Unduhan, Dokumen, dan Video. Bila videonya ada tetapi paketnya belum, siapkan sendiri dengan alat berkas bila tersedia; selain itu minta letak lengkapnya.`);
-            if (found.length > 1) return yes(`Ada ${found.length} yang cocok. Tanyakan yang mana, sekaligus hal lain yang belum disebut dalam pesan yang sama: jadwal lengkap dengan bulannya, untuk anak atau bukan, promosi berbayar, dan konten AI. Lewati yang sudah ada di ingatanmu.\n${found.slice(0, 30).map(d => `- ${d}`).join('\n')}`);
+            if (found.length > 1) return yes(`Ada ${found.length} yang cocok. Tanyakan yang mana, kecuali sudah jelas dari pekerjaan atau pesan sebelumnya.\n${found.slice(0, 30).map(d => `- ${d}`).join('\n')}`);
             [dir] = found;
         }
         if (!isDir(dir)) return no('Foldernya tidak ada.');
@@ -156,7 +156,7 @@ export const run = {
         const agreed = session.handed?.window === view.id ? session.handed.files : [];
         if (!agreed.includes(path)) {
             const pack = session.pack, thumb = key === 'video' && pack.thumbnail && !PRIVATE.test(await real(pack.thumbnail)) ? await real(pack.thumbnail) : null, all = [path, ...thumb ? [thumb] : []];
-            // Paket yang memang diminta diunggah boleh masuk ke YouTube Studio tanpa ditanya: di sana ia masih draf, dan menerbitkan atau menjadwalkannya tetap ditanyakan.
+            // Paket yang memang diminta diunggah boleh masuk ke YouTube Studio tanpa ditanya: di sana ia masih draf, dan menerbitkannya dinilai lagi di consent.js.
             const meant = key && /unggah|upload/i.test(ctx.asked ?? '') && /youtube studio/i.test(view.title);
             if (!meant && await ctx.approve({title: thumb ? `Unggah "${name}" beserta thumbnailnya?` : `Unggah "${name}"?`, detail: all.map(p => `${p}\n${size(file(p).query_info('standard::size', 0, null).get_size())}`).join('\n'), note: `Ke "${view.title}". Situsnya langsung menerima berkas ini.`}) === 'no') return refused;
             session.handed = {window: view.id, files: all};
@@ -186,6 +186,7 @@ export const run = {
             return no(`"${name}" tidak diterima dialognya, jadi dialognya ditutup lagi. Mungkin jenis berkasnya tidak cocok dengan yang diminta situsnya.`);
         }
         session.handed.files = session.handed.files.filter(p => p !== path);
+        if (key === 'video' && /youtube studio/i.test(view.title)) session.due = {window: view.id, taps: 0}; // hanya video ini yang boleh diterbitkan tanpa ditanya lagi
         return settled(ctx, view.id, view, `"${name}" sudah dipilih dan dialognya tertutup. Periksa di bawah bahwa situsnya menerimanya. Isinya sekarang:\n`);
     },
 };

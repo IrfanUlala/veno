@@ -167,6 +167,11 @@ async function main() {
     const w = ctx('work'), call = (name, args) => use(name, args, w);
     ok((await call('baca_berkas', {letak: 'a.txt'})).text.startsWith('1\tsatu'), 'membaca');
     for (const p of ['../luar.txt', 'tautan', '/etc/passwd']) ok(!(await call('baca_berkas', {letak: p})).ok, `di luar folder: ${p}`);
+    Gio.File.new_for_path(`${work}/a.png`).replace_contents(GLib.base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), null, false, 0, null); put(`${work}/rusak.png`, 'bukan gambar');
+    const foto = await call('baca_berkas', {letak: 'a.png'}); ok(foto.ok && foto.image?.type === 'image/jpeg' && foto.image.data.length > 100, 'melihat gambar');
+    ok(!(await call('baca_berkas', {letak: 'rusak.png'})).ok && !(await call('baca_berkas', {letak: '../a.png'})).ok, 'gambar rusak atau di luar folder');
+    ok(!(await use('baca_berkas', {letak: 'a.png'}, {...w, blind: () => true})).ok, 'otak yang tidak bisa melihat berkata terus terang');
+    eq(recent([1, 2, 3, 4, 5].map(i => ({role: 'tool', name: 'baca_berkas', text: `${i}`, image: foto.image}))).map(m => !!m.image), [false, true, true, true, true], 'empat gambar berkas terakhir dibawa');
     ok(!(await call('tulis_berkas', {letak: '../baru.txt', isi: 'x'})).ok && !(await call('tulis_berkas', {letak: '.git/hooks/x', isi: 'x'})).ok, 'menulis di luar atau di .git');
     t.log.length = 0; t.ui.said = 'no';
     ok(!(await call('baca_berkas', {letak: '.env'})).ok && t.log.length === 1, '.env bertanya dulu');

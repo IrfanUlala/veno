@@ -63,8 +63,8 @@ export class Bridge {
         this.keyboard = this.mouse = null;
     }
 
-    // Tombol darurat ditekan: agent ikut berhenti.
-    stopped() { this.until = 0; this._endTyping('Dihentikan.'); this._unhand(); this._dbus.emit_signal('Stopped', null); }
+    // told: tombol darurat ditekan, jadi agent ikut berhenti.
+    stopped(told = true) { this.until = 0; this._endTyping('Dihentikan.'); this._unhand(); if (told) this._dbus.emit_signal('Stopped', null); }
     get Running() { return !this.ext._stopped; }
 
     _own(inv) {

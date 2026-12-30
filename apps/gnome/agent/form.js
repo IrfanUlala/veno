@@ -65,7 +65,7 @@ export const run = {
             want.push({urut: f.urut, nama: f.nama, jenis: f.jenis, nilai: got.nilai.slice(0, 5000), ...got.key === 'tag' || f.jenis === 'kolom' && LABELS.test(f.nama) && got.nilai.includes(',') ? {label: true, nilai: `${got.nilai.replace(/[,\s]+$/, '')},`} : {}});
         }
         // Menyetujui syarat atau pembayaran tetap keputusan pengguna.
-        for (const i of want) if (['centang', 'pilihan'].includes(i.jenis)) { const ask = pressing(i, known.situs); if (ask && await approve({...ask, title: `Ubah "${i.nama}" menjadi "${i.nilai}"?`}) === 'no') return refused; }
+        for (const i of want) if (['centang', 'pilihan'].includes(i.jenis)) { const ask = pressing(i, known.situs); if (ask && await approve({detail: ask.detail, note: ask.note, title: `Ubah "${i.nama}" menjadi "${i.nilai}"?`}) === 'no') return refused; }
         const w = await desktop.page(await x.pick(ctx, jendela), cancel);
         if (!w.ok) return no(w.text);
         if (w.id !== known.id) return no('Itu bukan jendela yang terakhir dibaca. Panggil "baca_formulir" dulu.');

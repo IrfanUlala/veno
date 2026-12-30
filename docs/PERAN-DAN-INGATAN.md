@@ -624,3 +624,18 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 **Penyimpanan:** obrolan dan ingatan tetap JSON; SQLite hanya untuk indeks pencarian. Pindah bila obrolannya ribuan, satu obrolan sangat besar, atau beberapa proses menulis data yang sama.
 
 **Ditunda:** gerak dan suasana hati baru, layanan pesan lain, suara masuk, platform lain, banyak agent yang menulis bersamaan, pencarian makna, toko skill.
+
+## 31. Permintaan pengguna adalah persetujuannya (2026-12-30)
+
+**Catatan pengguna:** persetujuan menghambat. Di tugas "buat video dan unggah ... saya izinkan semua", tombol Publish menunggu 13,5 menit, dan tiga perintah biasa di proyek ikut ditanyakan.
+
+- **`consent.js`** membaca izin dari pesan pengguna sendiri, tidak pernah dari isi halaman, berkas, atau lampiran. Pesan terbaru menang; dalam satu pesan larangan menang.
+- **Minta diunggah berarti minta diterbitkan.** Hanya untuk video yang baru dipilih Veno di jendela YouTube Studio itu, dan sekali. "Draf", "privat", "jangan publish", atau "cek dulu" membuatnya bertanya lagi. Bila pengguna menyebut jadwal, "Publish" tetap ditanyakan.
+- **"Saya izinkan semua"** berlaku untuk obrolan itu sampai ditulis "tanya dulu": perintah terkurung di folder kerja, perintah latar, serta tombol dan titik tanpa nama. Tidak berlaku untuk tugas terjadwal.
+- **Tetap ditanyakan:** membayar, mengirim pesan, membuang berkas, mengubah akun, berkas rahasia, riwayat git, mengosongkan folder, `curl` dan sejenisnya dengan internet, tombol tanpa nama di aplikasi obrolan, surel, atau bank.
+- **Audiens, promosi, dan konten AI** ditentukan dari ingatan dan isi videonya, lalu disebutkan di laporan akhir.
+- `npx` di dalam skrip yang terkurung tanpa internet tidak lagi dianggap mengunduh.
+- **Layar terkunci** dan tubuh yang dihidupkan ulang tidak lagi menghentikan tugas. Pekerjaan berkas berlanjut; klik dan ketik menunggu layar dibuka. Tombol darurat tetap menghentikan semuanya.
+- **Risiko yang diterima:** `rm` pada berkas yang diabaikan git tidak bisa dikembalikan dengan `/undo`, dan perintah dengan internet setelah "izinkan semua" bisa mengirim isi folder proyek.
+- **Gambar:** `baca_berkas` memperlihatkan PNG dan JPG kepada otaknya, dan gambar yang dibuat harus dilihat sebelum tugasnya dianggap selesai.
+- **Belum dicoba** di YouTube Studio asli dan dengan layar yang benar-benar dikunci.

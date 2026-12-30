@@ -23,10 +23,10 @@ const LASTING = 'Akibatnya mungkin tidak bisa dibatalkan.';
 // Unsur yang ditekan langsung. Hasil: permintaan persetujuan, atau null bila boleh langsung.
 export function pressing(item, where) {
     if (['kolom', 'kolom sandi'].includes(item.jenis)) return null;
-    if (!item.nama.trim()) return PLAIN.has(item.jenis) ? null : {title: `Tekan ${item.jenis} tanpa nama?`, detail: where, note: 'Veno tidak tahu tombol apa ini. Bisa saja mengirim atau menghapus sesuatu.'};
+    if (!item.nama.trim()) return PLAIN.has(item.jenis) ? null : {unsure: true, title: `Tekan ${item.jenis} tanpa nama?`, detail: where, note: 'Veno tidak tahu tombol apa ini. Bisa saja mengirim atau menghapus sesuatu.'};
     if (item.jenis === 'tab' || item.jenis === 'tautan' && item.nama.length >= 25) return null;
-    if (item.jenis === 'tombol' && (LATER.test(item.nama) || /youtube studio/i.test(where) && /^(simpan|save|selesai|done)$/i.test(item.nama.trim()))) return {title: `Tekan "${item.nama}"?`, detail: where, note: 'Ini menjadwalkan atau menyimpan sesuatu yang bisa terlihat orang lain.'};
-    return GRAVE.test(item.nama) ? {title: `Tekan "${item.nama}"?`, detail: where, note: LASTING} : null;
+    if (item.jenis === 'tombol' && (LATER.test(item.nama) || /youtube studio/i.test(where) && /^(simpan|save|selesai|done)$/i.test(item.nama.trim()))) return {name: item.nama, title: `Tekan "${item.nama}"?`, detail: where, note: 'Ini menjadwalkan atau menyimpan sesuatu yang bisa terlihat orang lain.'};
+    return GRAVE.test(item.nama) ? {name: item.nama, title: `Tekan "${item.nama}"?`, detail: where, note: LASTING} : null;
 }
 
 // Titik di potret. Unsur terkecil yang memuatnya dikenali dulu, supaya persetujuannya tidak terlewati.
@@ -34,7 +34,7 @@ export function pointing(view, [x, y], right = false) {
     const under = view.isi.filter(i => i.kotak && PUSH.has(i.jenis) && x >= i.kotak[0] && y >= i.kotak[1] && x < i.kotak[0] + i.kotak[2] && y < i.kotak[1] + i.kotak[3]).sort((a, b) => a.kotak[2] * a.kotak[3] - b.kotak[2] * b.kotak[3])[0];
     if (under) return pressing(under, view.title);
     if (right) return null; // klik kanan hanya membuka menu
-    return {title: 'Klik titik yang tidak dikenali?', detail: `${view.title}\ntitik ${Math.round(x)}, ${Math.round(y)}`, note: 'Tidak ada nama tombol di titik itu, jadi Veno tidak bisa memastikan akibatnya.', always: 'Izinkan titik di jendela ini', place: `${view.id} ${view.title}`};
+    return {unsure: true, title: 'Klik titik yang tidak dikenali?', detail: `${view.title}\ntitik ${Math.round(x)}, ${Math.round(y)}`, note: 'Tidak ada nama tombol di titik itu, jadi Veno tidak bisa memastikan akibatnya.', always: 'Izinkan titik di jendela ini', place: `${view.id} ${view.title}`};
 }
 
 // Perintah yang pengguna sendiri minta diketik atau dijalankan, sama persis: "ketikkan claude --continue". Teks yang hanya kebetulan ada di pesannya, atau potongan perintahnya, tidak dihitung.
