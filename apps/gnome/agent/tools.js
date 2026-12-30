@@ -416,7 +416,7 @@ async function perform(name, args, ctx) {
         const r = checkPlan(args.langkah, work.plan, {worked: work.guard.worked, strict: work.strict, ...ctx.mode === 'work' ? {wrote: work.guard.wrote || !!work.before, there: files.present(ctx.folder)} : {}});
         if (r.why) return no(r.why);
         Object.assign(work, {plan: r.plan, touched: true, strict: true});
-        return yes(`Tercatat.\n${planText(r.plan)}`);
+        return yes(`Tercatat.\n${planText(r.plan)}${r.plan.some(s => s.status === 'belum' || s.status === 'jalan') ? '\nKerjakan sekarang. Jangan memanggil "rencana" sendirian lagi: tandai kemajuannya bersama alat lain di giliran yang sama, atau semuanya sekaligus di akhir.' : ''}`);
     }
     case 'alat_lain': return yes(`${computerGuide(settings)}\n\nAlatnya:\n${toolsFor(ctx).filter(t => ASIDE.has(t.name)).map(t => JSON.stringify({nama: t.name, guna: t.description, isian: t.parameters.properties, wajib: t.parameters.required})).join('\n')}`);
     case 'cari_skill': { const f = skills.search(args.kata); return f.length ? yes(f.map(s => `${s.id}: ${s.about.slice(0, 200)}`).join('\n')) : no('Tidak ada skill aktif yang cocok.'); }

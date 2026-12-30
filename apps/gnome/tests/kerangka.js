@@ -8,7 +8,7 @@ import {loadSettings} from '../settings.js';
 import {FakeKeyring} from '../keys.js';
 import {PROVIDERS, parseCustoms} from '../providers.js';
 import {Store} from '../store.js';
-import {Agent, compact, squeeze, systemPrompt} from '../agent/agent.js';
+import {Agent, compact, squeeze, systemPrompt, named} from '../agent/agent.js';
 import {newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {HttpError, tooLong} from '../agent/http.js';
@@ -71,6 +71,8 @@ function guardTests() {
     w.after('lihat_halaman', {nomor: 1}, {ok: true, text: ''}); eq(w.owed('ok'), null, 'sudah dilihat'); paint('a.css', 'warna'); eq(w.owed('ok'), null, 'perubahan kecil tidak ditagih'); paint('b.py', 'x'.repeat(2000)); eq(w.owed('ok'), null, 'yang bukan tampilan juga tidak');
     const u = (...files) => { const x = new Guard(); for (const letak of files) x.after('tulis_berkas', {letak, isi: 'x'}, {ok: true}); x.after('jalankan', {perintah: 'python3 -m unittest'}, {ok: true, code: 0, text: 'OK'}); return x.owed('ok'); };
     eq(u('test_sandi.py'), {weak: ['test_sandi.py']}, 'hanya menulis tes: buktikan bisa gagal'); ok(prove(u('src/a.test.ts')).includes('belum terbukti bisa gagal') && u('tests/a.py'), 'nama tes lain'); eq([u('sandi.py', 'test_sandi.py'), u('contest.py'), u('catatan.md')], [null, null, null], 'kode biasa tidak ditagih');
+    const sp = new Guard(); sp.specs = [{name: 'SPEK.md', text: 'Spasi dibuang.'}]; eq(sp.owed('ok'), null, 'belum menulis kode'); sp.after('tulis_berkas', {letak: 'a.py', isi: 'x'}, {ok: true}); sp.after('jalankan', {perintah: 'python3 -m unittest'}, {ok: true, code: 0, text: 'OK'}); ok(prove(sp.owed('ok')).includes('Spasi dibuang.'), 'dicocokkan dengan dokumennya');
+    const sd = GLib.dir_make_tmp('veno-spek-XXXXXX'); GLib.file_set_contents(`${sd}/SPEK.md`, 'Aturan.'); eq([named('Buat sesuai SPEK.md. Ya', sd), named('lihat ../SPEK.md dan TIDAK.md', sd), named('buat a.py', sd)], [[{name: 'SPEK.md', text: 'Aturan.'}], [], []], 'dokumen yang disebut'); GLib.unlink(`${sd}/SPEK.md`); GLib.rmdir(sd);
     const z = new Guard(); z.after('tulis_berkas', {letak: 'a.md'}, {ok: true, text: ''}); z.after('jalankan', {perintah: 'git diff'}, {ok: false, code: 129, text: ''}); eq(z.verdict(null, 'Beres.'), 'selesai', 'git diff yang gagal bukan kegagalan tugasnya');
     for (const [perintah, text, akhir] of [['pytest -q', 'bash: line 1: pytest: command not found', 'selesai'], ['python -m pytest', '/usr/bin/python: No module named pytest', 'selesai'], ['git diff --check && python - <<X', 'warning: Not a git repository', 'selesai'], ['pytest -q', 'FAILED a.py::t', 'sebagian'], ['npm test', "Error: Cannot find module './a'", 'sebagian']]) {
         const y = new Guard(); y.after('ubah_berkas', {letak: 'a.py'}, {ok: true, text: ''}); y.after('jalankan', {perintah}, {ok: false, code: 1, text}); y.after('jalankan', {perintah: "python - <<'PY'\nassert 1 # test\nPY"}, {ok: true, code: 0, text: ''}); eq(y.verdict(null, 'Beres.'), akhir, `${perintah}: ${text}`);

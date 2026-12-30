@@ -112,6 +112,18 @@ export function guide(folder, room = 12000) {
     return out.map(({name, text}) => `<${name}>\n${text.length > room ? `${text.slice(0, room)}\n… (dipotong; baca berkasnya untuk selebihnya)` : text}\n</${name}>`).join('\n');
 }
 
+// Dokumen aturan yang disebut di permintaannya, misalnya "sesuai SPEK.md". Paling banyak dua, dan hanya di dalam folder kerjanya.
+export function named(text, folder, room = 6000) {
+    const out = [];
+    for (const [, name] of text.matchAll(/(?:^|[\s"'`(])((?:[\w.-]+\/)*[\w-][\w.-]*\.(?:md|txt|rst))(?![\w/])/gi)) {
+        const path = `${folder}/${name}`;
+        if (out.length === 2 || name.split('/').includes('..') || out.some(d => d.name === name) || !GLib.file_test(path, GLib.FileTest.IS_REGULAR) || !follow(path).startsWith(`${follow(folder)}/`)) continue;
+        const said = new TextDecoder().decode(GLib.file_get_contents(path)[1]).trim();
+        if (said && said.length <= room) out.push({name, text: said});
+    }
+    return out;
+}
+
 // Petunjuk untuk modelnya, per bagian: [[jenis, teks]]. Jenisnya dipakai halaman konteks.
 export function sections({settings, store, skills, mode, folder, copied = null, lessons = [], brief = '', alive, undone = [], work = null, broken = null, condensed = null, quiet = false, move = null, session = null, app = null}, text) {
     const lang = settings.get_string('language'), on = skills.active, now = GLib.DateTime.new_now_local();
@@ -243,6 +255,7 @@ export class Agent {
             get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const system = systemPrompt(ctx, text), tools = shown(ctx);
         work.guard.looks = tools.some(t => t.name === 'lihat_halaman');
+        if (chat.mode === 'work') work.guard.specs = named(text, chat.folder);
         // Potret folder kerja diambil sambil modelnya berpikir, dan ditunggu sebelum aksi pertama yang bisa mengubah sesuatu.
         const photo = chat.mode === 'work' && chat.folder && app.trail && snap.able() ? snap.take(app.trail, chat.folder).catch(e => { ui.note(`Perubahan di folder ini tidak bisa dikembalikan lewat /undo: ${e.message}.`, {ok: false}); return null; }) : null;
         let touched = false;
