@@ -127,7 +127,8 @@ export async function shell(command, cwd, {secs = 120, cancel = null, inside = f
     for (const p of parts) { all.set(p, at); at += p.length; }
     const said = new TextDecoder().decode(all), cut = said.length - HEAD - TAIL, code = proc.get_if_exited() ? proc.get_exit_status() : -1;
     const text = cut > 0 ? `${said.slice(0, HEAD)}\n… ${cut} huruf dilewati …\n${said.slice(-TAIL)}` : said;
-    return {code, text: code === 124 ? `${text}\n(dihentikan setelah ${secs} detik)` : skip?.is_cancelled() ? `${text}\n(Pengguna menghentikan perintah ini. Jangan diulang begitu saja; cari tahu kenapa lama, atau pakai cara lain.)` : text};
+    // Dilihat dulu: "timeout" di sebagian distro memberi kode 124 juga saat dihentikan pengguna.
+    return {code, text: skip?.is_cancelled() ? `${text}\n(Pengguna menghentikan perintah ini. Jangan diulang begitu saja; cari tahu kenapa lama, atau pakai cara lain.)` : code === 124 ? `${text}\n(dihentikan setelah ${secs} detik)` : text};
 }
 
 // Lingkungan tanpa rahasia dan tanpa pengaturan git yang menyelinap lewat variabel.
