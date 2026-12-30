@@ -1,6 +1,6 @@
 // Perintah garis miring di kotak tulis, seperti di Claude Code. Dijalankan jendelanya sendiri, bukan oleh model, jadi tidak memakai kuota kecuali /compact.
 import GLib from 'gi://GLib';
-import {nameOf, homeOf} from './projects.js';
+import {nameOf, homeOf, rootOf} from './projects.js';
 import {EFFORTS, effortOf, modelOf} from './providers.js';
 import {report, repeats} from './agent/health.js';
 import {claudeUsage} from './agent/claude.js';
@@ -64,6 +64,7 @@ export const COMMANDS = [
         if (!p) throw new Error(`Proyek "${text}" tidak ada. Buka foldernya lewat daftar proyek di kiri.`);
         app.toProject(p.root);
     }},
+    {name: 'rangkuman', alias: ['detail'], about: 'Buka rangkuman, catatan, dan ingatan proyek ini', run: ({app, chat}) => { const f = homeOf(chat); if (!f) throw new Error('Percakapan ini tidak punya proyek.'); app.showProject(rootOf(f)); }},
     {name: 'import', alias: ['impor'], about: 'Bawa percakapan Claude Code ke Veno', run: ({app}) => { app.bringIn(); }},
     {name: 'perbaiki', alias: ['fix', 'lapor'], about: 'Laporkan masalah Veno; Veno memperbaiki salinan kodenya', free: true, run: ({app}, keluhan) => {
         if (!keluhan) throw new Error('Tulis masalahnya, misalnya /perbaiki tombol salin tidak bekerja.');

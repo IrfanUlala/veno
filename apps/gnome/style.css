@@ -76,6 +76,7 @@
 .proyek row { min-height: 32px; padding: 0 6px 0 8px; margin: 1px 6px; }
 .proyek row.induk { font-weight: bold; }
 .proyek row.induk.aktif { color: #a9c0f5; }
+.proyek row.induk.dibuka { background: #34415f; color: #ffffff; }
 .proyek row.induk button { min-width: 26px; min-height: 26px; padding: 0; }
 .proyek row.sesi { padding: 4px 8px 4px 30px; font-weight: normal; color: #d3daea; }
 .proyek row.sesi.aktif { background: #34415f; color: #ffffff; }

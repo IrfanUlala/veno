@@ -12,6 +12,7 @@ import {BrainPage} from './brain.js';
 import {AbilityPage} from './ability.js';
 import {Background, autostart} from './background.js';
 import {CarePage} from './care.js';
+import {DetailPage} from './detail.js';
 import {help} from './help.js';
 import {importer} from './importer.js';
 import {LinkPage} from './link.js';
@@ -20,6 +21,7 @@ import {accessPage, bodyPage, interactPage} from './body.js';
 import {ProjectList, exists, group, homeOf, nameOf, robot, tilde} from './projects.js';
 import {EFFORTS, PROVIDERS, missing, parseCustoms} from './providers.js';
 import {Agent} from './agent/agent.js';
+import {Briefs} from './agent/brief.js';
 import {Desktop} from './agent/desktop.js';
 import {checkup} from './agent/health.js';
 import {relabel} from './agent/import.js';
@@ -61,6 +63,7 @@ export class VenoWindow {
         this.schedule = new Schedule(data ? `${data}/jadwal.json` : null);
         this.links = new Links(this);
         this.lessons = new Lessons(data ? `${data}/pelajaran.json` : null);
+        this.briefs = new Briefs(data ? `${data}/proyek` : null, chats);
         this.telegram = new Telegram(this);
         this.background = new Background(this);
         // Teks yang disorot atau disalin, dibaca hanya saat alatnya dipanggil. Wayland hanya memberikannya ke jendela yang sedang dipakai.
@@ -76,10 +79,12 @@ export class VenoWindow {
         this.link = new LinkPage(this);
         this.care = new CarePage(this);
         this.needs = new NeedsPage(this);
+        this.detail = new DetailPage(this);
         this.side = new ProjectList(this); chats.changed = () => this.side.refresh();
         this.stack = new Gtk.Stack({transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 120, vexpand: true});
         const views = {chat: this.chat.widget, work: this.work.widget, memory: this.memory.widget, brain: this.brain.widget, ability: this.ability.widget, link: this.link.widget, care: this.care.widget, needs: this.needs.widget, body: bodyPage(settings), interact: interactPage(settings), access: accessPage(settings)};
         for (const [id] of PAGES) this.stack.add_named(views[id], id);
+        this.stack.add_named(this.detail.widget, 'detail');
 
         const group = new Gio.SimpleActionGroup();
         group.add_action(settings.create_action('brain'));
@@ -138,7 +143,7 @@ export class VenoWindow {
         this.tabs = new Gtk.Stack({vhomogeneous: false});
         this.tabs.add_titled(this.side.widget, 'proyek', 'Proyek'); this.tabs.add_titled(this.nav, 'atur', 'Pengaturan');
         // Kembali ke daftar proyek berarti kembali ke percakapan yang tadi dibuka.
-        this.tabs.connect('notify::visible-child-name', () => { if (this.tabs.visible_child_name !== 'proyek' || this._talk) return; const {show_content} = this.split; this.go(this.talk.mode); this.split.show_content = show_content; });
+        this.tabs.connect('notify::visible-child-name', () => { if (this.tabs.visible_child_name !== 'proyek' || this._talk || this.stack.visible_child_name === 'detail') return; const {show_content} = this.split; this.go(this.talk.mode); this.split.show_content = show_content; });
         for (const w of [this.tank, state, this.asleep, new Gtk.StackSwitcher({stack: this.tabs, halign: Gtk.Align.CENTER, margin_top: 4, margin_bottom: 6}), this.tabs]) side.append(w);
         const left = new Adw.ToolbarView({content: new Gtk.ScrolledWindow({child: side, hscrollbar_policy: Gtk.PolicyType.NEVER})});
         left.add_top_bar(new Adw.HeaderBar());
@@ -170,6 +175,7 @@ export class VenoWindow {
     // Judul jendela: sesi yang dibuka, dan di proyek mana ia bekerja.
     title() {
         const page = this._talk, c = page?.shown.chat, home = c && homeOf(c);
+        if (this.stack.visible_child_name === 'detail') { const {root} = this.detail; this.page.title = this.heading.title = nameOf(root); this.heading.subtitle = tilde(root); this.side.refresh(); return; }
         this.page.title = this.heading.title = c ? (page.shown.title || c.title || 'Sesi baru').replace(/\s+/g, ' ') : PAGES.find(p => p[0] === this.stack.visible_child_name)[1];
         this.heading.subtitle = !c ? '' : home ? `${nameOf(home)}${c.salinan ? ' (salinan)' : ''} · ${tilde(home)}` : 'Tanpa proyek';
         this.side.refresh();
@@ -196,6 +202,15 @@ export class VenoWindow {
         if (!fresh && root && from.mode === 'chat' && c.messages.length) { from.move(from.shown, root); return; }
         if (root ? !to.setFolder(root) : to.clear()) return;
         to.take(from); this.go(to.mode);
+    }
+
+    // Halaman sebuah proyek: rangkuman, catatan, ingatan, dan sesinya.
+    showProject(root) {
+        this.detail.show(root); this.side.open.add(root);
+        this.stack.visible_child_name = 'detail';
+        this.nav.unselect_all(); this.tabs.visible_child_name = 'proyek';
+        this.fresh.visible = this.past.visible = false;
+        this.title(); this.split.show_content = true;
     }
 
     go(id) {

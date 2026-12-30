@@ -639,3 +639,13 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Risiko yang diterima:** `rm` pada berkas yang diabaikan git tidak bisa dikembalikan dengan `/undo`, dan perintah dengan internet setelah "izinkan semua" bisa mengirim isi folder proyek.
 - **Gambar:** `baca_berkas` memperlihatkan PNG dan JPG kepada otaknya, dan gambar yang dibuat harus dilihat sebelum tugasnya dianggap selesai.
 - **Belum dicoba** di YouTube Studio asli dan dengan layar yang benar-benar dikunci.
+
+## 32. Rangkuman dan halaman proyek (2026-12-30, branch `tampilan-detail-proyek`)
+
+**Temuan pengguna:** di sesi what-if dengan `good-ai`, Veno membaca sekitar 25 berkas satu per satu selama 7 menit (18 putaran) dan belum membuat apa pun saat dihentikan. Sebabnya: yang terbawa ke sesi baru hanya AGENTS.md, yang menyuruh membaca README dulu. Isi yang sudah dibaca hilang bersama sesinya.
+
+- **`agent/brief.js`:** satu rangkuman per proyek di `~/.local/share/veno/proyek/`. Bahannya petunjuk proyek, daftar berkas, dan berkas yang paling sering dibaca di sesi sebelumnya. Berkas rahasia dan yang di luar proyek tidak ikut.
+- **Dibawa ke setiap sesi** beserta catatan pengguna dan empat sesi terakhir. Model diminta langsung bekerja dan hanya membuka berkas yang akan diubah. Sumber yang berubah sejak dirangkum disebutkan namanya.
+- **Kapan dibuat:** sesudah tugas selesai yang membaca empat berkas atau lebih, diperbarui bila tiga sumbernya berubah, atau lewat tombol. Satu permintaan ke model (yang hemat bila dipilih). Bisa dimatikan. Tugas yang dihentikan pengguna tidak memicunya, tetapi berkas yang dibaca tetap dicatat sebagai bahan.
+- **Halaman proyek (`detail.js`):** klik nama proyek membuka daftar sesinya dan halaman berisi rangkuman, catatan, petunjuk, ingatan, pelajaran, dan sesi. Klik lagi melipatnya. Di dalam sesi: `/rangkuman`.
+- **Belum diukur:** penghematan waktu dan mutu rangkuman dengan model sungguhan.

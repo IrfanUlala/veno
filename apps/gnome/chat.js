@@ -412,6 +412,7 @@ export class ChatPage {
             move: this.mode === 'chat' ? root => { to = root; } : null, // dipindahkan setelah jawabannya selesai
             changes: at(d => { flush(); live = null; const step = chat.jejak?.at(-1); this._add(changed(d, this._back(t, step))); }),
             learned: at(l => { this.note(`Dipelajari untuk proyek ini: ${l.teks}`, 'Buang', () => { app.lessons.remove(l.id); app.toast('Pelajarannya dibuang.'); }); save(); }),
+            briefed: at(root => this.note('Proyek ini sudah dirangkum. Sesi berikutnya langsung memakai rangkumannya.', 'Lihat', () => app.showProject(root))),
             left: texts => { if (!away() && !this.text.buffer.text) this.text.buffer.text = texts.join('\n'); else this.on(t, () => this.note(`Belum sempat dibaca: ${texts.join(' / ')}`)); }, // jangan sampai hilang
             approve: async req => {
                 flush(); live = null;

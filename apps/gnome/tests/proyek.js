@@ -7,6 +7,7 @@ import {loadSettings} from '../settings.js';
 import {Store} from '../store.js';
 import {NONE, group, homeOf, nameOf, robot, rootOf} from '../projects.js';
 import {Activity} from '../agent/activity.js';
+import {Briefs} from '../agent/brief.js';
 import {Chats, newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {bring, relabel} from '../agent/import.js';
@@ -39,6 +40,21 @@ async function main() {
     eq([chats.heads().length, read, told], [2, 2, 2], 'dibaca sekali'); chats.heads(); eq(read, 2, 'yang tidak berubah tidak dibaca lagi');
     b.messages.push({role: 'assistant', text: 'baik'}); chats.save(b); const h = chats.heads(); eq(read, 3, 'yang berubah dibaca lagi'); ok(h.every(x => x.messages === undefined) && h.find(x => x.id === a.id).title === 'halo', 'tanpa isi percakapan');
     chats.remove(b.id); eq([chats.heads().map(x => x.id), told], [[a.id], 4], 'yang dihapus hilang'); put(`${dir}/riwayat/rusak.json`, '{'); eq(chats.heads().length, 1, 'berkas rusak dilewati');
+
+    // Rangkuman proyek
+    put(`${one}/AGENTS.md`, 'Baca README dulu.'); put(`${one}/inti/a.js`, 'export const A = 1;'); put(`${one}/b.js`, 'b'); put(`${one}/.env`, 'RAHASIA=1'); put(`${dir}/luar.js`, 'LUAR');
+    const s1 = {...newChat('work', one), baca: ['inti/a.js', '.env', '../luar.js', 'tidak-ada'], messages: [{role: 'user', text: 'buat episode'}, {role: 'assistant', text: 'Episodenya jadi.', calls: [{id: '1', name: 'baca_berkas', args: {letak: 'b.js'}}]}], state: 'selesai'}; chats.save(s1);
+    const s2 = {...newChat('work', sub), baca: ['a.js'], messages: [{role: 'user', text: 'lagi'}]}; chats.save(s2);
+    const store = mk('rangkum'), briefs = new Briefs(store, chats), from = await briefs.gather(sub), long = `## Tentang ${'isi '.repeat(40)}`; let asked = 0;
+    eq(Object.keys(from.sumber), ['AGENTS.md', 'inti/a.js', 'b.js'], 'petunjuk dulu, lalu yang paling sering dibaca'); ok(!/RAHASIA|LUAR/.test(from.teks), 'rahasia dan berkas luar tidak ikut');
+    ok(!briefs.text(one, 'x').includes('<rangkuman>') && briefs.text(one).includes('Episodenya jadi.') && !briefs.text(one, s1.id).includes('Episodenya jadi.'), 'sesi terakhir ikut, kecuali yang sedang dibuka');
+    eq([briefs.due(one, 3), briefs.due(one, 4)], [false, true], 'dirangkum setelah banyak membaca');
+    const ask = async () => { asked++; return {text: long, use: {masuk: 1}}; }; await Promise.all([briefs.make(one, ask, 'uji'), briefs.make(sub, ask, 'uji')]); eq(asked, 1, 'subfolder memakai rangkuman yang sama, sekali saja');
+    briefs.note(one, 'Jangan ubah musiknya'); const again = new Briefs(store, chats); ok(again.get(sub).teks === long.trim() && again.text(sub).includes('Jangan ubah musiknya') && again.text(sub).includes(`relatif terhadap ${one}`), 'tersimpan');
+    ok(!again.due(one, 99), 'tidak diulang bila masih sesuai'); put(`${one}/b.js`, 'c'); eq(again.changed(one), ['b.js'], 'yang berubah diketahui'); ok(again.text(one).includes('Berubah sejak dirangkum, jadi baca lagi bila diperlukan: b.js') && !again.due(one, 99), 'disebutkan tanpa merangkum ulang'); put(`${one}/AGENTS.md`, 'x'); put(`${one}/inti/a.js`, 'x'); ok(again.due(one, 0), 'tiga berubah: dirangkum ulang');
+    for (const bad of ['pendek', `${long} password: hunter2`]) { let e = null; try { await again.make(one, async () => ({text: bad})); } catch (x) { e = x; } ok(e && again.get(one).teks === long.trim() && !again.busy.size, 'hasil buruk tidak menimpa'); }
+    let e = null; try { again.note(one, 'password: hunter2'); } catch (x) { e = x; } ok(e, 'sandi tidak dicatat'); again.forget(one); eq([again.get(one).teks, again.get(one).catatan], ['', 'Jangan ubah musiknya'], 'catatan tetap ada setelah rangkumannya dibuang');
+    chats.remove(s1.id); chats.remove(s2.id);
 
     // Impor lama yang belum mencatat asalnya
     const line = o => JSON.stringify(o), cc = `${dir}/claude/p`, at = '2026-01-02T03:04:05.000Z', gone = '/tidak/ada/sudah-pindah';

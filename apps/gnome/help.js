@@ -13,6 +13,7 @@ const TOPICS = [
         ['Beri perintah biasa', 'Tulis seperti berbicara, misalnya "carikan resep soto" atau "isi formulir di Firefox dengan data contoh".', 'chat'],
         ['Unggah video', 'Siapkan satu folder berisi video, thumbnail, dan meta.txt, lalu tulis "unggah video <nama folder> ke YouTube, jadwalkan besok jam 7 malam, bukan untuk anak".', 'chat'],
         ['Kerjakan kode dan berkas', 'Pilih proyeknya di daftar kiri atau di kotak tulis. Tiap sesi bekerja di folder proyeknya dan mengikuti AGENTS.md atau CLAUDE.md di dalamnya. Judul jendela menunjukkan sesi dan proyek yang sedang dibuka.', 'work'],
+        ['Rangkuman proyek', 'Klik nama proyek di daftar kiri untuk membuka sesinya dan melihat apa yang dibaca Veno di sana: rangkuman, catatan Anda, petunjuk, dan ingatan. Di dalam sesi: /rangkuman.', 'work'],
         ['Obrolan tanpa proyek', 'Untuk hal umum dan memakai aplikasi. Bila ternyata menyangkut kode, Veno mengusulkan proyeknya; percakapannya ikut pindah setelah Anda setuju.', 'chat'],
         ['Lihat dan kembalikan perubahan', 'Setelah tiap tugas ada kartu berkas yang berubah. /diff menampilkan semuanya, /undo mengembalikan pesan terakhir, /undo 3 mengembalikan tiga pesan terakhir, dan /redo membatalkannya. Yang diabaikan .gitignore, push, dan database tidak ikut.', 'work'],
         ['Beberapa tugas sekaligus', 'Tekan Sesi baru selagi yang lain berjalan, paling banyak tiga. Di folder yang sama, tugas kedua memakai salinan; hasilnya masuk setelah Anda menekan Gabungkan.', 'work'],

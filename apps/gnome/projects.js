@@ -66,20 +66,20 @@ export class ProjectList {
         const threads = new Map([...app.chat.threads.all, ...app.work.threads.all].map(t => [t.chat.id, t]));
         if (!all.some(p => !p.root)) all.push({root: '', name: NONE, gone: false, at: 0, chats: []});
         if (this.last !== here.id) { this.last = here.id; this.open.add(mine); } // yang dibuka selalu terlihat
-        const rows = [];
+        const rows = [], seen = app.stack.visible_child_name === 'detail' ? app.detail.root : null; // halaman proyek yang sedang dibuka
         for (const p of all) {
             const open = this.open.has(p.root), live = p.chats.filter(c => threads.get(c.id)?.cancel).length;
-            rows.push({kind: 'proyek', p, open, live, on: p.root === mine});
+            rows.push({kind: 'proyek', p, open, live, on: p.root === (seen ?? mine), seen: !!seen && p.root === seen});
             if (!open) continue;
             const at = p.chats.findIndex(c => c.id === here.id), n = this.full.has(p.root) ? p.chats.length : Math.max(FEW, at + 1);
-            if (p.root === mine && at < 0) rows.push({kind: 'sesi', c: {id: here.id, title: here.title || 'Sesi baru'}, on: true, sub: LIVE[threads.get(here.id)?.state] ?? 'Belum ada pesan'});
+            if (p.root === mine && at < 0) rows.push({kind: 'sesi', c: {id: here.id, title: here.title || 'Sesi baru'}, on: !seen, sub: LIVE[threads.get(here.id)?.state] ?? 'Belum ada pesan'});
             for (const c of p.chats.slice(0, n)) {
                 const t = threads.get(c.id), state = t?.cancel ? LIVE[t.state] ?? LIVE.jalan : ENDED[t?.state || c.state], home = homeOf(c), deep = p.root && home !== p.root ? home.slice(p.root.length + 1) : '';
-                rows.push({kind: 'sesi', c, on: c.id === here.id, live: !!t?.cancel, ask: t?.state === 'izin', sub: [state, deep, when(c.at)].filter(Boolean).join(' · ')});
+                rows.push({kind: 'sesi', c, on: !seen && c.id === here.id, live: !!t?.cancel, ask: t?.state === 'izin', sub: [state, deep, when(c.at)].filter(Boolean).join(' · ')});
             }
             if (p.chats.length > n) rows.push({kind: 'lagi', p, n: p.chats.length - n});
         }
-        const sign = JSON.stringify(rows.map(r => [r.kind, r.p?.root, r.p?.name, r.p?.gone, r.open, r.live, r.on, r.ask, r.sub, r.n, r.c?.id, r.c?.title]));
+        const sign = JSON.stringify(rows.map(r => [r.kind, r.p?.root, r.p?.name, r.p?.gone, r.open, r.live, r.on, r.seen, r.ask, r.sub, r.n, r.c?.id, r.c?.title]));
         if (sign === this.drawn) return;
         this.drawn = sign; this.rows = [];
         for (let c; (c = this.list.get_first_child());) this.list.remove(c);
@@ -89,7 +89,7 @@ export class ProjectList {
         }
     }
 
-    _proyek({p, open, live, on}) {
+    _proyek({p, open, live, on, seen}) {
         const box = new Gtk.Box({spacing: 8, tooltip_text: p.gone ? `${tilde(p.root)} sudah tidak ada` : p.root ? tilde(p.root) : 'Obrolan umum, tanpa akses ke berkas'});
         box.append(new Gtk.Image({icon_name: open ? 'pan-down-symbolic' : 'pan-end-symbolic', css_classes: ['dimmed']}));
         box.append(new Gtk.Label({label: p.name, xalign: 0, hexpand: true, ellipsize: 2, css_classes: p.gone ? ['dimmed'] : []}));
@@ -99,7 +99,13 @@ export class ProjectList {
             add.connect('clicked', () => this.app.toProject(p.root, true));
             box.append(add);
         }
-        return [box, () => { if (!this.open.delete(p.root)) this.open.add(p.root); this.draw(); }, ['induk', ...on ? ['aktif'] : []], `Proyek ${p.name}, ${p.chats.length} sesi${open ? ', terbuka' : ''}`];
+        // Klik pertama membuka sesinya dan halaman proyeknya; klik lagi di halaman itu melipatnya.
+        const press = () => {
+            if (p.root && !p.gone && !seen) { this.app.showProject(p.root); return; }
+            if (!this.open.delete(p.root)) this.open.add(p.root);
+            this.draw();
+        };
+        return [box, press, ['induk', ...on ? ['aktif'] : [], ...seen ? ['dibuka'] : []], `Proyek ${p.name}, ${p.chats.length} sesi${open ? ', terbuka' : ''}`];
     }
 
     _sesi({c, on, live, ask, sub}) {
