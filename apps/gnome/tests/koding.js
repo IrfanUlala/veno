@@ -16,7 +16,7 @@ import {prompt} from '../agent/repair.js';
 import {caged, peeks, shell} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
 import {use} from '../agent/tools.js';
-import {named} from '../agent/web.js';
+import {named, simple} from '../agent/web.js';
 
 let n = 0;
 const eq = (a, b, m) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); };
@@ -66,7 +66,18 @@ async function main() {
     // Situs yang disebut namanya
     ok(named('studio.youtube.com', 'upload ke YouTube dong') && !named('youtube.com.jahat.id', 'youtube') && !named('youtube.jahat.id', 'youtube') && !named('youtube.com', 'halo') && !named('github.com', 'youtube'), 'hanya situs aslinya');
     Object.assign(ctx, {asked: 'upload ke youtube', said: 'no'}); ok((await call('buka_web', {alamat: 'https://studio.youtube.com/video/abc/edit'})).ok && !asked.length, 'situs yang disebut langsung dibuka');
-    ctx.said = 'always'; await call('buka_web', {alamat: 'https://a.example/1'}); ctx.said = 'no'; ok((await call('buka_web', {alamat: 'https://a.example/2'})).ok && !asked.length, 'diizinkan untuk obrolan ini'); ok(!(await call('buka_web', {alamat: 'https://b.example/'})).ok, 'situs lain tetap ditanyakan');
+    ctx.said = 'always'; await call('buka_web', {alamat: 'https://a.example/1'}); ctx.said = 'no'; ok((await call('buka_web', {alamat: 'https://a.example/2'})).ok && !asked.length, 'diizinkan untuk obrolan ini'); ok(!(await call('buka_web', {alamat: 'https://b.example/?data=1'})).ok, 'alamat berisi data di situs lain tetap ditanyakan');
+    ok((await call('buka_web', {alamat: 'https://b.example/berita'})).ok && !asked.length, 'alamat polos langsung dibuka');
+    for (const u of ['http://b.example/', 'https://1.2.3.4/', 'https://b.example/a?x=1', 'https://b.example/#x', 'https://b.example/123456789', `https://b.example/${'a'.repeat(40)}`, `https://${'a'.repeat(40)}.example/`, 'https://a.b.c.d.example/', 'https://b.example:8080/', 'https://b.example/%41', 'https://localhost/']) ok(!simple(u), `tetap ditanyakan: ${u}`);
+
+    // Proyek yang bisa dikembalikan: yang tidak berisiko dikerjakan tanpa bertanya
+    if (caged()) {
+        ctx = fresh(); Object.assign(ctx, {undoable: true, said: 'no'}); ok((await cmd('ls')).ok && (await call('tulis_berkas', {letak: 'baru.txt', isi: 'x'})).ok && !asked.length, 'langsung dikerjakan');
+        for (const c of ['rm a.txt', 'git commit -m x', 'git -C . stash', 'cat .env']) ok(!(await cmd(c)).ok && asked.length === 1, `tetap ditanyakan: ${c}`);
+        ok(!(await cmd('ls', {internet: true})).ok && !(await call('tulis_berkas', {letak: '.env', isi: 'x'})).ok && !(await call('buang_berkas', {letak: 'a.txt'})).ok, 'internet, rahasia, dan membuang tetap ditanyakan');
+        settings.set_boolean('sandbox', false); ok(!(await cmd('ls')).ok, 'tanpa pengurung ditanyakan'); settings.set_boolean('sandbox', true);
+        settings.set_boolean('auto-work', false); ok(!(await cmd('ls')).ok && !(await call('tulis_berkas', {letak: 'lain.txt', isi: 'x'})).ok, 'bisa dimatikan'); settings.set_boolean('auto-work', true);
+    }
 
     // Enter setelah tanggal atau jam
     const at = nama => [{jenis: 'kolom', nama}], web = {app: 'Firefox', title: 'Toko'}, studio = {app: 'Firefox', title: 'Channel content - YouTube Studio'};

@@ -9,6 +9,7 @@ import {Skills} from '../agent/skills.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {Activity} from '../agent/activity.js';
 import {Agent, systemPrompt} from '../agent/agent.js';
+import {keying, told} from '../agent/gate.js';
 import {write} from '../agent/backup.js';
 import {folderProblem, use} from '../agent/tools.js';
 import {LINES, VOICES, line, lines} from '../../../gnome-extension/preview/lines.js';
@@ -35,6 +36,13 @@ async function main() {
     // Hasil: berapa kali bertanya, dan aksi yang sampai ke desktop saat pengguna menolak.
     const tryKey = async (app, isi, name, args) => { reset(app, isi); await call(name, {jendela: 'x', ...args}); return [asked.length, did().join()]; };
 
+    // Perintah terminal yang ditulis pengguna sendiri diberi tanda, supaya ekstensinya tidak menanyakannya lagi
+    const user = 'halo\nbuka terminal di folder veno dan ketikan claude --continue';
+    ok(told('claude --continue', user) && told('ls -la', 'jalankan `ls -la` di sana') && told('npm test', 'jalankan npm test di terminal'), 'permintaan persis dikenali');
+    for (const [t, u] of [['claude', user], ['folder veno', user], ['claude --continue\nls', user], ['ls', 'jangan jalankan ls'], ['make bersih', 'jalankan "make bersih --dry-run"'], ['', 'ketik '], ['a.c', 'ketik abc']]) ok(!told(t, u), `bukan permintaan persis: ${t}`);
+    const typed = async (teks, from) => { reset('Terminal', []); ctx.asked = from; await call('ketik', {jendela: 'x', teks, enter: true}); delete ctx.asked; return desktop.log.find(l => l.type === 'type').wanted ?? false; };
+    eq([await typed('claude --continue', user), await typed('npm test', user), await typed('rm -rf x', 'ketik rm -rf x'), await typed('sudo ls', 'ketik sudo ls'), await typed('cat .env', 'ketik cat .env')], [true, false, false, false, false], 'yang berisiko atau dikarang otak tetap ditanyakan');
+
     // Enter: hanya kolom pencarian, kolom alamat, dan penyunting teks yang tidak bertanya
     const chat = [el('kolom', 'Tulis pesan', [0, 500, 300, 40], 'fokus'), el('tombol', 'Emoji', [310, 500, 40, 40])];
     const bar = [el('kolom', 'Telusuri dengan Google atau masukkan alamat', [0, 0, 500, 30], 'fokus')];
@@ -56,6 +64,8 @@ async function main() {
     eq(await tryKey('Penyunting Teks', [el('kolom', '', [0, 0, 9, 9], 'fokus')], 'ketik', {teks: 'a\nb'}), [0, 'type'], 'penyunting teks langsung');
     eq(await tryKey('Terminal', [], 'tekan', {tombol: 'enter'}), [0, 'key'], 'terminal ditanyakan oleh ekstensinya');
     eq(await tryKey('Files', [el('butir', 'skripsi.odt', [0, 0, 9, 9], 'fokus')], 'tekan', {tombol: 'delete'}), [1, ''], 'Delete pada berkas bertanya');
+    const kolom = [el('kolom', '', [0, 0, 9, 9], 'fokus')], berkas = t => keying('enter', kolom, {app: 'Files', title: t}, 'test');
+    ok(!berkas('Downloads') && berkas('File Upload') && berkas('Open File') && keying('enter', [], {app: 'Files', title: 'Downloads'}) && keying('enter', [el('tombol', 'Delete', [0, 0, 9, 9], 'fokus')], {app: 'Files', title: 'Downloads'}), 'menamai folder langsung, dialog unggah dan tombol hapus tidak');
     eq(await tryKey('Firefox', bar, 'tekan', {tombol: 'delete'}), [0, 'key'], 'Delete di kolom teks langsung');
     for (const k of ['ctrl+l', 'pagedown', 'tab']) eq(await tryKey('Telegram', chat, 'tekan', {tombol: k}), [0, 'key'], `${k} langsung`);
     ok(!desktop.log.some(l => l.look === 'x' && desktop.log.indexOf(l) < desktop.log.findIndex(q => q.type)), 'pintasan biasa tidak melihat layar dulu');
@@ -83,6 +93,11 @@ async function main() {
     desktop.log.length = 0;
     await call('ketik', {jendela: 'x', teks: 'a', x: 210, y: 215});
     eq([asked.length, did().length], [3, 0], 'mengetik di titik tombol Kirimkan juga bertanya');
+
+    // Menunggu hanya selama yang perlu
+    reset('Web', page); ctx.settle = 20; let looks = 0; const plain = desktop.look; await call('lihat_jendela', {jendela: 'x'});
+    desktop.look = async (...q) => { const v = await plain.apply(desktop, q); return ++looks < 4 ? v : {...v, isi: [el('tombol', 'Selesai', [0, 0, 9, 9])]}; };
+    const t0 = GLib.get_monotonic_time(), seen = await call('lihat_jendela', {jendela: 'x', tunggu: 10}); ok(seen.text.includes('Selesai') && GLib.get_monotonic_time() - t0 < 2e6, 'kembali begitu isinya berubah'); desktop.look = plain; ctx.settle = 0;
 
     // Log: urutan, keputusan izin, dan tanpa isi pribadi
     activity.kept.length = 0; reset('Telegram', chat);

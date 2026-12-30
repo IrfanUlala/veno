@@ -1,5 +1,5 @@
 // Jembatan D-Bus untuk jendela Veno. Hanya pemilik nama aplikasinya yang dilayani, dan hanya untuk aksi dari daftar tetap.
-// Yang merusak atau mengetik selalu dikonfirmasi di sini, bukan di sisi agent.
+// Yang merusak atau mengetik ke terminal dikonfirmasi di sini, bukan di sisi agent. Kecuali perintah yang ditulis pengguna sendiri (`wanted`, lihat told di gate.js).
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -112,11 +112,12 @@ export class Bridge {
         const mode = this.ext._prefs.get_string('control'), now = GLib.get_monotonic_time() / 1e6;
         if (mode === 'mati') return done(false, 'Memakai komputer dimatikan di halaman Izin.');
         if (mode === 'bebas' || now < this.until) { this.until = now + IDLE; return run(); }
-        this._ask({title: 'Izinkan Veno memakai komputer?', yes: 'Izinkan', text: 'Veno akan melihat isi jendela, mengklik, dan mengetik. Selama ia memegang kursornya, mouse dan trackpad Anda dikunci; papan ketik tidak. Isi jendela yang ia lihat dikirim ke otak yang aktif. Izinnya habis setelah 30 menit tidak dipakai. Super+Alt+Esc menghentikannya kapan saja.'},
+        this._ask({title: 'Izinkan Veno memakai komputer?', yes: 'Izinkan', text: 'Veno akan melihat isi jendela, mengklik, dan mengetik. Selama ia memegang kursornya, mouse dan trackpad Anda dikunci; papan ketik tidak. Isi jendela yang ia lihat dikirim ke otak yang aktif. Izinnya habis setelah 30 menit tidak dipakai. Super+Alt+Esc menghentikannya kapan saja. "Selalu izinkan" bisa diubah lagi di halaman Izin.',
+            always: () => this.ext._prefs.set_string('control', 'bebas')},
             () => { this.until = GLib.get_monotonic_time() / 1e6 + IDLE; run(); }, done);
     }
 
-    _ask({title, text = '', code = '', yes: label}, run, done) {
+    _ask({title, text = '', code = '', yes: label, always = null}, run, done) {
         let yes = false;
         this._unhand(); // dialognya dijawab dengan mouse
         const shown = this.ext._showDialog(d => {
@@ -128,7 +129,7 @@ export class Bridge {
                 d.contentLayout.add_child(l);
             }
             d.connect('closed', () => { if (yes) run(); else done(false, 'Pengguna menolak.'); });
-            d.setButtons([{label: 'Tolak', action: () => d.close(), key: Clutter.KEY_Escape, default: true}, {label, action: () => { yes = true; d.close(); }}]);
+            d.setButtons([{label: 'Tolak', action: () => d.close(), key: Clutter.KEY_Escape, default: true}, ...always ? [{label: 'Selalu izinkan', action: () => { always(); yes = true; d.close(); }}] : [], {label, action: () => { yes = true; d.close(); }}]);
         });
         if (!shown) done(false, 'Ada dialog lain yang sedang terbuka.');
     }
@@ -318,8 +319,8 @@ export class Bridge {
         this._hands(win, done, () => this._secret && key.length === 1 && !mods.length ? 'Itu kolom kata sandi. Veno tidak mengisinya.' : next(), 'Sudah ditekan.');
     }
 
-    // Mengetik ke aplikasi lain. Ke terminal, teks lengkapnya selalu diperlihatkan dulu.
-    _type(win, names, {text, enter = false, replace = false}, done) {
+    // Mengetik ke aplikasi lain. Ke terminal, teks lengkapnya diperlihatkan dulu, kecuali perintah satu baris dari pengguna sendiri.
+    _type(win, names, {text, enter = false, replace = false, wanted = false}, done) {
         const clean = text.replace(/\r\n?/g, '\n');
         if (!clean || clean.length > MAX || /[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(clean)) return done(false, `Teksnya kosong, lebih dari ${MAX} huruf, atau memuat karakter kendali.`);
         const all = enter ? `${clean}\n` : clean, chars = [...all];
@@ -341,7 +342,7 @@ export class Bridge {
                 return i >= chars.length;
             }, 'Selesai diketik.');
         };
-        if (SHELLS.test(names) || EDITORS.test(names) && all.includes('\n')) this._ask({title: 'Ketik ini?', text: `Ke jendela: ${win.get_title() ?? 'Tanpa judul'}`, code: all.replaceAll('\n', '⏎\n').trimEnd(), yes: 'Ketik'}, go, done);
+        if (SHELLS.test(names) && !(wanted === true && !clean.includes('\n')) || EDITORS.test(names) && all.includes('\n')) this._ask({title: 'Ketik ini?', text: `Ke jendela: ${win.get_title() ?? 'Tanpa judul'}`, code: all.replaceAll('\n', '⏎\n').trimEnd(), yes: 'Ketik'}, go, done);
         else go();
     }
 

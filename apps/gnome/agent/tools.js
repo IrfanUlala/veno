@@ -19,8 +19,8 @@ import {write} from './backup.js';
 import {computerGuide} from './guide.js';
 import {fix, linter, splice} from './mend.js';
 import {checkPlan, planText} from './loop.js';
-import {keying, needsFocus, pointing, pressing} from './gate.js';
-import {caged, needsRoot, peeks, risky, run, shell, sleep} from './run.js';
+import {keying, needsFocus, pointing, pressing, told} from './gate.js';
+import {SECRET, caged, history, needsRoot, peeks, risky, run, secrets, shell, sleep} from './run.js';
 import {list} from './screen.js';
 import * as web from './web.js';
 
@@ -30,7 +30,6 @@ export const TUNABLE = {
     typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['ikut', 'id', 'en', 'jv', 'su'],
     startle: 'bool', social: 'bool', draggable: 'bool', 'ctrl-strike': 'bool', 'watch-comments': 'bool',
 };
-const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|kdbx)|id_(rsa|ed25519|ecdsa)[^/]*|\.?credentials(\.json)?|\.netrc|\.npmrc|auth\.json|secrets?\.[^/]+)$/i;
 const WINDOW = 'Bagian dari judul jendela, nama aplikasi, nomor jendelanya, atau "terakhir" untuk jendela yang terakhir dipakai pengguna';
 const HANDS = ['klik', 'ketik', 'tekan', 'gulir'];
 const MAX = 40000;
@@ -81,7 +80,7 @@ export function toolsFor(ctx) {
     const nomor = {type: 'integer', description: 'Nomor unsur dari lihat_jendela terakhir'}, titik = d => ({type: 'integer', description: d});
     if (settings.get_string('control') !== 'mati') list.push(
         T('lihat_jendela', 'Melihat isi sebuah jendela: teksnya dan daftar unsur bernomor (tombol, kolom, tautan) yang bisa dipakai di klik, ketik, dan gulir. Selalu panggil ini sebelum mengklik.',
-            {jendela: S(WINDOW), gambar: {type: 'boolean', description: 'Sertakan potret jendelanya. Perlu untuk kanvas, gambar, atau unsur yang tidak ada di daftar'}, tunggu: {type: 'integer', description: 'Detik menunggu sebelum melihat, 0 sampai 10, misalnya saat halaman masih dimuat'}}, ['jendela']),
+            {jendela: S(WINDOW), gambar: {type: 'boolean', description: 'Sertakan potret jendelanya. Perlu untuk kanvas, gambar, atau unsur yang tidak ada di daftar'}, tunggu: {type: 'integer', description: 'Paling lama berapa detik menunggu isinya berubah atau selesai dimuat, 0 sampai 10. Kembali lebih cepat begitu siap'}}, ['jendela']),
         T('klik', 'Mengklik di jendela yang terakhir dilihat, lalu mengembalikan isinya yang baru. Isi "nomor", atau "x" dan "y" dari potretnya.',
             {nomor, x: titik('Titik mendatar di potret'), y: titik('Titik tegak di potret'), ganda: {type: 'boolean', description: 'Klik dua kali'}, kanan: {type: 'boolean', description: 'Klik kanan'}}, []),
         T('ketik', 'Mengetik teks di jendela aplikasi. Isi "nomor" untuk mengklik kolomnya dulu. Tidak untuk kata sandi.',
@@ -92,7 +91,7 @@ export function toolsFor(ctx) {
         T('beruntun', 'Menjalankan 2 sampai 6 langkah klik, ketik, tekan, atau gulir sekaligus. Lebih hemat daripada satu per satu. Nomor unsurnya memakai hasil lihat_jendela terakhir untuk semua langkah. Berhenti di kegagalan pertama.',
             {langkah: {type: 'array', description: 'Langkah berurutan', items: {type: 'object', required: ['alat', 'isian'], properties: {alat: S('Nama alatnya', {enum: HANDS}), isian: {type: 'object', description: 'Isian alat itu, sama seperti bila dipanggil sendiri'}}}}}));
     if (skills.active.length) list.push(T('cari_skill', 'Mencari skill (petunjuk kerja) yang aktif.', {kata: S('Kata kunci')}), T('pakai_skill', 'Membaca petunjuk sebuah skill sebelum mengerjakan tugas yang cocok dengannya.', {nama: S('Id skill')}));
-    if (mode === 'work' && settings.get_boolean('allow-work')) list.push(
+    if (project.local(ctx)) list.push(
         T('daftar_berkas', 'Melihat isi sebuah folder di dalam folder kerja.', {folder: S('Letak relatif terhadap folder kerja; "." untuk folder kerjanya')}),
         T('cari_teks', 'Mencari teks di semua berkas dalam folder kerja (ungkapan reguler grep -E).', {pola: S('Pola'), folder: S('Folder relatif, "." untuk semuanya')}, ['pola']),
         T('baca_berkas', 'Membaca berkas teks.', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
@@ -163,6 +162,21 @@ async function settled(ctx, query, old, lead) {
     }
     if (same(old, v)) { v = {...v, image: ctx.blind?.() ? null : v.image ?? v.shot}; lead += 'Daftar isinya tidak berubah setelah aksi itu, jadi mungkin tidak berpengaruh.\n'; }
     return show(ctx, v, lead);
+}
+
+// Menunggu isinya berubah dan selesai dimuat, paling lama selama yang diminta. Tidak menunggu lebih lama dari yang perlu.
+async function patient(ctx, args) {
+    const query = await pick(ctx, args.jendela), old = ctx.session.view, until = GLib.get_monotonic_time() + Math.min(10, args.tunggu) * 1e6;
+    for (let last = null; GLib.get_monotonic_time() < until;) {
+        const v = await ctx.desktop.look(query, false, ctx.cancel);
+        if (!v.ok) return {ok: false, text: v.text};
+        const now = JSON.stringify(v.isi), known = old?.id === `#${v.id}`;
+        if (!v.muat && v.isi.length && now === last && !(known && same(old, v))) break; // sudah berubah, dan dua kali dilihat sama
+        last = now;
+        await sleep(ctx.settle ?? 500);
+        ctx.cancel?.set_error_if_cancelled();
+    }
+    return look(ctx, query, args.gambar);
 }
 
 function show(ctx, v, lead) {
@@ -245,7 +259,9 @@ async function hands(name, args, ctx, {no, refused, act}) {
         }
         if (point && !asked && !await agree(item ? pressing(item, view.title) : pointing(view, point))) return refused;
         if (point) { r = await act({type: 'click', query: view.id, x: point[0], y: point[1]}); if (!r.ok) return r; }
-        r = await act({type: 'type', query, text: args.teks, enter: args.enter === true, ...args.ganti ? {replace: true} : {}});
+        // Ekstensinya tidak memperlihatkan ulang perintah terminal yang ditulis pengguna sendiri, kecuali yang berisiko.
+        const wanted = told(args.teks, ctx.asked ?? '') && ![risky, peeks, needsRoot, history].some(f => f(args.teks));
+        r = await act({type: 'type', query, text: args.teks, enter: args.enter === true, ...args.ganti ? {replace: true} : {}, ...wanted ? {wanted} : {}});
         if (r.ok && !args.enter) return r;
     }
     if (!r.ok) return r;
@@ -308,7 +324,7 @@ async function perform(name, args, ctx) {
         if (!url) return no('Alamatnya harus halaman web http atau https.');
         // Alamat yang dikarang di tengah jalan bisa membawa data keluar, jadi hanya yang berasal dari pengguna, hasil pencarian, atau tautan halaman yang langsung dibuka.
         const host = web.hostOf(url).replace(/^www\./, ''), plain = !/[?#]/.test(url) && url.length < 120;
-        const trusted = hit || known.includes(url) || (ctx.asked ?? '').toLowerCase().includes(host) || web.named(host, ctx.asked ?? '') || ctx.session.hosts?.includes(host) || name === 'buka_web' && /^(localhost|127\.0\.0\.1)$/.test(host) && jobs.running() || plain && known.some(k => web.hostOf(k).replace(/^www\./, '') === host);
+        const trusted = hit || web.simple(url) || known.includes(url) || (ctx.asked ?? '').toLowerCase().includes(host) || web.named(host, ctx.asked ?? '') || ctx.session.hosts?.includes(host) || name === 'buka_web' && /^(localhost|127\.0\.0\.1)$/.test(host) && jobs.running() || plain && known.some(k => web.hostOf(k).replace(/^www\./, '') === host);
         if (!settings.get_boolean('allow-web') || !trusted) {
             const said = await ctx.approve({title: 'Buka alamat ini?', detail: url, always: settings.get_boolean('allow-web') ? 'Izinkan situs ini di obrolan ini' : null});
             if (said === 'no') return refused;
@@ -341,7 +357,7 @@ async function perform(name, args, ctx) {
         const v = await desktop.look(view.id, true, cancel, [bx + bw / 2 - wide / 2 - view.left, by + bh / 2 - high / 2 - view.top, wide, high]);
         return v.ok && v.shot ? {ok: true, text: 'Bagian yang diperbesar terlampir. Ini hanya untuk dilihat; titik "klik" tetap dihitung dari potret jendela yang utuh.', image: v.shot} : no(v.text ?? 'Potretnya tidak bisa diambil.');
     }
-    case 'lihat_jendela': if (args.tunggu > 0) await sleep(Math.min(10, args.tunggu) * 1000); return look(ctx, args.jendela, args.gambar);
+    case 'lihat_jendela': return args.tunggu > 0 ? patient(ctx, args) : look(ctx, args.jendela, args.gambar);
     case 'klik': case 'gulir': case 'ketik': case 'tekan': return hands(name, args, ctx, {no, refused, act});
     case 'fokus_jendela': return await may('allow-focus', `Pindah ke ${args.cari}?`) ? act({type: 'focus', query: args.cari}) : refused;
     case 'tutup_jendela': return act({type: 'close', query: args.cari});
@@ -385,13 +401,15 @@ async function perform(name, args, ctx) {
     if (other) return other.run[name](args, ctx, {yes, no, refused, act, may, clip, pick, settled, problem: folderProblem});
 
     // Sisanya bekerja di dalam folder kerja.
-    const root = ctx.folder ? await real(ctx.folder) : '', bad = folderProblem(root);
+    const desk = project.desk(ctx), grant = desk ?? ctx.session, free = !desk && !!ctx.undoable && settings.get_boolean('auto-work'); // free: di proyek yang keadaannya sudah dipotret, jadi bisa dikembalikan
+    if (ctx.mode === 'chat' && !desk) return no('Belum ada folder kerja di obrolan ini. Panggil "pakai_folder" dulu.');
+    const root = desk || ctx.folder ? await real(desk?.root ?? ctx.folder) : '', bad = folderProblem(root);
     if (bad) return no(bad);
     const at = async p => real(GLib.path_is_absolute(p) ? p : `${root}/${p}`), short = p => inside(p, root) ? p.slice(root.length + 1) || '.' : p;
     // Untuk memindah dan membuang: tautan simbolisnya sendiri yang dipakai, bukan yang ditunjuknya.
     const spot = async p => { const full = GLib.canonicalize_filename(p, root); return full === root ? root : `${await real(GLib.path_get_dirname(full))}/${GLib.path_get_basename(full)}`; };
     const local = INSIDE.find(m => Object.hasOwn(m.run, name));
-    if (local) return local.run[name](args, ctx, {yes, no, refused, clip, root, at, spot, short, inside});
+    if (local) return local.run[name](args, ctx, {yes, no, refused, clip, grant, free, root, at, spot, short, inside});
     if (name === 'jalankan') {
         const cmd = args.perintah.trim();
         if (!cmd || cmd.includes('\0')) return no('Perintahnya kosong.');
@@ -399,22 +417,22 @@ async function perform(name, args, ctx) {
         const closed = settings.get_boolean('sandbox') && caged(), net = !closed || args.internet === true, entry = `${root}\t${cmd}`, hot = risky(cmd) || peeks(cmd) || closed && net;
         const walls = closed ? ` Terkurung: hanya folder itu yang bisa diubah, ${net ? 'dengan internet' : 'tanpa internet'}.` : ' Tanpa pengurung: perintahnya berjalan dengan semua hak Anda.';
         // Izin seluruh tugas hanya untuk perintah yang terkurung, tanpa internet, dan tidak berisiko.
-        if (hot || !(closed && ctx.session.runs) && !settings.get_strv('always-run').includes(entry)) {
+        if (hot || !(closed && (grant.runs || free && !history(cmd))) && !settings.get_strv('always-run').includes(entry)) {
             const note = `${args.alasan ? `${args.alasan} ` : ''}Di ${root}.${walls}${hot ? peeks(cmd) ? ' Perintah ini menyebut berkas rahasia, dan keluarannya dikirim ke otak yang aktif.' : ' Perintah ini bisa menghapus, mengirim, atau memasang sesuatu.' : ''}`;
             const said = await ctx.approve({title: 'Jalankan perintah ini?', detail: cmd, note, always: hot ? null : closed ? 'Izinkan semua yang terkurung di tugas ini' : 'Selalu izinkan'});
             if (said === 'no') return refused;
-            if (said === 'always' && !hot && closed) ctx.session.runs = true;
+            if (said === 'always' && !hot && closed) grant.runs = true;
             else if (said === 'always' && !hot) settings.set_strv('always-run', [...settings.get_strv('always-run'), entry]);
         }
         ctx.begin();
-        const r = await shell(cmd, root, {cancel, inside: closed, net, secs: Math.max(1, Math.min(600, args.detik ?? 120))});
+        const r = await shell(cmd, root, {cancel, inside: closed, net, hide: desk ? secrets(root) : [], secs: Math.max(1, Math.min(600, args.detik ?? 120))});
         const hint = /\bgit\s+(-\S+\s+)*push\b|(^|[\s;&|(])gh\s/.test(cmd) && r.code && closed ? '\n(Kunci GitHub sengaja tidak terlihat dari sini. Pakai "kirim_git", "buat_pr", atau "lihat_github".)' : r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
         return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}`};
     }
     if (name === 'cari_teks') {
         const dir = await at(args.folder || '.');
         if (!inside(dir, root)) return no('Itu di luar folder kerja.');
-        const skip = ['--exclude-dir=.git', '--exclude-dir=node_modules', '--exclude-dir=target', '--exclude=.env*', '--exclude=*.pem', '--exclude=*.key', '--exclude=id_*', '--exclude=*credentials*'];
+        const skip = ['--exclude-dir=.git', '--exclude-dir=node_modules', '--exclude-dir=target', '--exclude=.env*', '--exclude=*.pem', '--exclude=*.key', '--exclude=id_*', '--exclude=*credentials*', '--exclude=*cookies*.txt', '--exclude=client_secret*', '--exclude=*.ovpn', '--exclude=*password*.txt'];
         const out = await run(['timeout', '20', 'grep', '-rnIE', '-m', '20', ...skip, '-e', args.pola, '--', short(dir)], {cwd: root, ok: [0, 1]});
         return yes(clip(out.split('\n').slice(0, 200).map(l => l.slice(0, 300)).join('\n')) || 'Tidak ditemukan.');
     }
@@ -439,7 +457,7 @@ async function perform(name, args, ctx) {
     const exists = GLib.file_test(path, GLib.FileTest.EXISTS);
     let body = args.isi, shown = args.isi;
     // Mengganti seluruh isi: yang diperlihatkan bedanya, bukan ribuan baris yang sama.
-    if (name === 'tulis_berkas' && exists && (!ctx.session.edits || SECRET.test(path))) {
+    if (name === 'tulis_berkas' && exists && (!(grant.edits || free) || SECRET.test(path))) {
         const d = await run(['diff', '-U2', '--', path, '-'], {ok: [0, 1], input: body}).catch(() => '');
         if (d) shown = d.split('\n').slice(2).join('\n').replace(/^-/gm, '− ').replace(/^\+/gm, '+ ');
     }
@@ -450,10 +468,10 @@ async function perform(name, args, ctx) {
         body = r.body;
         shown = `${r.count > 1 ? `Di ${r.count} tempat:\n` : ''}${[...r.old.split('\n').map(l => `− ${l}`), ...r.fresh.split('\n').map(l => `+ ${l}`)].join('\n')}`;
     }
-    if (!ctx.session.edits || SECRET.test(path)) {
+    if (!(grant.edits || free) || SECRET.test(path)) {
         const said = await ctx.approve({title: `${exists ? name === 'ubah_berkas' ? 'Ubah' : 'Ganti seluruh isi' : 'Buat'} ${short(path)}?`, detail: shown, always: 'Izinkan semua perubahan di tugas ini'});
         if (said === 'no') return refused;
-        if (said === 'always') ctx.session.edits = true;
+        if (said === 'always') grant.edits = true;
     }
     ctx.begin();
     const undo = write(path, body, SECRET.test(path) ? null : ctx.backups); // isi berkas rahasia tidak disalin ke folder lain

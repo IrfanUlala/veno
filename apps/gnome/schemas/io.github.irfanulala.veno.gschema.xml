@@ -52,6 +52,7 @@
     <key name="allow-clipboard" type="b"><default>false</default><summary>The agent may read the selection and clipboard without asking</summary></key>
     <key name="control" type="s"><choices><choice value="mati"/><choice value="tanya"/><choice value="bebas"/></choices><default>'tanya'</default><summary>Using other apps (look, click, type): off, ask once per session on screen, or always allowed</summary></key>
     <key name="allow-work" type="b"><default>false</default><summary>Work mode: files and terminal commands inside a chosen folder</summary></key>
+    <key name="auto-work" type="b"><default>true</default><summary>In a project that can be rolled back, edit files and run confined, low-risk commands without asking</summary></key>
     <key name="sandbox" type="b"><default>true</default><summary>Run approved commands inside bubblewrap when it is installed</summary></key>
     <key name="mcp" type="s"><default>'[]'</default><summary>MCP servers as JSON: id, name, on, command or url, secret. Tokens live in the keyring</summary></key>
     <key name="apis" type="s"><default>'[]'</default><summary>API services as JSON: id, name, url, header, about. Keys live in the keyring</summary></key>

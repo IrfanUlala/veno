@@ -113,10 +113,11 @@ export function accessPage(settings) {
             toggle(settings, 'allow-settings', 'Mengubah pengaturan tubuh dan interaksi', 'Kunci, otak, dan izin hanya bisa Anda ubah sendiri')),
         group('Memakai aplikasi lain', 'Melihat isi jendela, mengklik, mengetik, dan menekan tombol. Isi jendela yang dilihat dikirim ke otak yang aktif. Super+Alt+Esc menghentikannya kapan saja.',
             choice(settings, 'control', 'Memakai komputer', CONTROL, 'Izin di layar berlaku sampai 30 menit tidak dipakai')),
-        group('Mode tugas', 'Mati sejak awal. Perintah dan perubahan meminta persetujuan, sampai Anda mengizinkan semuanya untuk satu tugas.',
-            toggle(settings, 'allow-work', 'Mode tugas', 'Berkas dan perintah terminal di folder proyek yang Anda buka'),
+        group('Mode tugas', 'Mati sejak awal. Menghapus, memakai internet, commit, dan berkas rahasia selalu ditanyakan.',
+            toggle(settings, 'allow-work', 'Mode tugas', 'Berkas dan perintah terminal, di proyek yang Anda buka atau folder yang Anda setujui di obrolan'),
+            toggle(settings, 'auto-work', 'Kerjakan tanpa bertanya di proyek', 'Mengubah berkas dan menjalankan perintah terkurung yang tidak berisiko, selama perubahannya bisa dikembalikan dengan /undo'),
             toggle(settings, 'sandbox', 'Kurung perintah terminal', 'Perintah hanya bisa mengubah folder kerja, tidak melihat kunci dan profil peramban, dan tanpa internet kecuali Anda setujui')),
         always,
-        fixed('Selalu bertanya dulu', [['Mengetik dan menekan Enter di terminal', 'Teks lengkapnya diperlihatkan dulu'], ['Menekan tombol seperti Kirim, Hapus, atau Bayar', 'Juga tombol tanpa nama dan titik yang tidak dikenali'], ['Menekan Enter di aplikasi lain', 'Kecuali di kolom pencarian, kolom alamat, dan penyunting teks'], ['Menutup jendela', 'Anda yang menekan tombol Tutup'], ['Perintah yang menghapus, memasang, atau mengirim sesuatu', 'Tidak bisa diizinkan seterusnya'], ['Membaca berkas rahasia', 'Misalnya .env dan kunci SSH']]),
+        fixed('Selalu bertanya dulu', [['Mengetik dan menekan Enter di terminal', 'Teks lengkapnya diperlihatkan dulu'], ['Menekan tombol seperti Kirim, Hapus, atau Bayar', 'Juga tombol tanpa nama dan titik yang tidak dikenali'], ['Menekan Enter di aplikasi lain', 'Kecuali di kolom pencarian, kolom alamat, penyunting teks, dan File Manager'], ['Menutup jendela', 'Anda yang menekan tombol Tutup'], ['Perintah yang menghapus, memasang, atau mengirim sesuatu', 'Tidak bisa diizinkan seterusnya'], ['Membaca berkas rahasia', 'Misalnya .env dan kunci SSH']]),
         fixed('Tidak pernah', [['Perintah administrator', 'sudo dan sejenisnya Anda jalankan sendiri'], ['Mengisi kolom kata sandi', ''], ['Merekam layar atau ketikan Anda', 'Veno hanya melihat jendela yang sedang ia kerjakan, saat ia mengerjakannya']]));
 }

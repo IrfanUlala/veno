@@ -10,11 +10,29 @@ export const sleep = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAU
 // Perintah yang butuh hak administrator tidak pernah dijalankan; yang berisiko tidak boleh diizinkan permanen.
 const ROOT = /(^|[\s;&|(`/])(sudo|su|pkexec|doas|run0)(\s|$)/;
 const RISKY = /(^|[\s;&|(`/])(rm|rmdir|shred|dd|mkfs\S*|truncate|kill|pkill|killall|reboot|shutdown|systemctl|dnf|flatpak|curl|wget|ssh|scp|rsync|eval|chmod|chown|crontab|gh)(\s|$)|\bgit\s+(-\S+\s+)*(push|reset|clean|rebase|checkout|restore|branch\s+-D)\b|\b(npm|pnpm|yarn|pip3?|cargo)\s+(publish|install|i|add|uninstall)\b|\bnpx\b|\s-delete\b|\|\s*(ba|z)?sh\b/;
+// Mengubah catatan git, yang tidak ikut dikembalikan /undo.
+const HISTORY = /\bgit\b[^;&|\n]*\s(commit|merge|stash|pull|config|tag|rm|mv|cherry-pick|am|apply|switch|worktree|branch|update-ref|gc|remote|init)\b/;
+export const history = c => HISTORY.test(c);
 export const needsRoot = c => ROOT.test(c);
 export const risky = c => RISKY.test(c);
 // Menyebut berkas rahasia: isinya bisa ikut terkirim ke otak lewat keluarannya.
 const PEEK = /(^|[\s'"=:/(<])(\.env\b|\.netrc|\.npmrc|id_(rsa|ed25519|ecdsa)|\.?credentials|secrets?\.)|\.(pem|key|p12|kdbx)\b/i;
 export const peeks = c => PEEK.test(c);
+// Nama berkas yang isinya kunci, sandi, atau sesi masuk.
+export const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|kdbx|ovpn)|id_(rsa|ed25519|ecdsa)[^/]*|\.?credentials(\.json)?|\.netrc|\.npmrc|auth\.json|secrets?\.[^/]+|client_secret[^/]*\.json|[^/]*(cookies?|credentials?|passwords?)[^/]*\.(txt|json|csv))$/i;
+// Berkas rahasia di sebuah folder pribadi dan satu tingkat di bawahnya, untuk ditutup dari perintah yang berjalan di sana.
+export function secrets(dir, deep = 1) {
+    const out = [];
+    try {
+        const e = Gio.File.new_for_path(dir).enumerate_children('standard::name,standard::type', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+        for (let i; (i = e.next_file(null));) {
+            const path = `${dir}/${i.get_name()}`, type = i.get_file_type();
+            if (type === Gio.FileType.REGULAR && SECRET.test(path)) out.push(path);
+            else if (type === Gio.FileType.DIRECTORY && deep > 0) out.push(...secrets(path, deep - 1));
+        }
+    } catch { /* folder yang tidak bisa dibaca juga tidak bisa dibaca perintahnya */ }
+    return out;
+}
 
 // Rahasia di lingkungan tidak ikut terbawa ke perintah yang diminta model.
 export function launcher(cwd) {
@@ -46,22 +64,22 @@ function pantry(cwd, net, home) {
     return dir;
 }
 export const caged = () => !!GLib.find_program_in_path('bwrap');
-export function cage(command, cwd, net = false, home = GLib.get_home_dir()) {
+export function cage(command, cwd, net = false, home = GLib.get_home_dir(), hide = []) {
     const out = ['bwrap', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/var/tmp', '--tmpfs', '/run/user'];
     if (GLib.file_test(`${home}/.cache`, GLib.FileTest.IS_DIR)) { const store = pantry(cwd, net, home); out.push(...store ? ['--bind', store] : ['--tmpfs'], `${home}/.cache`); }
     // Penyimpanan paket bawaannya hanya bisa dibaca, jadi memasang paket memakai milik Veno sendiri.
     for (const [v, d] of Object.entries(STORES)) out.push('--setenv', v, `${home}/.cache/${d}`);
     for (const h of HIDE) { const p = follow(`${home}/${h}`); if (GLib.file_test(p, GLib.FileTest.IS_DIR)) out.push('--tmpfs', p); else if (GLib.file_test(p, GLib.FileTest.EXISTS)) out.push('--ro-bind', '/dev/null', p); }
-    return [...out, '--bind', cwd, cwd, '--chdir', cwd, '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', ...net ? [] : ['--unshare-net'], '--die-with-parent', '--new-session', 'bash', '-c', command];
+    return [...out, '--bind', cwd, cwd, ...hide.flatMap(p => ['--ro-bind', '/dev/null', p]), '--chdir', cwd, '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', ...net ? [] : ['--unshare-net'], '--die-with-parent', '--new-session', 'bash', '-c', command];
 }
 
 const HEAD = 6000, TAIL = 14000;
 // Hasil: {code, text}. timeout menjalankan bash dalam grupnya sendiri, jadi menghentikannya menghentikan semua anaknya.
-// inside: true berarti di dalam pengurung; net: boleh memakai jaringan.
-export async function shell(command, cwd, {secs = 120, cancel = null, inside = false, net = false} = {}) {
+// inside: true berarti di dalam pengurung; net: boleh memakai jaringan; hide: berkas yang ditutup di dalam pengurung.
+export async function shell(command, cwd, {secs = 120, cancel = null, inside = false, net = false, hide = []} = {}) {
     const l = launcher(cwd);
     if (inside) for (const v of ['DBUS_SESSION_BUS_ADDRESS', 'WAYLAND_DISPLAY', 'DISPLAY', 'SSH_AUTH_SOCK', 'XAUTHORITY']) l.unsetenv(v);
-    const proc = l.spawnv(['timeout', '-k', '2', String(secs), ...inside ? cage(command, cwd, net) : ['bash', '-c', command]]);
+    const proc = l.spawnv(['timeout', '-k', '2', String(secs), ...inside ? cage(command, cwd, net, undefined, hide) : ['bash', '-c', command]]);
     const stop = cancel?.connect(() => proc.send_signal(15)), pipe = proc.get_stdout_pipe(), end = new Gio.Cancellable();
     const parts = [];
     let total = 0, ended = false;

@@ -10,6 +10,8 @@ const SEEK = /\b(cari|pencarian|telusuri?|penelusuran|search|find|filter|address
 const TALK = /\b(pesan|message|komentar|comment|balas\w*|reply|tulis|write|compose|email|surel|chat|status|caption|prompt)\b/i;
 // Di sini Enter hanya membuat baris baru.
 const DOCS = /text ?editor|editor teks|penyunting teks|gedit|libreoffice|obsidian|logseq/i;
+// Pengelola berkas: Enter hanya memberi nama atau membuka folder. Dialog pilih berkas milik aplikasi lain memakai nama yang sama, jadi dikenali dari judulnya.
+const FILES = /^(files|berkas|nautilus|org\.gnome\.nautilus)$/i, DIALOG = /upload|unggah|open|buka|pilih|select|choose|save|simpan/i;
 // Isian tanggal atau jam: Enter hanya menutup pemilihnya. Hanya berlaku di kolom yang namanya diketahui, atau di YouTube Studio.
 const WHEN = /^\s*(\d{1,2}[:.]\d{2}(\s*[ap]\.?m\.?)?|[a-z]{3,9}\.? \d{1,2},? \d{4}|\d{1,2} [a-z]{3,9}\.? \d{4}|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})\s*$/i;
 // Terminal dan editor kode ditanyakan oleh ekstensinya sendiri dengan teks lengkap; jangan bertanya dua kali.
@@ -35,6 +37,12 @@ export function pointing(view, [x, y], right = false) {
     return {title: 'Klik titik yang tidak dikenali?', detail: `${view.title}\ntitik ${Math.round(x)}, ${Math.round(y)}`, note: 'Tidak ada nama tombol di titik itu, jadi Veno tidak bisa memastikan akibatnya.', always: 'Izinkan titik di jendela ini', place: `${view.id} ${view.title}`};
 }
 
+// Perintah yang pengguna sendiri minta diketik atau dijalankan, sama persis: "ketikkan claude --continue". Teks yang hanya kebetulan ada di pesannya, atau potongan perintahnya, tidak dihitung.
+export function told(text, asked) {
+    const t = text.trim(), said = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return t.length > 1 && !/[\r\n]/.test(t) && new RegExp(`(?<!\\b(?:jangan|tidak|tanpa|don't|not)[ \\t]+)\\b(?:ketik(?:k?an)?|tulis(?:kan)?|jalankan|type|run)[ \\t]+(?:perintah[ \\t]+)?(?:(["'\`])${said}\\1|${said}(?=[.,]?[ \\t]*(?:[\\r\\n]|$)|,?[ \\t]+(?:di|pada|ke|lalu|kemudian|dan|terus|setelah|in|then|and)[ \\t]))`, 'i').test(asked);
+}
+
 const lastKey = keys => String(keys).trim().toLowerCase().split(/\s*\+\s*/).at(-1);
 // Tombol yang akibatnya bergantung pada unsur yang sedang aktif, jadi layarnya perlu dilihat dulu.
 export const needsFocus = keys => /^(enter|return|spasi|space|delete)$/.test(lastKey(keys)) || String(keys) === ' ';
@@ -49,6 +57,7 @@ export function keying(keys, focus, {app, title}, text = '') {
     if (DOCS.test(app)) return null;
     if (key === 'delete') return all(i => i.jenis === 'kolom') ? null : {title: `Tekan Delete di ${app || where}?`, detail: where, note: 'Ini bisa menghapus yang sedang dipilih.'};
     if (all(i => i.jenis === 'kolom' ? SEEK.test(i.nama) && !TALK.test(i.nama) : PUSH.has(i.jenis) || PLAIN.has(i.jenis))) return null;
+    if (FILES.test(app) && title && !DIALOG.test(title) && all(i => i.jenis === 'kolom')) return null;
     if (WHEN.test(text) && (/youtube studio/i.test(title ?? '') || all(i => i.jenis === 'kolom' && i.nama.trim() && !TALK.test(i.nama)))) return null;
     return {title: `${text ? 'Ketik ini lalu tekan' : 'Tekan'} Enter di ${app || where}?`, detail: text || where, note: `Ke jendela "${where}". Enter bisa langsung mengirimkannya.`};
 }

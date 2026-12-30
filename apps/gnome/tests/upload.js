@@ -10,7 +10,7 @@ import {FakeDesktop} from '../agent/desktop.js';
 import {pressing} from '../agent/gate.js';
 import {Skills} from '../agent/skills.js';
 import {toolsFor, use} from '../agent/tools.js';
-import {contents, inspect, parse, search} from '../agent/upload.js';
+import {contents, inspect, parse, search, text} from '../agent/upload.js';
 
 let n = 0;
 const eq = (a, b, m) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); };
@@ -63,6 +63,14 @@ async function main() {
     accept = false; r = await call('pilih_berkas', {nomor: 3, berkas: '@video'}); ok(!r.ok && !open && r.text.includes('tidak diterima'), 'jenis yang tidak cocok: dialognya ditutup lagi'); accept = true;
     asked.length = 0; for (const [berkas, why] of [[`${root}/kunci.pem`, 'kunci'], [`${root}/.rahasia/x.mp4`, 'tersembunyi'], [`${dir}/tidak-ada.mp4`, 'tidak ada'], [`${dir}/kosong.mp4`, 'kosong'], ['pipa-01.mp4', 'letak relatif'], [dir, 'folder']]) ok(!(await call('pilih_berkas', {nomor: 3, berkas})).ok, `ditolak: ${why}`);
     GLib.spawn_command_line_sync(`ln -s ${root}/kunci.pem ${dir}/tipu.mp4`); ok(!(await call('pilih_berkas', {nomor: 3, berkas: `${dir}/tipu.mp4`})).ok, 'tautan ke berkas kunci'); eq(asked, [], 'yang terlarang tidak pernah ditawarkan'); ok(!(await call('pilih_berkas', {nomor: 2, berkas: '@video'})).ok, 'bukan tombol');
+
+    const look = desktop.look; desktop.look = async (...a) => ({...await look.apply(desktop, a), title: 'Channel content - YouTube Studio'}); ctx.session.handed = null; await call('lihat_jendela', {jendela: 'x'}); ctx.asked = 'tolong unggah video ini'; ctx.said = 'no'; asked.length = 0;
+    ok((await call('pilih_berkas', {nomor: 3, berkas: '@video'})).ok && !asked.length, 'paket yang diminta diunggah langsung dipilih di Studio'); ctx.asked = ''; ctx.session.handed = null; ok(!(await call('pilih_berkas', {nomor: 3, berkas: '@video'})).ok && asked.length === 1, 'tanpa permintaan tetap ditanyakan'); desktop.look = look; ctx.said = 'yes'; ctx.session.handed = null; await call('lihat_jendela', {jendela: 'x'});
+    for (const t of ['Judul: Satu\nDeskripsi: Dua\nTag: a, b', '**Title:** Satu\n**Description:** Dua\n**Tags:** a, b', '# Judul\nSatu\n# Deskripsi\nDua\n# Tag\na, b']) { const q = parse(t); eq([q.judul, q.deskripsi, q.tag], ['Satu', 'Dua', 'a, b'], `bentuk longgar: ${t}`); }
+    eq(parse('JUDUL: Satu\nDESKRIPSI: Dua\nTag: tetap isi').deskripsi, 'Dua\nTag: tetap isi', 'bentuk baku tidak dilonggarkan');
+    ok(text({...ctx.session.pack, secs: 1100}).includes('19 menit') && !text({...ctx.session.pack, secs: 60, thumbnail: null}).includes('TERVERIFIKASI: '), 'kebutuhan verifikasi disebut sebelum mengunggah');
+
+    { const was = ctx.session.pack, mode = ctx.mode; Object.assign(ctx, {mode: 'work', folder: dir}); asked.length = 0; ok((await call('baca_paket_video', {folder: '.'})).ok && (await call('baca_paket_video', {folder: 'pipa-01.mp4'})).ok && !asked.length && ctx.session.pack.dir === dir, 'nama relatif dicari di folder kerja'); Object.assign(ctx, {mode, folder: undefined}); ctx.session.pack = was; }
 
     // Teks paket masuk utuh ke formulir tanpa lewat otaknya.
     const page = ['Title', 'Description', 'Tags'].map((nama, i) => ({jenis: 'kolom', nama, nilai: '', wajib: false, tampak: true, mati: false, kelompok: '', salah: false, asli: false, urut: i + 1})), filled = {}; let focus;

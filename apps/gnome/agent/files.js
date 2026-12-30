@@ -2,13 +2,14 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {S, T} from './def.js';
+import {local} from './project.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_utf8_finish');
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const exists = p => GLib.file_test(p, GLib.FileTest.EXISTS) || GLib.file_test(p, GLib.FileTest.IS_SYMLINK);
 const file = p => Gio.File.new_for_path(p);
 
-export const tools = ({mode, settings}) => mode !== 'work' || !settings.get_boolean('allow-work') ? [] : [
+export const tools = ctx => !local(ctx) ? [] : [
     T('pindah_berkas', 'Memindahkan atau mengganti nama berkas atau folder di dalam folder kerja. Tidak pernah menimpa.', {dari: S('Letak sekarang'), ke: S('Letak barunya, lengkap dengan namanya')}),
     T('buang_berkas', 'Membuang berkas atau folder ke Sampah. Selalu pakai ini untuk menghapus, bukan "rm".', {letak: S('Letaknya')}),
     T('baca_database', 'Membaca berkas SQLite di folder kerja, tanpa bisa mengubahnya. Kosongkan "sql" untuk melihat skemanya dulu.', {letak: S('Letak berkasnya'), sql: S('Satu perintah SELECT')}, ['letak']),
@@ -38,14 +39,14 @@ function restore(path) {
 }
 
 export const run = {
-    async pindah_berkas({dari, ke}, ctx, {no, refused, root, at, spot, short, inside}) {
+    async pindah_berkas({dari, ke}, ctx, {no, refused, grant, free, root, at, spot, short, inside}) {
         const from = await spot(dari), to = await at(ke);
         if ([from, to].some(p => !inside(p, root) || p === root)) return no('Itu di luar folder kerja.');
         if ([from, to].some(p => inside(p, `${root}/.git`))) return no('Isi folder .git tidak boleh diubah langsung.');
         if (!exists(from)) return no('Berkasnya tidak ada.');
         if (exists(to)) return no('Di letak tujuan sudah ada berkas. Pilih nama lain.');
         if (inside(to, from)) return no('Folder tidak bisa dipindah ke dalam dirinya sendiri.');
-        if (!ctx.session.edits && await ctx.approve({title: 'Pindahkan ini?', detail: `${short(from)}\n→ ${short(to)}`}) === 'no') return refused;
+        if (!grant.edits && !free && await ctx.approve({title: 'Pindahkan ini?', detail: `${short(from)}\n→ ${short(to)}`}) === 'no') return refused;
         ctx.begin();
         GLib.mkdir_with_parents(GLib.path_get_dirname(to), 0o755);
         file(from).move(file(to), Gio.FileCopyFlags.NOFOLLOW_SYMLINKS, null, null);

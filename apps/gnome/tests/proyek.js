@@ -54,6 +54,26 @@ async function main() {
     for (const [k, v] of [['mode', 'work'], ['move', null], ['quiet', true]]) ok(!names({...ctx, [k]: v}).includes('buka_proyek'), `tidak ada bila ${k}`);
     ok((await go('Satu')).ok && cards.length === 1 && cards[0].detail === one, 'letaknya diperlihatkan'); eq(moved, [one], 'dipindahkan'); ok((await go('dua')).ok, 'nama persis menang atas yang mirip'); eq(moved, [two], 'ke proyek yang tepat');
     ok(!(await go('u')).ok && !cards.length, 'nama yang meragukan ditolak'); ok(!(await go('entah')).ok && !cards.length, 'nama yang tidak dikenal ditolak'); ok(!(await go(home)).ok && !(await go(`${home}/.ssh`)).ok && !cards.length, 'folder yang terlalu luas atau rahasia ditolak');
+    // Obrolan umum memakai terminal dan alat berkas di folder yang disetujui
+    const call = (name, args) => { cards.length = 0; return use(name, args, ctx); }, sh = perintah => call('jalankan', {perintah, alasan: 'uji'});
+    const desk = mk('unduhan'); put(`${desk}/klip.txt`, 'isi klip'); put(`${desk}/cookies-situs.txt`, 'RAHASIA-1'); put(`${desk}/sub/client_secret_1.json`, 'RAHASIA-2'); put(`${dir}/luar.txt`, 'luar');
+    ok(['pakai_folder', 'jalankan', 'tulis_berkas', 'pindah_berkas'].every(t => names(ctx).includes(t)), 'terminal ada di obrolan umum');
+    for (const more of [{move: null}, {quiet: true}]) ok(!names({...ctx, ...more}).some(t => ['pakai_folder', 'jalankan', 'tulis_berkas'].includes(t)), 'tidak di Telegram dan tugas terjadwal');
+    let r = await sh('ls'); ok(!r.ok && r.text.includes('pakai_folder') && !cards.length, 'foldernya dipilih dulu');
+    for (const bad of [home, `${home}/.ssh`, `${home}/.config/x`, '/', 'entah']) ok(!(await call('pakai_folder', {letak: bad})).ok && !cards.length, `folder ditolak: ${bad}`);
+    ctx.said = 'no'; ok(!(await call('pakai_folder', {letak: desk})).ok && !ctx.session.desk, 'ditolak pengguna'); ctx.said = 'yes';
+    ok((await call('pakai_folder', {letak: desk})).ok && cards[0].detail === desk, 'letaknya diperlihatkan'); ctx.said = 'no'; await call('tulis_berkas', {letak: 'a.txt', isi: 'a'}); eq(cards, [], 'satu izin folder cukup'); ok(!(await call('tulis_berkas', {letak: 'k.pem', isi: 'a'})).ok, 'berkas rahasia tetap ditanyakan');
+    await call('pakai_folder', {letak: desk}); eq(cards, [], 'folder yang sama tidak ditanyakan lagi');
+    ok((await call('tulis_berkas', {letak: 'test/meta.txt', isi: 'JUDUL: Uji'})).ok && !cards.length && GLib.file_test(`${desk}/test/meta.txt`, GLib.FileTest.EXISTS), 'menulis tanpa ditanya lagi');
+    ok(!(await call('baca_berkas', {letak: `${dir}/luar.txt`})).ok, 'di luar folder tetap tertutup');
+    ok(!(await call('cari_teks', {pola: 'RAHASIA'})).text.includes('RAHASIA-'), 'pencarian melewati berkas rahasia');
+    if (GLib.find_program_in_path('bwrap')) {
+        r = await sh('cp -n klip.txt test/ && cat test/klip.txt cookies-situs.txt sub/*.json; echo x > ../luar.txt'); ok(r.text.includes('isi klip') && !r.text.includes('RAHASIA') && !cards.length, `perintah terkurung, rahasia tertutup: ${r.text}`);
+        eq(new TextDecoder().decode(GLib.file_get_contents(`${dir}/luar.txt`)[1]), 'luar', 'luar folder tidak berubah');
+        ctx.said = 'no'; ok(!(await sh('rm klip.txt')).ok && cards.length === 1, 'menghapus tetap ditanyakan');
+    }
+    ok(!ctx.session.edits && !ctx.session.runs, 'izinnya tidak terbawa ke proyek'); ctx.said = 'yes'; await call('pakai_folder', {letak: two}); ok(cards.length === 1 && ctx.session.desk.root === two, 'folder lain ditanyakan lagi');
+
     ctx.said = 'no'; ok(!(await go('satu')).ok && !moved.length, 'ditolak pengguna: tidak pindah'); settings.set_boolean('allow-work', false); ok(!names(ctx).includes('buka_proyek') && !(await go('satu')).ok, 'mati bila pengerjaan folder dimatikan');
 }
 

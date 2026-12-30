@@ -551,3 +551,34 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - Uji irama ada di `tests/pull.js`, dan gagal pada versi lama.
 
 **Condong di tikungan** (`lean` di `symbiote.js`, dipakai di `mass.js`): bobot badan bergeser ke sisi dalam, 6,5 px saat pelan dan 9,5 px saat cepat (dulu 0), lalu terayun balik saat lurus lagi. Tentakel sisi dalam rata-rata 33 px, sisi luar 39 px (dulu 39 dan 38). Hanya bentuk massanya yang bergeser; jalur dan gaya tubuhnya tidak. Uji ada di `tests/pull.js`. Irama dan condong ini belum dinilai pengguna.
+
+## 25. Terminal dulu, layar terakhir (2026-12-30)
+
+**Catatan pengguna:** computer use terlalu lama. Layar hanya dipakai bila tidak ada jalan lain, misalnya mengunggah dan mengisi formulir di YouTube; selebihnya lewat jalur mana pun yang paling cepat.
+
+- **Sebab:** obrolan umum tidak punya terminal maupun alat berkas. Membuat satu folder, menyalin video, dan menulis `meta.txt` dikerjakan lewat File Manager dan Text Editor: 35 putaran, 190 detik, 2,6 juta token masuk, dan tidak selesai.
+- **Perbaikan:** alat `pakai_folder` (`project.js`) membuka terminal dan alat berkas di obrolan umum untuk satu folder yang disetujui. Urutan jalurnya ada di `pathGuide` (`guide.js`): terminal, web, lalu layar.
+- **Izin:** satu persetujuan per folder, termasuk perintah terkurung dan perubahan berkas di dalamnya. Izinnya hanya untuk folder itu, hilang saat Veno ditutup, dan tidak terbawa ke proyek. Menghapus dan internet tetap ditanyakan. Folder rumah dan folder tersembunyi ditolak. Cookie, kredensial, dan kunci di folder itu dan satu tingkat di bawahnya terlihat kosong dari perintah yang terkurung.
+- **Diulang dengan permintaan serupa dan Haiku (satu kali, folder dan desktop tiruan):** folder, video, `meta.txt`, dan thumbnail jadi dalam 20 detik dan 6 putaran, tanpa menyentuh layar.
+
+**Belum:** unggahan YouTube Studio yang asli belum dicoba, dan kecepatan tiap klik (sekitar 2 sampai 4 detik) belum diubah. Perubahan oleh perintah terminal di obrolan umum tidak bisa diurungkan lewat `/undo`. Telegram dan tugas terjadwal belum mendapat alat ini.
+
+## 26. Lebih sedikit pertanyaan, dan percobaan YouTube pertama (2026-12-30)
+
+**Catatan pengguna:** masih banyak pertanyaan untuk hal yang tidak berbahaya. Percobaan ke kanal what-if terhenti karena kanalnya belum diverifikasi: video lebih dari 15 menit ditolak dan thumbnail tidak bisa dipasang.
+
+- **Tidak ditanyakan lagi:** alamat https yang pendek dan polos (`simple` di `web.js`); mengubah berkas dan perintah terkurung yang tidak berisiko di proyek yang bisa dikembalikan (`auto-work`, bisa dimatikan di halaman Izin); Enter untuk menamai atau membuka folder di File Manager; memasukkan paket yang memang diminta diunggah ke YouTube Studio.
+- **Tetap ditanyakan:** menghapus, internet dari terminal, commit dan push, berkas rahasia, alamat berisi kueri atau kode panjang, tombol Kirim/Bayar/Jadwalkan, dan tombol yang tidak dikenali. Peramban menahan situs berbahaya yang dikenalnya, tetapi tidak mencegah data dititipkan di alamat; itu sebabnya alamat berkueri tidak dibebaskan.
+- **Batas `/undo`:** berkas yang diabaikan git tidak ikut dipotret, jadi perubahan perintah pada berkas itu tidak bisa dikembalikan.
+- **Verifikasi kanal** diperiksa sebelum mengunggah bila videonya lebih dari 15 menit atau ada thumbnail (`upload.js`).
+- **Melihat layar:** membaca Firefox hanya 0,7 detik; yang lama adalah menunggu dengan waktu tetap. Kini `tunggu` kembali begitu isinya berubah dan tenang.
+- `meta.txt` menerima bentuk longgar ("Judul:", "**Title:**", "# Judul"), nama folder relatif dikenali, dan catatan saat terhenti menyebut aksi yang sebenarnya.
+- **Uji dengan Haiku di proyek tiruan:** paket video siap dalam 29 detik tanpa satu pun pertanyaan. Alur di YouTube Studio asli belum diulang.
+
+## 27. Dialog izin dari ekstensi desktop (2026-12-30)
+
+**Catatan pengguna:** masih banyak izin untuk hal dasar. Di obrolan "buka terminal dan ketikan claude --continue" jendela Veno tidak bertanya, tetapi ekstensinya memunculkan dua dialog: "Izinkan Veno memakai komputer?" dan "Ketik ini?".
+
+- Perintah satu baris yang ditulis pengguna sendiri ("ketikkan ...", "jalankan ...") langsung diketik ke terminal (`told` di `gate.js`). Yang dikarang otak, menghapus, memakai internet, `sudo`, mengubah riwayat git, atau menyebut berkas rahasia tetap diperlihatkan dulu.
+- Dialog memakai komputer punya tombol "Selalu izinkan", yang mengubah pengaturan `control` menjadi `bebas`.
+- **Belum:** dialog ekstensi tidak tercatat di `aktivitas.jsonl`; aksinya tertulis `izin: otomatis`.

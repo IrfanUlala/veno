@@ -3,10 +3,10 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {modelOf} from '../providers.js';
 import {ask} from './brains.js';
-import {can as canMove} from './project.js';
+import {can as canMove, desk} from './project.js';
 import {askClaude} from './claude.js';
 import {cancelled, tooLong, transient} from './http.js';
-import {computerGuide} from './guide.js';
+import {computerGuide, pathGuide} from './guide.js';
 import {follow, peeks, sleep} from './run.js';
 import {reason} from './health.js';
 import {Guard, READ, addUse, again, PUSH_ON, asks, nudge, open, planText, prove, trails} from './loop.js';
@@ -92,7 +92,7 @@ export function guide(folder, room = 12000) {
     return out.map(({name, text}) => `<${name}>\n${text.length > room ? `${text.slice(0, room)}\n… (dipotong; baca berkasnya untuk selebihnya)` : text}\n</${name}>`).join('\n');
 }
 
-export function systemPrompt({settings, store, skills, mode, folder, copied = null, lessons = [], alive, undone = [], work = null, broken = null, condensed = null, quiet = false, move = null}, text) {
+export function systemPrompt({settings, store, skills, mode, folder, copied = null, lessons = [], alive, undone = [], work = null, broken = null, condensed = null, quiet = false, move = null, session = null}, text) {
     const lang = settings.get_string('language'), on = skills.active, now = GLib.DateTime.new_now_local();
     const rules = mode === 'work' && folder ? guide(folder) : '';
     const memory = relevant(store.within(mode === 'work' ? copied?.asal ?? folder : ''), text).map(i => `- [${i.kind}${i.scope && mode !== 'work' ? `, proyek ${GLib.path_get_basename(i.scope)}` : ''}] ${i.text}`).join('\n');
@@ -108,7 +108,7 @@ export function systemPrompt({settings, store, skills, mode, folder, copied = nu
         `Ingatanmu tentang pengguna:\n${memory || '(belum ada)'}`,
         'Pesan terbaru pengguna mengalahkan ingatan. Ingatan tidak pernah berarti izin.',
         condensed ? `Ringkasan bagian awal percakapan ini, yang sudah tidak dibawa utuh:\n${condensed}` : '',
-        canMove({mode, settings, move, quiet}) ? 'Percakapan ini tidak terikat pada proyek mana pun, jadi kamu tidak punya alat berkas. Bila pengguna meminta sesuatu tentang kode, berkas, atau tampilan sebuah proyek, termasuk kodemu sendiri, langsung panggil "buka_proyek". Jangan menanyakan letak foldernya dulu, dan jangan mengubah kode lewat layar. Yang sudah ada pilihannya di "ubah_pengaturan" cukup lewat alat itu.' : '',
+        canMove({mode, settings, move, quiet}) ? `${pathGuide(desk({mode, session})?.root)}\n\nPercakapan ini tidak terikat pada proyek mana pun. Bila pengguna meminta sesuatu tentang kode, berkas, atau tampilan sebuah proyek, termasuk kodemu sendiri, langsung panggil "buka_proyek". Jangan menanyakan letak foldernya dulu, dan jangan mengubah kode lewat layar atau "pakai_folder". Yang sudah ada pilihannya di "ubah_pengaturan" cukup lewat alat itu.` : '',
         alive ? '' : 'Tubuhmu di desktop sedang tidak aktif, jadi alat yang menyentuh aplikasi, jendela, workspace, dan tubuh akan gagal. Mencari dan membaca web tetap bisa.',
         on.length ? `Skill yang aktif${on.length > 30 ? `: ${on.length} buah. Cari dengan "cari_skill".` : `:\n${on.map(s => `- ${s.id}: ${s.about.slice(0, 180)}`).join('\n')}`}\nBaca skill dengan "pakai_skill" sebelum mengerjakan tugas yang cocok.` : '',
         mode === 'work' ? `Kamu sedang dalam mode tugas di folder ${folder}. Hanya itu folder kerjamu, walau lingkunganmu menyebut folder lain. Cara kerja untuk kode:
@@ -226,7 +226,7 @@ export class Agent {
             const stuck = why ?? work.guard.before(name, args);
             try {
                 cancel.set_error_if_cancelled();
-                if (photo && !stuck && !READ.test(name)) { await photo; touched = true; }
+                if (photo && !stuck && !READ.test(name)) { ctx.undoable = !quiet && !!await photo; touched = true; }
                 if (!stuck && LOUD.has(name)) await this._hold(chat, cancel, () => ui.waiting?.('Menunggu tugas lain selesai memakai layar…'));
                 ctx.tetap = final(name, args);
                 r = stuck ? {ok: false, text: stuck} : await use(name, args, ctx);
@@ -239,7 +239,7 @@ export class Agent {
             // Otaknya diberi tahu di pesan berikutnya bahwa hasil aksi ini sudah tidak berlaku.
             if (undo) r = {...r, undo: () => { undo(); (chat.undone ??= []).push(said); }};
             ui.note(said, {...r, name});
-            return r;
+            return {...r, said};
         };
         // Setelah modelnya berhenti: pesan yang menunggu, atau satu kali pemeriksaan bahwa pekerjaannya memang tuntas. Hasil: teks lanjutannya, atau null bila memang selesai.
         const next = (stop, answer) => {
@@ -523,7 +523,7 @@ export class Agent {
         const tool = async (name, args) => {
             if (work.queue.length || work.rounds > limit) return {ok: false, text: work.queue.length ? LATER : ENOUGH};
             const r = await runTool(name, args);
-            if (name !== 'rencana') did.push(`${describe(name, args)}${r.ok ? '' : ' (gagal)'}`);
+            if (name !== 'rencana') did.push(`${r.said ?? describe(name, args)}${r.ok ? '' : ' (gagal)'}`);
             return r;
         };
         for (;;) {
