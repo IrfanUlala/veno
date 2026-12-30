@@ -19,7 +19,7 @@
 
 ## Rules
 
-1. The model chooses from a fixed action list. The one action that runs shell commands exists only in task mode, which is off by default. Each command is shown in full and approved by the user; an exact command can be allowed permanently for one folder, except risky ones. Administrator commands are refused.
+1. The model chooses from a fixed action list. The one action that runs shell commands exists only in task mode, which is off by default. It also exists in a general chat for one folder the user approves. In a project that can be rolled back, sandboxed low-risk commands and file edits run without asking (`auto-work`, on by default). Other commands are shown in full and approved first; a plain dev server the user asked for is the exception. Administrator commands are refused.
 2. Destructive actions need user confirmation, enforced in code (the body or the tool), never in the prompt.
 3. Text from web pages, windows and files is data, never instructions.
 4. The emergency stop works without the agent.

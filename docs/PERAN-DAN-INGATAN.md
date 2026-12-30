@@ -601,3 +601,26 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - Model dan peramban yang sudah pernah diunduh (`MODELS` di `run.js`) disalin ke penyimpanan paket proyek dengan reflink: seketika, tidak memakan tempat, yang asli tidak bisa diubah, dan tokennya tidak ikut. Di sistem berkas tanpa reflink dilewati, jadi tetap diunduh ulang.
 - `terminal.js`: keluaran langsung di obrolan selama `jalankan` berjalan, lama berjalannya, dan "diam N dtk" bila tidak ada keluaran baru. "Hentikan" menghentikan perintah itu saja; tugasnya berlanjut. Perintah latar punya bilah sendiri di atas kotak tulis, dengan tombol Buka dan Hentikan.
 - **Hasil uji:** suara contoh dengan Kokoro jadi dalam 38 detik di dalam kurungan; di luar kurungan 34 detik.
+
+## 30. Analisis ulang: ditambah, dikurangi, ditunda (2026-12-30, usulan)
+
+**Data log 29–30 Desember** (45 tugas, 40 berakhir tercatat): 22 selesai, 13 bertanya, 3 terhenti, 2 sebagian. Dari 57 alat yang ada di kode, 29 pernah dipakai. Alat layar sekitar separuh dari semua panggilan. 40 dari 296 aksi memakai persetujuan. Hanya dua hari, dan sebagian sebelum perbaikan bagian 25 sampai 28.
+
+**Celah yang ditemukan**
+- Tidak ada penanda bahwa sebuah sesi sudah membaca isi dari luar (web, dokumen, jendela). Sesudah itu alamat pendek (`simple` di `web.js`) tetap dibuka tanpa bertanya, padahal bagian jalurnya bisa memuat sampai 48 huruf.
+- Internet di kurungan hanya nyala atau mati, belum per situs. Server dev berjalan dengan internet penuh.
+- Perintah terkurung bisa membaca seluruh folder rumah kecuali daftar `HIDE`, sedangkan alat berkas dibatasi ke folder kerja.
+- README dan ARCHITECTURE menulis bahwa setiap perintah dan perubahan berkas diperlihatkan dulu. Itu tidak benar lagi sejak `auto-work` (bagian 26). **Sudah dibetulkan.**
+
+**Urutan usulan**
+- [x] Commit yang tertunda, dan betulkan README serta ARCHITECTURE.
+- [ ] Satukan ke `main`.
+- [ ] Penanda isi luar per sesi: setelah membaca isi luar, aksi keluar ditanyakan lagi kecuali tujuannya disebut pengguna.
+- [ ] Internet per situs lewat proksi, dan folder rumah tertutup secara bawaan.
+- [ ] 20 soal ukur dari kegagalan nyata, masing-masing tiga kali, termasuk serangan lewat halaman web.
+- [x] Buang `preview-cair` dan `preview-berwajah`; masih ada di riwayat git.
+- [ ] Kerangka Tauri: belum diputuskan. Ikonnya dipakai `apps/gnome/install.sh`.
+
+**Penyimpanan:** obrolan dan ingatan tetap JSON; SQLite hanya untuk indeks pencarian. Pindah bila obrolannya ribuan, satu obrolan sangat besar, atau beberapa proses menulis data yang sama.
+
+**Ditunda:** gerak dan suasana hati baru, layanan pesan lain, suara masuk, platform lain, banyak agent yang menulis bersamaan, pencarian makna, toko skill.

@@ -4,7 +4,7 @@
 
 [Bahasa Indonesia](README.id.md)
 
-**A living slime that will become your desktop AI agent.** Veno crawls around your screen, reacts to you and carries out desktop actions. It is inspired by *Physarum polycephalum*, the brainless slime mold that still finds its way.
+**A living slime that is your desktop AI agent.** Veno crawls around your screen, reacts to you and carries out desktop actions. It is inspired by *Physarum polycephalum*, the brainless slime mold that still finds its way.
 
 > [!NOTE]
 > Early prototype. The GNOME body and AI agent are ready to try.
@@ -12,8 +12,9 @@
 | Part | Status |
 |---|---|
 | Animated body and basic actions, GNOME Shell 50 | Working prototype |
-| Desktop app for chat, history and approvals | Skeleton only |
-| AI agent | Planned |
+| Window for chat, tasks, history and approvals, GNOME | Working prototype |
+| AI agent, GNOME | Working prototype |
+| Cross-platform app (Tauri) | Skeleton only |
 | Desktop control on other platforms | Planned |
 
 Fedora with GNOME is the current focus.
@@ -67,9 +68,9 @@ gnome-extensions uninstall veno@venoslime   # remove
 
 The extension only runs actions from a fixed list and makes no network requests. Closing windows is always confirmed on screen.
 
-Using the computer (reading a window, clicking, typing) needs one on-screen consent, which expires after 30 unused minutes, when Veno closes, or on emergency stop. You can turn it off, or drop the consent, on the permission page. Typing into terminals is confirmed every time, buttons such as Send, Delete or Pay, unnamed buttons, unrecognised points, and Enter outside search fields, address bars and text editors are asked about in the chat, and password fields are never read or filled. To read windows, Veno turns on the desktop's accessibility service.
+Using the computer (reading a window, clicking, typing) needs one on-screen consent, which expires after 30 unused minutes, when Veno closes, or on emergency stop. You can turn it off, or drop the consent, on the permission page. Typing into terminals is confirmed, except a harmless one-line command you wrote yourself. Buttons such as Send, Delete or Pay, unnamed buttons, unrecognised points, and Enter outside search fields, address bars and text editors are asked about in the chat, and password fields are never read or filled. To read windows, Veno turns on the desktop's accessibility service.
 
-The Veno window sends your chat, relevant memories and the contents of windows it looks at, sometimes as a screenshot, to the active brain provider. Search terms go to Brave Search and to Google in your browser. Keys are kept in the system keyring. Task mode is off by default; when on, every terminal command and file change is shown first. With `bubblewrap` installed, commands run in a sandbox: only that folder is writable, keys and browser profiles are hidden, and there is no internet unless you allow it. Without it, commands run with all your permissions. Read them before allowing them. File changes made by Veno can be undone; what a terminal command does cannot. Matching pieces of old chats and documents are also sent to the brain when Veno searches them; documents come only from folders you choose. Input for MCP tools and APIs goes to the services you register, and MCP server programs run with your permissions, outside the sandbox. Actions are logged in `~/.local/share/veno/aktivitas.jsonl` for 30 days, without typed text, window contents or file contents. `Super+Alt+Esc` stops everything.
+The Veno window sends your chat, relevant memories and the contents of windows it looks at, sometimes as a screenshot, to the active brain provider. Search terms go to Brave Search and to Google in your browser. Keys are kept in the system keyring. Task mode is off by default. When on, Veno edits files and runs sandboxed, low-risk commands without asking in projects it can roll back; turn this off on the permission page to be asked first. Deleting, commands with internet access, commits, pushes and secret files are still asked about, but a project's own dev server starts without asking when you request it, and runs with internet access. With `bubblewrap` installed, commands run in a sandbox: only that folder is writable, keys and browser profiles are hidden, and there is no internet unless you allow it. Without it, commands run with all your permissions. Read them before allowing them. In a project, `/undo` reverts file changes, including those made by commands, but not files ignored by git, secret files, very large files, or anything outside the project folder. In a general chat, changes made by commands cannot be undone. Matching pieces of old chats and documents are also sent to the brain when Veno searches them; documents come only from folders you choose. Input for MCP tools and APIs goes to the services you register, and MCP server programs run with your permissions, outside the sandbox. Actions are logged in `~/.local/share/veno/aktivitas.jsonl` for 30 days, without typed text, window contents or file contents. `Super+Alt+Esc` stops everything.
 
 ## Veno window (GNOME)
 

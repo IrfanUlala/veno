@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-**Lendir hidup yang akan menjadi agent AI di desktop Anda.** Veno merayap di layar, bereaksi terhadap Anda, dan menjalankan aksi desktop. Ia terinspirasi dari *Physarum polycephalum*, jamur lendir tanpa otak yang tetap bisa menemukan jalan.
+**Lendir hidup yang menjadi agent AI di desktop Anda.** Veno merayap di layar, bereaksi terhadap Anda, dan menjalankan aksi desktop. Ia terinspirasi dari *Physarum polycephalum*, jamur lendir tanpa otak yang tetap bisa menemukan jalan.
 
 > [!NOTE]
 > Masih prototipe awal. Tubuh dan agent AI-nya di GNOME sudah bisa dicoba.
@@ -12,8 +12,9 @@
 | Bagian | Status |
 |---|---|
 | Tubuh beranimasi dan aksi dasar, GNOME Shell 50 | Prototipe berfungsi |
-| Aplikasi desktop untuk obrolan, riwayat, dan persetujuan | Baru kerangka |
-| Agent AI | Direncanakan |
+| Jendela untuk obrolan, tugas, riwayat, dan persetujuan, GNOME | Prototipe berfungsi |
+| Agent AI, GNOME | Prototipe berfungsi |
+| Aplikasi lintas platform (Tauri) | Baru kerangka |
 | Kendali desktop di platform lain | Direncanakan |
 
 Fokus saat ini adalah Fedora dengan GNOME.
@@ -67,9 +68,9 @@ gnome-extensions uninstall veno@venoslime   # hapus
 
 Ekstensinya hanya menjalankan aksi dari daftar tetap dan tidak mengakses jaringan. Menutup jendela selalu dikonfirmasi di layar.
 
-Memakai komputer (melihat isi jendela, mengklik, mengetik) butuh satu izin di layar, yang habis setelah 30 menit tidak dipakai, saat Veno ditutup, atau saat dihentikan darurat. Di halaman Izin, kemampuan ini bisa dimatikan atau dibebaskan dari izin itu. Mengetik ke terminal dikonfirmasi setiap kali, tombol seperti Kirim, Hapus, atau Bayar, tombol tanpa nama, titik yang tidak dikenali, dan Enter di luar kolom pencarian, kolom alamat, dan penyunting teks ditanyakan di obrolan, dan kolom kata sandi tidak pernah dibaca atau diisi. Untuk membaca jendela, Veno menyalakan layanan aksesibilitas desktop.
+Memakai komputer (melihat isi jendela, mengklik, mengetik) butuh satu izin di layar, yang habis setelah 30 menit tidak dipakai, saat Veno ditutup, atau saat dihentikan darurat. Di halaman Izin, kemampuan ini bisa dimatikan atau dibebaskan dari izin itu. Mengetik ke terminal dikonfirmasi, kecuali perintah satu baris yang tidak berisiko dan Anda tulis sendiri. Tombol seperti Kirim, Hapus, atau Bayar, tombol tanpa nama, titik yang tidak dikenali, dan Enter di luar kolom pencarian, kolom alamat, dan penyunting teks ditanyakan di obrolan, dan kolom kata sandi tidak pernah dibaca atau diisi. Untuk membaca jendela, Veno menyalakan layanan aksesibilitas desktop.
 
-Jendela Veno mengirim obrolan, ingatan yang relevan, dan isi jendela yang ia lihat, kadang berupa potret, ke penyedia otak yang aktif. Kata pencarian dikirim ke Brave Search dan ke Google di peramban Anda. Kunci disimpan di keyring sistem. Mode tugas mati sejak awal; jika dinyalakan, setiap perintah terminal dan perubahan berkas diperlihatkan dulu. Bila `bubblewrap` terpasang, perintah berjalan terkurung: hanya folder itu yang bisa diubah, kunci dan profil peramban tidak terlihat, dan tanpa internet kecuali Anda setujui. Tanpa itu, perintah berjalan dengan semua hak akses Anda. Baca dulu sebelum mengizinkan. Perubahan berkas oleh Veno bisa diurungkan, tetapi yang dilakukan perintah terminal tidak. Potongan obrolan lama dan dokumen yang cocok juga dikirim ke otak saat Veno mencarinya; dokumen hanya dari folder yang Anda pilih. Isian alat MCP dan API dikirim ke layanan yang Anda daftarkan, dan program server MCP berjalan dengan hak Anda, tanpa pengurung. Aksinya dicatat di `~/.local/share/veno/aktivitas.jsonl` selama 30 hari, tanpa teks yang diketik atau isi jendela dan berkas. `Super+Alt+Esc` menghentikan semuanya.
+Jendela Veno mengirim obrolan, ingatan yang relevan, dan isi jendela yang ia lihat, kadang berupa potret, ke penyedia otak yang aktif. Kata pencarian dikirim ke Brave Search dan ke Google di peramban Anda. Kunci disimpan di keyring sistem. Mode tugas mati sejak awal. Jika dinyalakan, Veno mengubah berkas dan menjalankan perintah terkurung yang tidak berisiko tanpa bertanya di proyek yang bisa dikembalikan; matikan ini di halaman Izin bila ingin selalu ditanya. Menghapus, perintah dengan internet, commit, push, dan berkas rahasia tetap ditanyakan, tetapi server dev bawaan proyek langsung dijalankan bila Anda memintanya, dan berjalan dengan internet. Bila `bubblewrap` terpasang, perintah berjalan terkurung: hanya folder itu yang bisa diubah, kunci dan profil peramban tidak terlihat, dan tanpa internet kecuali Anda setujui. Tanpa itu, perintah berjalan dengan semua hak akses Anda. Baca dulu sebelum mengizinkan. Di proyek, `/undo` mengembalikan perubahan berkas, termasuk oleh perintah terminal, kecuali berkas yang diabaikan git, berkas rahasia, berkas yang sangat besar, dan apa pun di luar folder proyek. Di obrolan umum, perubahan oleh perintah terminal tidak bisa diurungkan. Potongan obrolan lama dan dokumen yang cocok juga dikirim ke otak saat Veno mencarinya; dokumen hanya dari folder yang Anda pilih. Isian alat MCP dan API dikirim ke layanan yang Anda daftarkan, dan program server MCP berjalan dengan hak Anda, tanpa pengurung. Aksinya dicatat di `~/.local/share/veno/aktivitas.jsonl` selama 30 hari, tanpa teks yang diketik atau isi jendela dan berkas. `Super+Alt+Esc` menghentikan semuanya.
 
 ## Jendela Veno (GNOME)
 
