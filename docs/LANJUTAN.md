@@ -19,12 +19,20 @@ Diperbarui 2026-12-30, 23.45. Centang setiap yang selesai. Rinciannya di `PERAN-
 - [x] Suara lokal Pocket TTS (`agent/pocket.js`, `pasang-suara.sh`): Indonesia meniru contoh pengguna, Inggris suara bawaan dengan efek monster. Urutannya fish.audio bila dipasang, Pocket TTS, lalu espeak
 - [x] Bahasa jawaban: hanya Inggris dan Indonesia, bawaannya Inggris
 
+## Sedang dikerjakan (urutan dari pengguna, 2026-12-31)
+
+1. Sebab token naik 16% pada tugas kecil
+2. Tugas sulit yang lemah
+3. Tes buatan Veno yang melewatkan batas
+
+Catatan terakhir: baru mulai nomor 1. Pembandingnya commit `b368d49` (awal) dan `main`, lewat `apps/gnome/tests/tugas.js`.
+
 ## Belum dikerjakan
 
 - [ ] Pengguna menilai suaranya langsung di Veno
 - [ ] Celetukan di desktop baru mengikuti pilihan bahasa setelah `install-symbiote.sh` dan masuk ulang, karena ekstensi punya salinan skema sendiri
 - [ ] Panggilan "hi Veno" dan bicara lewat mikrofon: semuanya lokal, mati sampai dinyalakan, ada tanda sedang mendengar, rekaman tidak disimpan, izin berisiko tetap diklik. Whisper small butuh sekitar 7 detik per ucapan; cari yang lebih ringan
-- [ ] Gerak saat berbicara (permintaan pengguna 2026-12-30): selama membacakan jawaban, Veno keluar dari sarang dan berada di sekitar tengah layar. Setelah selesai atau dihentikan ia **tidak** langsung pulang: geraknya bebas, boleh pulang, berjalan-jalan ke mana saja, atau bergelantungan. Mengubah tubuh di `gnome-extension/`, jadi perlu `install-symbiote.sh` dan masuk ulang ke GNOME; kerjakan di branch tampilan terpisah. Pasang sekalian dengan pilihan bahasa untuk celetukan
+- [ ] Gerak saat berbicara (permintaan pengguna 2026-12-30): selama membacakan jawaban, Veno keluar dari sarang dan berada di sekitar tengah layar. Setelah selesai atau dihentikan ia **tidak** langsung pulang: geraknya benar-benar bebas, apa pun yang ia bisa. Jangan dibatasi pada daftar gerak tertentu. Mengubah tubuh di `gnome-extension/`, jadi perlu `install-symbiote.sh` dan masuk ulang ke GNOME; kerjakan di branch tampilan terpisah. Pasang sekalian dengan pilihan bahasa untuk celetukan
 - [ ] Kepala saat berbicara (lanjutan dari gerak di atas): selama berbicara, Veno mengeluarkan kepala yang berbicara ke arah layar. **Tunggu contoh tampilan dari pengguna; jangan dirancang sebelum contohnya ada.** Ini mengubah aturan "Tubuh Veno tidak punya wajah" di `AGENTS.md` dan "tanpa wajah" di petunjuk `apps/gnome/agent/agent.js`; perbarui keduanya saat dikerjakan
 - [ ] Hemat token: versi sekarang memakai sekitar 16% lebih banyak token daripada awal pada tugas kecil (843 ribu dibanding 725 ribu, sama-sama 8/8 benar). Cari sebabnya
 - [ ] Tugas sulit masih lemah: 1 dari 6 dengan good-ai
