@@ -760,3 +760,10 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Gagal atau offline:** dibacakan suara lokal, dan sebabnya disebut sekali.
 - **Privasi:** teks yang dibacakan dikirim ke fish.audio hanya setelah pengguna memasang suaranya.
 - **Belum dicoba:** API aslinya, karena butuh kunci pengguna. Tesnya memakai server tiruan (`tests/suara.js`).
+
+## 44. Bukti untuk tes dan dokumen aturan (2026-12-31)
+
+- **`weak` di `agent/loop.js`:** bila yang ditulis hanya tes, Veno ditagih sekali untuk merusak salinan kodenya satu per satu dan menambah tes untuk kerusakan yang lolos.
+- **`spec` di `agent/loop.js`, `named()` di `agent/agent.js`:** dokumen `.md`, `.txt`, atau `.rst` di folder kerja yang disebut di permintaan (paling banyak dua, masing-masing 6000 huruf) disertakan sekali sebelum selesai, untuk dicocokkan butir demi butir.
+- **Yang tidak berhasil:** menyuruh memanggil "rencana" bersama alat lain lewat prompt. Teguran di jawaban alatnya sedikit lebih berpengaruh.
+- **Cara mengukur:** `RINCI=1 gjs -m tests/tugas.js 9router:good-ai <tugas> <ulangan>`. Selisih di bawah 15% untuk delapan tugas belum berarti apa-apa.
