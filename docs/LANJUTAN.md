@@ -2,7 +2,7 @@
 
 Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-INGATAN.md` bagian 41 sampai 45.
 
-**Bila pengguna menulis "lanjutkan":** tidak ada pekerjaan yang tertinggal setengah jalan. Tanyakan contoh tampilan kepala Veno bila belum dikirim. Bila sudah ada, kerjakan gerak ke tengah layar, kepalanya, dan bahasa celetukan sekaligus, supaya pengguna cukup sekali keluar dan masuk ke GNOME. Bila belum ada, kerjakan gerak ke tengah layar dulu.
+**Bila pengguna menulis "lanjutkan":** tidak ada pekerjaan yang tertinggal setengah jalan. Tanyakan contoh tampilan kepala Veno bila belum dikirim. Bila sudah ada, kerjakan gerak ke tengah layar, kepalanya, dan bahasa celetukan sekaligus, supaya pengguna cukup sekali keluar dan masuk ke GNOME. Bila belum ada, kerjakan gerak ke tengah layar dulu. Tombol lampiran dan tombol suara di kotak tulis tidak perlu masuk ulang, jadi bisa dikerjakan kapan saja.
 
 ## Sudah beres (terpasang dan di `main`)
 
@@ -38,7 +38,11 @@ Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-ING
   - Pengguna bisa berbicara dengan Veno: sambungkan ke `listen` (panggilan "hi Veno")
   - **Bila keduanya menyala, Veno dan pengguna saling berbincang lewat suara** untuk semua hal: berpindah proyek, melaporkan sesuatu, mengerjakan proyek, persetujuan, dan lain-lain. Daftar ini contoh, bukan batas
   - Persetujuan lewat suara mengubah aturan sekarang, yaitu ucapan tidak pernah dianggap persetujuan (`PERAN-DAN-INGATAN.md` bagian 45). Saat dikerjakan, tentukan dulu cara memastikan yang menyetujui memang pengguna, bukan suara Veno sendiri, video, atau orang lain, terutama untuk aksi yang tidak bisa dibatalkan
+  - Yang belum ada di kode sekarang (`Calls` di `apps/gnome/suara.js`): ucapan ditolak selama Veno bekerja, padahal persetujuan diminta justru saat itu; setiap ucapan harus diawali "hi Veno"; dan ucapan selalu dijawab dengan suara walau `speak` mati
+  - Urutan yang disarankan: (1) popup lampiran dan tombol dengan dua switch, (2) percakapan tanpa mengulang "hi Veno" dan ucapan yang diterima selama Veno bekerja, (3) persetujuan lewat suara
+  - Saran, belum diputuskan pengguna: izin biasa cukup dijawab "ya"; menghapus, mengirim, dan membayar tetap lewat tombol di layar
   - Kerjakan bersama popup lampiran di branch tampilan terpisah
+- [ ] Perbaikan diri salah arah (chat Veno 2026-12-31 06.40): masalah "tidak tersambung" dikerjakan sebagai "berputar", hanya menambah tes, lalu dilaporkan beres. Kerjakan: (1) tugas yang sudah berhasil lagi dihitung pulih di `repeats`, (2) periksa servernya sebelum menawarkan perbaikan kode, (3) tolak "sudah diperbaiki" bila yang berubah hanya tes, (4) hapus pelajaran yang menunjuk ke `task_failure.js`
 - [ ] Suara tiruan bahasa Inggris: menunggu pengguna menyetujui syarat model resmi Kyutai di Hugging Face
 - [ ] Gambar Veno di landing page masih kasar. Kodenya di branch `veno-interaktif` di veno-website, hanya ada di laptop pengguna; jangan di-push tanpa diminta
 - [ ] Sisa kelemahan tugas sulit: perilaku lama yang ikut hilang saat kode diubah (`cari` di `migrasi`), dan aturan yang tertulis di dalam berkas kodenya sendiri (`jadwal`)
