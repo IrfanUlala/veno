@@ -24,19 +24,8 @@ Untuk siapa pun yang meneruskan. Hapus berkas ini bila daftarnya habis. Rincian 
 
 ## Yang harus dikerjakan
 
-1. (selesai) Tes lolos, terpasang, dan digabung ke `main`.
-2. (selesai) Cadangan: `veno-app-sebelum-gambar`.
-3. Ulangi `tests/tugas.js 9router:good-ai` untuk `ngoding`, `sulit`, dan tugas umum. Bandingkan jumlah putaran dan token dengan angka di bawah.
-4. Selesaikan uji landing page di `~/.cache/veno-uji/web3` (sesi "pada bagian landing page…"), nilai hasilnya, lalu simpan ke branch baru di `veno-website` lewat worktree.
-5. Bersihkan: sesi dan proyek `web3` dari Veno, dan kembalikan `work-folder` ke `veno-website`.
-6. Perbarui `PERAN-DAN-INGATAN.md` (bagian 42), lalu laporan akhir.
+1. Suara (menunggu pilihan pengguna: fish.audio atau lokal dengan efek). Kunci API di keyring; suara lokal jadi cadangan. Suara karakter Venom hanya untuk pemakaian pribadi, jangan jadi bawaan.
+2. Panggilan "hi Veno": pendeteksi kata di laptop, mikrofon mati secara bawaan, ada tanda saat mendengar, izin berisiko tetap diklik. Laptopnya i5-5300U, RAM 8 GB. Model kata kunci bahasa Indonesia belum ditemukan.
+3. Tugas sulit dengan good-ai masih lemah; lihat bagian 42 di `PERAN-DAN-INGATAN.md`.
 
-## Angka sejauh ini (good-ai)
-
-| Uji | Hasil |
-|---|---|
-| ngoding, sebelum | 10 dari 10 benar, 1 salah lapor, 631 rb token |
-| umum | 15 dari 18; tiga sisanya kena batas waktu 75 detik |
-| sulit, sebelum | 1 dari 3 |
-| sulit, sesudah pemadatan | 1 dari 6; empat kena batas waktu 240 detik, satu salah di kasus `min()` |
-| landing page | 256 rb token (176 rb dari cache), 219 detik; sesi lama 1,5 juta dan tidak tuntas |
+Hasil landing page ada di branch lokal `veno-interaktif` di `veno-website`, belum di-push.

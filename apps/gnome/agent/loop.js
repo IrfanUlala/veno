@@ -58,6 +58,8 @@ export const PUSH_ON = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Jawaba
 // Berkas yang perlu dijalankan untuk tahu benar atau tidaknya, dan perintah yang memang menguji.
 const CODE = /\.(py|js|mjs|cjs|jsx|ts|tsx|vue|svelte|rs|go|java|kt|c|h|cc|cpp|hpp|cs|rb|php|sh|lua|swift|scala|dart|ex|exs|zig|pl|sql)$/i;
 const TESTS = /\b(unittest|pytest|tes(ts?)?|uji\w*|spec|check|clippy|lint|eslint|ruff|mypy|tsc|build|compile|vitest|jest|phpunit|rspec|tox|make|gradlew?|mvn)\b/i;
+// Tanpa isi skripnya dan tanpa git: kata "check" atau "test" di sana bukan tes proyek.
+const bare = cmd => cmd.replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?(\n\2\b|$)/g, ' ').replace(/\b(python3?|node)\s+-[ce]\s+("(\\.|[^"\\])*"|'[^']*')/g, ' ').replace(/\bgit\s[^&|;\n]*/g, ' ');
 const QUICK = /\bassert/i; // pemeriksaan singkat buatan modelnya sendiri
 // Keluaran tes yang gagal. Dibaca juga karena "tes | tail" selalu berkode keluar 0.
 const BROKE = /^FAILED\b|^FAIL\b|^--- FAIL|^not ok \d|test result: FAILED|\b[1-9]\d* (failed|failing|failures?)\b|\b(failures|errors)=[1-9]/m;
@@ -76,7 +78,7 @@ const FREE = /^(rencana|alat_lain|ingat|lupakan|lapor_kurang)$/;
 export const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i;
 const MADE = /\b(saved?|wrote|written|rendered|created|generated|tersimpan|disimpan|dibuat)\b.*?([^\s"'`:]+\.(?:png|jpe?g|webp))\b/i;
 
-const NONE = /\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|\bno tests? (were )?found\b/i; // proyeknya memang tidak punya tes: bukan gagal, dan bukan bukti
+const NONE = /\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|\bno tests? (were )?found\b|No module named ['\"]?(pytest|ruff|mypy|tox|nose)\b|\b(pytest|ruff|mypy|tox|eslint|vitest|jest|tsc|phpunit|rspec): (command )?not found/i; // proyeknya memang tidak punya tes: bukan gagal, dan bukan bukti
 
 const PAGE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss)$/i, LARGE = 1500; // perubahan tampilan sebesar ini harus dilihat dulu
 export const prove = ({files, failed, unseen, page}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
@@ -166,7 +168,7 @@ export class Guard {
         if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
         if (name === 'jalankan' && r.code === 0 && !looking(args.perintah ?? '')) for (const l of (r.text ?? '').split('\n')) { const m = MADE.exec(l); if (m) this.unseen.add(m[2]); }
         if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
-        const cmd = args.perintah, suite = TESTS.test(cmd), ok = r.code === 0 && !(suite && BROKE.test(r.text ?? '')), was = this.check;
+        const cmd = args.perintah, suite = TESTS.test(bare(cmd)), ok = r.code === 0 && !(suite && BROKE.test(r.text ?? '')), was = this.check;
         // Tes proyek yang gagal hanya bisa ditutup oleh tes proyek juga, atau perintah yang sama persis.
         if (suite || cmd === was?.cmd || QUICK.test(cmd) && !(was?.suite && !was.ok)) { if (was && !was.ok && ok) this.turned = true; this.check = {cmd, ok, suite}; }
         if (r.code === 0 || suite) this.dirty.clear();

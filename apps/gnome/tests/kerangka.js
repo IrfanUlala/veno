@@ -70,6 +70,9 @@ function guardTests() {
     paint('a.tsx', 'x'.repeat(2000)); eq(w.owed('ok'), null, 'tanpa alat potret tidak ditagih'); w.looks = true; eq([w.owed('ok'), prove(w.owed('ok')).includes('lihat_halaman')], [{page: ['a.tsx']}, true], 'tampilan besar harus dilihat dulu');
     w.after('lihat_halaman', {nomor: 1}, {ok: true, text: ''}); eq(w.owed('ok'), null, 'sudah dilihat'); paint('a.css', 'warna'); eq(w.owed('ok'), null, 'perubahan kecil tidak ditagih'); paint('b.py', 'x'.repeat(2000)); eq(w.owed('ok'), null, 'yang bukan tampilan juga tidak');
     const z = new Guard(); z.after('tulis_berkas', {letak: 'a.md'}, {ok: true, text: ''}); z.after('jalankan', {perintah: 'git diff'}, {ok: false, code: 129, text: ''}); eq(z.verdict(null, 'Beres.'), 'selesai', 'git diff yang gagal bukan kegagalan tugasnya');
+    for (const [perintah, text, akhir] of [['pytest -q', 'bash: line 1: pytest: command not found', 'selesai'], ['python -m pytest', '/usr/bin/python: No module named pytest', 'selesai'], ['git diff --check && python - <<X', 'warning: Not a git repository', 'selesai'], ['pytest -q', 'FAILED a.py::t', 'sebagian'], ['npm test', "Error: Cannot find module './a'", 'sebagian']]) {
+        const y = new Guard(); y.after('ubah_berkas', {letak: 'a.py'}, {ok: true, text: ''}); y.after('jalankan', {perintah}, {ok: false, code: 1, text}); y.after('jalankan', {perintah: "python - <<'PY'\nassert 1 # test\nPY"}, {ok: true, code: 0, text: ''}); eq(y.verdict(null, 'Beres.'), akhir, `${perintah}: ${text}`);
+    }
 }
 
 function brain() {

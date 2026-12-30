@@ -741,3 +741,13 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Pemadatan di tengah tugas (`compact` di `agent.js`):** di atas 90 ribu huruf, hasil alat yang lama dipendekkan sekaligus sampai di bawah 45 ribu; enam terakhir utuh. Pilihannya tidak berubah lagi, supaya cache penyedianya tetap berlaku. Tidak ada batas token per pesan, sesuai keputusan pengguna.
 - **Tampilan harus dilihat (`page` di `Guard.owed`):** perubahan tampilan di atas 1500 huruf ditagih sekali untuk dipotret dan dicocokkan. Asalnya: landing page yang diberi mata dan mulut lalu diakui "persis seperti di desktop". Petunjuk dasarnya kini menyebut Veno tidak berwajah.
 - **Salah lapor:** `git diff` yang gagal sesudah pekerjaannya jadi tidak lagi membuat tugasnya "belum tuntas".
+
+## 42. Gambar di obrolan, dan perbaikan dari uji berulang (2026-12-30)
+
+- **Gambar (`potret.js`):** potret yang diambil Veno tampil di percakapan; diklik untuk melihat besar dan menyimpan. Potret rutin saat memakai aplikasi dilipat. `tampilkan_gambar` memperlihatkan jendela atau berkas gambar tanpa mengirimnya ke otak. Gambar tidak ikut tersimpan di riwayat, sesuai keputusan lama soal potret layar.
+- **Tanpa internet (`OFFLINE` di `tools.js`):** build gagal karena kurungan tanpa internet, lalu modelnya membuang font dari kode. Pesannya kini menyebut penyebabnya dan melarang mengubah kode karena itu.
+- **Salah lapor:** `pytest` yang tidak terpasang dan kata "check" di `git diff --check` tidak lagi dihitung sebagai tes gagal.
+- **Petunjuk menulis tes dan merapikan kode:** nilai di kedua sisi setiap batas; keluaran kode lama dicatat sebelum diubah. good-ai: menulis tes 4 dari 4, merapikan 4 dari 4.
+- **Dicoba lalu dicabut:** petunjuk "panggil beberapa alat sekaligus" tidak menghemat token (470 rb menjadi 525 rb untuk 8 tugas).
+- **MCP:** kiriman besar ditulis tanpa membekukan jendela; jendela tes tidak memegang soket Veno yang asli.
+- **Batasnya:** tugas sulit (`tests/sulit.js`) dengan good-ai baru lolos 1 dari 6, dan modelnya sering bilang selesai. `rumus` gagal hanya di letak kesalahan `min()`, yang di spesifikasinya memang bisa ditafsirkan dua cara.
