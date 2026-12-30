@@ -29,7 +29,7 @@ const TOPICS = [
         ['Veno tidak bisa mengklik atau mengetik', 'Pastikan tubuhnya aktif, lalu lihat apakah "Memakai komputer" dimatikan di halaman Izin.', 'access'],
         ['Formulir tidak terisi lengkap', 'Pakai Firefox dan biarkan formulirnya terbuka di tab yang tampil. Kolom kata sandi memang tidak pernah diisi, dan pengirimannya menunggu perintah Anda.'],
         ['Jawabannya lambat atau boros', 'Turunkan effort atau pilih model yang lebih kecil. /usage menampilkan pemakaiannya, /compact meringkas percakapan panjang.', 'brain'],
-        ['Kesalahan yang berulang', 'Halaman Aktivitas mencatat apa yang gagal dan bisa memperbaikinya.', 'care'],
+        ['Kesalahan yang berulang', 'Tombol kunci pas di sebelah bantuan menampilkan apa yang bisa diperbaiki. Halaman Aktivitas mencatat semuanya.', 'care'],
         ['Veno sendiri yang bermasalah', 'Ketik /perbaiki lalu masalahnya. Perbaikan dibuat di salinan kode, dites, dan baru dipasang setelah Anda setujui.', 'work'],
     ]],
     ['Papan ketik', [['Enter', 'Mengirim pesan'], ['Shift+Enter', 'Baris baru'], ['/', 'Daftar perintah. Panah memilih, Tab melengkapi, Enter menjalankan'], ['F1', 'Membuka bantuan ini']]],

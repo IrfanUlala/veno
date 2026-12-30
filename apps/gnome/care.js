@@ -17,7 +17,7 @@ const span = ms => ms < 1000 ? 'kurang dari 1 detik' : ms < 60000 ? `${Math.roun
 export class CarePage {
     // app: VenoWindow
     constructor(app) {
-        Object.assign(this, {app, rows: new Map(), shop: null});
+        Object.assign(this, {app, rows: new Map(), shop: null, probs: [], mends: null});
         this.widget = new Adw.PreferencesPage();
         const g = (title, description = '') => { const x = new Adw.PreferencesGroup({title, description}); this.widget.add(x); this.rows.set(x, []); return x; };
         const again = new Gtk.Button({icon_name: 'view-refresh-symbolic', tooltip_text: 'Periksa lagi', css_classes: ['flat'], valign: Gtk.Align.CENTER});
@@ -43,7 +43,7 @@ export class CarePage {
         bar.append(this.search); bar.append(wipe); this.log.add(bar);
         app.schedule?.watchers.add(() => this._plans());
         app.settings.connect('changed::ignored-problems', () => this._trouble());
-        app.settings.connect('changed::source-folder', () => this._source());
+        app.settings.connect('changed::source-folder', () => { this._source(); this._mends(); });
         this.widget.connect('map', () => this.refresh());
         this._source(); this._plans();
     }
@@ -61,17 +61,58 @@ export class CarePage {
     }
 
     _trouble() {
-        const {app} = this, probs = known(repeats(app.activity?.list() ?? []), app.settings);
-        this._fill(this.trouble, probs.length ? probs.map(p => {
-            const row = textRow(Adw.ExpanderRow, {title: `${p.alat}: ${p.sebab}`, subtitle: `${p.kali} kali, terakhir ${p.akhir.slice(0, 10)}`}), fix = new Gtk.Button({label: 'Perbaiki', valign: Gtk.Align.CENTER}), skip = new Gtk.Button({label: 'Abaikan', valign: Gtk.Align.CENTER, css_classes: ['flat']});
-            fix.connect('clicked', () => { this.fixing = this.fix(p); });
+        this.probs = known(repeats(this.app.activity?.list() ?? []), this.app.settings);
+        this._fill(this.trouble, this._problems(p => this.fix(p)));
+        this._mends();
+    }
+
+    // Satu baris untuk tiap masalah. mend: yang dijalankan tombol Perbaiki.
+    _problems(mend, free = true) {
+        const {app, probs} = this;
+        return probs.length ? probs.map(p => {
+            const row = textRow(Adw.ExpanderRow, {title: `${p.alat}: ${p.sebab}`, subtitle: `${p.kali} kali, terakhir ${p.akhir.slice(0, 10)}`}), fix = new Gtk.Button({label: 'Perbaiki', valign: Gtk.Align.CENTER, sensitive: free}), skip = new Gtk.Button({label: 'Abaikan', valign: Gtk.Align.CENTER, css_classes: ['flat']});
+            fix.connect('clicked', () => { this.fixing = mend(p); });
             skip.connect('clicked', () => app.settings.set_strv('ignored-problems', [...app.settings.get_strv('ignored-problems').filter(l => !l.startsWith(`${p.key}\t`)), `${p.key}\t${p.kali}`]));
             row.add_suffix(fix); row.add_suffix(skip); // ExpanderRow menaruh yang terbaru paling kiri
             const more = p.kali - EACH, rest = more > 0 ? ` Di bawah ini ${EACH} yang terakhir; ${more} yang lebih lama tidak ditampilkan.` : '';
             row.add_row(textRow(Adw.ActionRow, {title: 'Artinya', subtitle: `${meaning(p.sebab)} Teks kesalahan aslinya tidak dicatat karena bisa memuat hal pribadi.${rest}`}));
             for (const e of p.daftar.slice(-EACH).reverse()) row.add_row(textRow(Adw.ActionRow, {title: clock(e.waktu), subtitle: [e.model ?? e.sasaran, e.putaran && `berhenti di putaran ${e.putaran}`, e.ms !== undefined && `setelah ${span(e.ms)}`].filter(Boolean).join(' · ')}));
             return row;
-        }) : [new Adw.ActionRow({title: 'Tidak ada', css_classes: ['dimmed']})]);
+        }) : [new Adw.ActionRow({title: 'Tidak ada', css_classes: ['dimmed']})];
+    }
+
+    // Jendela kecil dari tombol di sebelah bantuan: yang sedang diperbaiki dan yang bisa diperbaiki.
+    showMends() {
+        if (this.mends) return this.mends;
+        const {app} = this, page = new Adw.PreferencesPage(), s = sheet('Perbaikan Veno', page, null);
+        const g = (title, description) => { const x = new Adw.PreferencesGroup({title, description}); page.add(x); this.rows.set(x, []); return x; };
+        const now = g('Sedang diperbaiki', ''), next = g('Bisa diperbaiki', 'Kegagalan yang sama paling sedikit tiga kali dalam seminggu. Klik untuk melihat rinciannya.'), how = g('Cara kerjanya', '');
+        this._fill(how, [
+            ['Menunggu Anda', 'Tidak ada yang diperbaiki sebelum Anda menekan Perbaiki.'],
+            ['Dikerjakan di salinan', 'Veno mencari penyebabnya, memperbaiki salinan kodenya, lalu menjalankan semua tes. Hasilnya baru dipasang setelah Anda setujui.'],
+            ['Masalah lain', 'Ketik /perbaiki di kotak tulis, lalu masalahnya.'],
+        ].map(([title, subtitle]) => textRow(Adw.ActionRow, {title, subtitle})));
+        const more = textRow(Adw.ActionRow, {title: 'Buka halaman Aktivitas', subtitle: 'Keadaan Veno dan log lengkapnya', activatable: true});
+        more.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'})); more.connect('activated', () => { s.close(); app.go('care'); });
+        this.rows.get(how).push(more); how.add(more);
+        this.mends = Object.assign(s, {now, next});
+        s.dialog.connect('closed', () => { this.mends = null; for (const x of [now, next, how]) this.rows.delete(x); });
+        Object.assign(s.dialog, {content_width: 560, content_height: 600});
+        this._trouble(); s.dialog.present(app.win);
+        return s;
+    }
+
+    // Menyamakan tombol di kepala jendela, dan jendela kecilnya bila terbuka, dengan keadaan sekarang.
+    _mends() {
+        const {app, shop, mends: s} = this;
+        app.mendable?.(this.probs.length, !shop ? '' : shop.done ? 'siap' : 'jalan');
+        if (!s) return;
+        s.now.visible = !!shop;
+        this._fill(s.next, this._problems(p => { s.close(); return this.fix(p); }, !shop));
+        if (!shop) { this._fill(s.now, []); return; }
+        const row = textRow(Adw.ActionRow, {title: shop.title ?? 'Kode Veno', subtitle: shop.done ? 'Pengerjaannya sudah berakhir. Menunggu keputusan Anda.' : 'Masih dikerjakan di salinan', title_lines: 2}), b = new Gtk.Button({label: shop.done ? 'Periksa' : 'Lihat', valign: Gtk.Align.CENTER});
+        b.connect('clicked', () => { s.close(); if (shop.done) this.check(); else app.openChat(shop.chat); });
+        row.add_suffix(b); this._fill(s.now, [row]);
     }
 
     _pick() {
@@ -91,8 +132,9 @@ export class CarePage {
         if (app.work.threads.running.length >= MOST) { app.toast('Tunggu salah satu tugas yang sedang berjalan selesai.'); return; }
         try { this.shop = await repair.open(app.settings.get_string('source-folder')); } catch (e) { app.toast(e.message, 'Pilih folder', () => this._pick()); return; }
         app.go('work'); app.work.start(this.shop.work, repair.prompt(p), {edits: true, runs: true}, this.shop.source);
-        const t = app.work.now; // pengguna bisa membuka tugas lain sementara ini berjalan
-        await t.done;
+        const t = app.work.now, {shop} = this; // pengguna bisa membuka tugas lain sementara ini berjalan
+        Object.assign(shop, {title: p.keluhan ?? `${p.alat}: ${p.sebab}`, chat: t.chat.id}); this._mends();
+        try { await t.done; } finally { shop.done = true; this._mends(); }
         app.work.on(t, () => app.work.note('Perbaikannya baru ada di salinan. Periksa dan jalankan semua tesnya sebelum memasangnya.', 'Periksa', () => this.check()));
     }
 
@@ -103,7 +145,7 @@ export class CarePage {
         const s = sheet('Hasil perbaikan', padded(status, new Gtk.ScrolledWindow({child: diff, vexpand: true, css_classes: ['isi']}), drop), 'Pasang', () => { s.done = put(); });
         Object.assign(s.dialog, {content_width: 720, content_height: 600}); s.ok.sensitive = false;
         s.dialog.connect('closed', () => cancel.cancel());
-        drop.connect('clicked', () => { repair.discard(this.shop); this.shop = null; s.close(); app.toast('Perbaikannya dibuang. Kode Veno tidak berubah.'); });
+        drop.connect('clicked', () => { repair.discard(this.shop); this.shop = null; this._mends(); s.close(); app.toast('Perbaikannya dibuang. Kode Veno tidak berubah.'); });
         let found = null;
         s.ready = repair.review(this.shop, cancel).then(r => {
             found = r; diff.label = r.diff.slice(0, 60000) || '(tidak ada perubahan)';
@@ -113,7 +155,7 @@ export class CarePage {
             s.ok.sensitive = drop.sensitive = false; status.label = 'Memasang…';
             try {
                 const undo = await repair.install(this.shop, found.changed, {backups: app.backups});
-                repair.discard(this.shop); this.shop = null; s.close();
+                repair.discard(this.shop); this.shop = null; this._mends(); s.close();
                 app.toast('Perbaikan terpasang. Buka ulang Veno untuk memakainya.', 'Kembalikan', () => undo().then(() => app.toast('Kode lama sudah dikembalikan.'), e => app.toast(e.message)));
             } catch (e) { logError(e, 'Veno'); status.label = `Tidak jadi dipasang: ${e.message}`; drop.sensitive = true; }
         };

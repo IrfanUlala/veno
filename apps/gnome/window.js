@@ -155,6 +155,16 @@ export class VenoWindow {
         this.past.popover.connect('show', () => this._history());
         bar.pack_start(this.fresh); bar.pack_start(this.past);
         bar.pack_end(new Gtk.Button({icon_name: 'help-browser-symbolic', tooltip_text: 'Bantuan (F1)', action_name: 'win.help'}));
+        const box = new Gtk.Box({spacing: 6}), count = new Gtk.Label({css_classes: ['caption-heading'], visible: false});
+        box.append(new Gtk.Image({icon_name: 'applications-engineering-symbolic'})); box.append(count);
+        this.mend = new Gtk.Button({child: box, tooltip_text: 'Perbaikan Veno'}); this.mend.connect('clicked', () => this.care.showMends());
+        bar.pack_end(this.mend);
+        // n: banyaknya masalah berulang. state: '', 'jalan', atau 'siap' bila ada perbaikan yang menunggu keputusan.
+        this.mendable = (n, state) => {
+            count.label = state === 'siap' ? 'Siap' : state ? '…' : `${n}`; count.visible = !!state || n > 0;
+            this.mend.tooltip_text = state === 'siap' ? 'Perbaikan menunggu keputusan Anda' : state ? 'Veno sedang memperbaiki kodenya' : n ? `${n} masalah bisa diperbaiki` : 'Perbaikan Veno';
+        };
+        this.care._trouble();
         this.toasts = new Adw.ToastOverlay({child: this.stack});
         const right = new Adw.ToolbarView({content: this.toasts});
         right.add_top_bar(bar);
@@ -306,7 +316,7 @@ export class VenoWindow {
     // state: 'selesai', 'sebagian', 'bertanya', atau 'terhenti'
     // of: {id, title}, title diisi bila ada beberapa pekerjaan.
     finished(mode, state, text, of = {}) {
-        const ok = state !== 'terhenti';
+        const ok = state !== 'terhenti'; this.care._trouble();
         if (mode === 'chat' && (state === 'selesai' || state === 'bertanya')) this.tank.feel('senang', 2);
         if (mode === 'chat' && ok && text && this.settings.get_boolean('speak')) speak(text, this.settings.get_string('language'));
         if (this.win.is_active) return;
