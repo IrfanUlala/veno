@@ -20,6 +20,7 @@ const XML = `<node><interface name="${APP}.Body">
   <method name="Stage"><arg type="s" direction="in"/></method>
   <method name="Asked"/>
   <method name="Done"/>
+  <method name="Back"><arg type="b" direction="out"/></method>
   <property name="Running" type="b" access="read"/>
   <signal name="Stopped"/>
 </interface></node>`;
@@ -83,12 +84,15 @@ export class Bridge {
     }
     SayAsync([text], inv) { if (!this._own(inv)) return; if (!this.ext._stopped) this.ext._say(text.replace(/\s+/g, ' ').trim(), true); inv.return_value(null); }
     WatchAsync([on, ok], inv) { if (!this._own(inv)) return; this._watching(on, ok); inv.return_value(null); }
-    StageAsync([name], inv) { if (!this._own(inv)) return; if (/^[a-z]{1,12}$/.test(name) && this.ext._watching) this.ext._do('stage', name); inv.return_value(null); }
+    StageAsync([name], inv) { if (!this._own(inv)) return; if (/^[a-z]{1,12}$/.test(name) && this.ext._watching) this.ext._staged(name); inv.return_value(null); }
     AskedAsync(_p, inv) { if (!this._own(inv)) return; this._unhand(); this.ext._do('asked'); inv.return_value(null); }
 
     DoneAsync(_p, inv) { if (!this._own(inv)) return; this._unhand(); inv.return_value(null); } // tugasnya beres, gagal, atau dibatalkan
 
-    _watching(on, ok) { if (!on) this._unhand(); if (!!this.ext._watching === on) return; this.ext._watching = on; this.ext._do('watch', on, ok); }
+    // Tugasnya selesai: tentakel menarik jendela Veno ke depan lagi. Hasil: jadi kembali atau tidak.
+    BackAsync(_p, inv) { if (!this._own(inv)) return; this.ext.back(ok => inv.return_value(new GLib.Variant('(b)', [ok]))); }
+
+    _watching(on, ok) { if (!on) this._unhand(); if (!!this.ext._watching === on) return; this.ext._watching = on; this.ext._staged(null); this.ext._do('watch', on, ok); }
 
     DoAsync([json], inv) {
         if (!this._own(inv)) return;
@@ -101,6 +105,7 @@ export class Bridge {
             else if (c.type === 'nest') { ext._do('nest'); done(true, 'Veno menuju sarangnya.'); }
             else if (c.type === 'feel' && MOODS.includes(c.name)) { ext._do('feel', c.name, 6); done(true, 'Suasana hati berubah.'); }
             else if ((c.type === 'open' || c.type === 'focus') && q) ext.dispatch({type: c.type, query: q, fresh: c.fresh === true}, done);
+            else if (c.type === 'url' && typeof c.url === 'string' && c.url.length < 4000 && /^https?:\/\/\S+$/i.test(c.url)) ext.dispatch({type: 'url', url: c.url}, done);
             else if (c.type === 'close' && q) ext.dispatch({type: 'close', query: q}, done);
             else if (c.type === 'workspace' && (Number.isInteger(c.index) || ['next', 'prev'].includes(c.dir))) ext.dispatch({type: 'workspace', index: Number.isInteger(c.index) ? c.index : undefined, dir: c.dir}, done);
             else if (c.type === 'control') this._allowed(done, () => done(true, 'Boleh.'));
@@ -162,14 +167,14 @@ export class Bridge {
     // Menunggu jendelanya benar-benar di depan, lalu memanggil act berulang sampai hasilnya true. Fokus berpindah = berhenti.
     _hands(win, done, act, said) {
         if (this.typing) return done(false, 'Masih ada aksi lain yang berjalan.');
-        let begun = false, waited = 0, calm = 0;
+        let begun = false, waited = 0, calm = 0, pulled = true;
         void this._keys; void this._pointer; // dibuat sebelum jeda tenang: tombol pertama dari perangkat yang baru lahir hilang
         const front = () => { const f = global.display.focus_window; return Main.modalCount === 0 && !!f && (f === win || win.is_ancestor_of_transient(f)); };
         const gone = win.connect('unmanaged', () => { this._endTyping('Jendelanya tertutup.'); });
         this._typed = (ok, text) => { win.disconnect(gone); done(ok, text); };
         if (Main.overview.visible) Main.overview.hide();
-        if (!front()) Main.activateWindow(win);
-        this.typing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+        const mine = this.typing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+            if (!pulled) return GLib.SOURCE_CONTINUE;
             if (!front()) {
                 if (!begun && waited++ < 90) { calm = 0; return GLib.SOURCE_CONTINUE; }
                 this.typing = 0; this._endTyping(begun ? `Berhenti di tengah: fokus berpindah${Main.modalCount ? ' ke dialog desktop' : ` ke "${global.display.focus_window?.get_title() ?? 'desktop'}"`}.` : 'Jendelanya tidak mau menerima fokus.');
@@ -185,6 +190,8 @@ export class Bridge {
             if (typeof r === 'string') f(false, r); else f(true, said);
             return GLib.SOURCE_REMOVE;
         });
+        // Berpindah jendela selalu lewat tentakelnya: ditarik ke depan dulu, baru dipakai.
+        if (!front()) { pulled = false; this.ext.pull(win, () => { if (this.typing === mine) pulled = true; }); }
     }
 
     get _keys() { return this.keyboard ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE); }

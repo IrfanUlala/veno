@@ -72,7 +72,8 @@ ok(top < 75, `yang samping tetap pendek, bukan dayung (${top.toFixed(0)} px)`);
             const p = m.at(2.5, 0), [a, b] = [v.spine[2], v.spine[3]], [nx, ny] = m.norm[2], hard = Math.abs(v.bend), side = Math.sign(v.bend);
             const s = ((p[0] - (a.x + b.x) / 2 - m.off.x) * nx + (p[1] - (a.y + b.y) / 2 - m.off.y) * ny) * side;
             if (hard < .1) shift.lurus.push(Math.abs(s)); else if (hard > .7) shift[v.pace > 100 ? 'cepat' : 'pelan'].push(s);
-            if (hard > .7) for (const c of m.clumps) if (!c.tow && c.state === 'tempel' && Math.abs(c.w) > .3) { const [x, y] = m.at(c.s, c.w); (Math.sign(c.w) === side ? inner : outer).push(Math.hypot(c.x - x, c.y - y)); }
+            const open = a.x > 150 && a.x < 1216 && a.y > 182 && a.y < 618; // di dekat batas layar ujungnya menempel di tepi
+            if (hard > .7 && open) for (const c of m.clumps) if (!c.tow && c.state === 'tempel' && Math.abs(c.w) > .3) { const [x, y] = m.at(c.s, c.w); (Math.sign(c.w) === side ? inner : outer).push(Math.hypot(c.x - x, c.y - y)); }
         }
     }
     const [slow, fast, line] = [shift.pelan, shift.cepat, shift.lurus].map(mean);

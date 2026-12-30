@@ -93,12 +93,12 @@ let says = null;
 function watch(dt) {
     says = watcher.step(dt) ?? says;
     veno.watching = watcher.on;
+    if (watcher.showing && !battery) watcher.act(veno, bounds, dt);
     if (!watcher.on || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
     if (!battery) veno.attend();
     else if (veno.mode === 'roam') veno.goHome(); // dengan baterai ia menonton dari sarangnya, supaya ringan
     else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8);
     veno.mood.feel(watcher.mood, .3);
-    if (!battery) watcher.act(veno, bounds, dt, 2.5); // di desktop lebih jarang, supaya laptopnya tetap ringan
 }
 
 function step(q) {

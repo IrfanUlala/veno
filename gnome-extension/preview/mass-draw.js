@@ -76,8 +76,8 @@ function trunk(q, mass, t) {
         const a = p[Math.max(0, i - 1)], b = p[Math.min(last, i + 1)], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = i / last;
         nx.push(-(b.y - a.y) / d); ny.push((b.x - a.x) / d);
         // Pangkal melebur ke massa; benjolan bergerak ke ujung: isi tubuh yang sedang mengalir.
-        const bulge = 1 + .13 * Math.sin(u * long * .05 - t * 7 + q.seed);
-        rad.push((base * (1 - u) ** .62 * bulge + 1.6 + 13 * q.fat * mass.size * Math.exp(-u * long / 30)) * grow);
+        const bulge = 1 + .07 * Math.sin(u * long * .05 - t * 3.4 + q.seed);
+        rad.push((base * (q.even ? .5 : (1 - u) ** .62) * bulge + 1.6 + 13 * q.fat * mass.size * Math.exp(-u * long / 30)) * grow);
     }
     const z = i => 9 + 12 * Math.exp(-i / last * long / 45);
     for (let i = 0; i < last; i++) tube(p[i].x, p[i].y, z(i) - rad[i], rad[i] * .86, p[i + 1].x, p[i + 1].y, z(i + 1) - rad[i + 1], rad[i + 1] * .86, .22, 0);
@@ -136,6 +136,29 @@ function hand(q, mass) {
     });
 }
 
+// Bidang gelap di dalam sebuah bentuk, di atas badan tetapi di bawah serat bendanya.
+function flood(pts) {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const [, y] of pts) { y0 = Math.min(y0, y - Y0); y1 = Math.max(y1, y - Y0); }
+    for (let j = Math.max(0, Math.ceil(y0)); j <= Math.min(H - 1, Math.floor(y1)); j++) {
+        const cut = [];
+        for (let i = 0; i < pts.length; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], a = ay - Y0, b = by - Y0; if (a <= j !== b <= j) cut.push(ax - X0 + (bx - ax) * (j - a) / (b - a)); }
+        cut.sort((a, b) => a - b);
+        for (let i = 0; i + 1 < cut.length; i += 2) for (let x = Math.max(0, Math.ceil(cut[i])), n = j * W + x; x <= Math.min(W - 1, Math.floor(cut[i + 1])); x++, n++) if (depth[n] < 2) { whole[n] = 0xff20120c; depth[n] = 2; }
+    }
+}
+
+// Isi benda yang sedang diperagakan: bidang gelapnya, lalu tulisan dan bagian-bagiannya.
+function decor({on, z, fill, ink}, f) {
+    const k = on * clamp(f * 1.6 - .6, 0, 1);
+    if (k <= 0) return;
+    if (k > .3) for (const p of fill) flood(p);
+    for (const {p, r, r1 = r, lit = 1, z: high = 10} of ink) for (let i = 0, n = Math.max(1, p.length - 1); i < n; i++) {
+        const a = p[i], b = p[Math.min(p.length - 1, i + 1)], w = u => Math.max(.7, (r + (r1 - r) * u) * k * Math.max(z, .6)), g = lit > 1.4 ? .18 : .5 * glint(i * 9 + r * 40, r * 7) + .1;
+        tube(a[0], a[1], high, w(i / n), b[0], b[1], high, w((i + 1) / n), lit, g);
+    }
+}
+
 // Bercak tempat tentakelnya mendarat: massanya memipih dan menjulurkan akar pendek ke segala arah.
 function splat(q, b) {
     const [rx, ry] = q.aim, k = smoothly(q.open * 2.6) * (1 - .1 * q.flinch), half = b.h * .62;
@@ -180,7 +203,7 @@ function body(mass) {
     const along = ([x, y]) => x * mass.dx + y * mass.dy, reach = [0, 1, 2, 3, 4, 5].map(s => along(mass.at(s, 0))), front = Math.max(...reach), back = Math.min(...reach);
     const core = (s, [x, y]) => { // tidak pernah menonjol melewati ujung kepala atau ekor
         const r = mass.half(s) * (.6 + .24 * Math.sin(Math.PI * s / 5)), far = Math.min(Math.hypot(x - head[0], y - head[1]), Math.hypot(x - tail[0], y - tail[1]));
-        const q = along([x, y]), room = 7 + Math.min(far, Math.max(.4 * far, Math.min(front - q, q - back))); // ujung yang terlipat balik tidak menambah ruang
+        const q = along([x, y]), room = 2 + .8 * Math.min(far, Math.max(.4 * far, Math.min(front - q, q - back))); // ujung yang terlipat balik tidak menambah ruang
         return Math.min(r * bent(s) * (1 - .24 * curl) * short, room * short + 20 * curl ** 3); // mengecil di tikungan tajam, supaya tetap tertutup serat
     };
     for (let i = 0; i < 10; i++) {
@@ -198,11 +221,13 @@ function body(mass) {
         for (let i = 0; i <= n; i++) {
             const u = i / n, s = s0 + u * m.len;
             if (s < -.75 || s > 5.75) { has = false; continue; }
-            const w = clamp(Math.asin(Math.sin(roll + .16 * (s - 2.5))) * .62 * clamp((Math.min(s, 5 - s) + 1.1) / 1.6, .3, 1) + // tersebar rata, merapat di ujung
+            const w = clamp(Math.asin(Math.sin(roll + .16 * (s - 2.5))) * .62 * clamp((Math.min(s + 1.2, 5.7 - s) + 1.1) / 1.6, .3, 1) + // tersebar rata, merapat di ujung
                 m.drift * Math.sin(s * 1.5 + m.seed + t * .45) + .12 * Math.sin(s * 3.1 + m.seed * 3 - t * .3), -.99, .99);
+            const brow = Math.min(s - (1.05 * w * w - .45), 5.55 - .9 * w * w - s); // kedua ujungnya tumpul membulat: tiap serat berakhir di lengkungnya, bukan di satu titik
+            if (brow < 0) { has = false; continue; }
             const [x, y] = mass.at(s, w), lift = 3.5 * Math.sin(s * 2.3 + m.seed * 5);
             const z = mass.dome(s, w) + lift, r = m.r * full * clamp(.35 + Math.cos(roll) * 2.4, .1, 1) * Math.sin(Math.PI * clamp(.06 + .9 * u, 0, 1)) ** .6
-                * clamp((Math.min(s, 5 - s) + .8) * 1.1, .12, 1); // meruncing di kepala dan ekor
+                * clamp(.3 + brow * 2.2, .12, 1);
             const jx = buzz ? buzz * 1.6 * Math.sin(t * 51 + m.seed + s) : 0;
             const g = glint(s * 17 + m.seed * 9, m.seed);
             if (has) tube(lx, ly, lz, lr, x + jx, y, z, r, .45 + .55 * clamp(z / 26, 0, 1), g, lg);
@@ -231,6 +256,8 @@ function body(mass) {
 export function draw(mass, reach, view) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const add = (x, y, m) => { x0 = Math.min(x0, x - m); y0 = Math.min(y0, y - m); x1 = Math.max(x1, x + m); y1 = Math.max(y1, y + m); };
+    const extras = new Map();
+    for (const q of reach.arms) if (q.p && q.extra) { const e = q.extra(); extras.set(q, e); for (const l of e.ink) for (const p of l.p) add(p[0], p[1], 9); }
     for (const p of mass.veno.spine) add(p.x, p.y, 54);
     for (const c of mass.clumps) add(c.x, c.y, 16);
     for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.2 * q.open + (q.tips ? 40 : 14)); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
@@ -238,7 +265,7 @@ export function draw(mass, reach, view) {
     x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
     begin(x0, y0, x1 - x0, y1 - y0);
     body(mass);
-    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
+    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4)};
 }
 

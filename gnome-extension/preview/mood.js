@@ -1,7 +1,7 @@
 // Suasana hati Veno. Tanpa wajah, semuanya terbaca dari cara massanya bergerak.
 // spread: jauhnya serat menjulur, high: tinggi punuk, churn: gulungan saat diam,
 // restless: seringnya rumpun serat berpindah, shake: getaran, sway: goyangan ke samping, bounce: lonjakan di tempat,
-// beat: debar yang terlihat di kulitnya, long: panjang badan, big: besarnya.
+// beat: napas yang lebih dalam, long: panjang badan, big: besarnya.
 const BASE = {spread: 1, high: 1, churn: .6, restless: .1, shake: 0, sway: 0, bounce: 0, beat: 0, long: 1, big: 1};
 const body = o => ({...BASE, ...o});
 export const BODY = {

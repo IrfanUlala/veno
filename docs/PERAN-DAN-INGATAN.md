@@ -676,3 +676,16 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Sekarang:** `attend()` di `symbiote.js` membawanya keluar selama tugas berjalan; ia pulang sendiri sesudahnya. Sarang yang belum jadi atau robek dibereskan dulu, dan ia tidak keluar selagi pengguna mengetik. Dengan baterai ia tetap menonton dari sarangnya.
 - **Tahap yang sekejap** tetap ditirukan sekali, paling lambat lima detik sesudahnya (`owed` di `watcher.js`).
 - **Belum ada:** permintaan mentah ke model tidak dicatat di mana pun. Halaman konteks hanya memperlihatkan perkiraan untuk pesan berikutnya.
+
+## 36. Benda dari tubuhnya, tentakel yang membuka aplikasi, dan jalan yang lebih alami (2026-12-30, branch `tampilan-tentakel-membuka`)
+
+**Permintaan pengguna:** gerakan berpikir tidak dikenali; peramban dan aplikasi harus terlihat dibuka oleh tentakel, lalu kembali ke percakapan; denyutnya terlalu kuat; badannya berinteraksi dengan batas layar dan tepi jendela; jalannya sealami mungkin.
+
+- **Benda tiap tahap (`props.js`):** berpikir = balon berisi tulisan "berfikir", membaca = buku, mencari = kaca pembesar mondar-mandir, menulis = pensil, perintah = cambuk, menjawab = tombol enter yang ditekan, meringkas = palu mengetuk komputer, minta izin = gembok, selesai = ceklis, gagal = silang. Garisnya dibentuk paling banyak dua tentakel (`path` di `reach.js`), isinya digambar `decor` di `mass-draw.js`. Benda baru cukup ditambahkan di `PROPS`.
+- **Aturannya (`watcher.js`):** Veno berhenti di tempat selama memeragakan. Satu benda tampil paling sebentar 2,4 detik, tanda akhir 3,4 detik. Ruang di atas sempit: bendanya mengecil atau pindah ke bawah badan. Dengan baterai tidak diperagakan. Selama berpikir ia tidak berceletuk.
+- **Membuka aplikasi:** `openUrl` dan perpindahan jendela lewat tubuh dulu (`Do` dengan aksi `url`), dan `Back` menarik jendela Veno kembali. Tidak menarik bila pengguna sudah pindah sendiri, sedang mengetik, layar penuh, atau langkah terakhirnya memang membukakan sesuatu.
+- **Denyut:** satu napas sekitar lima detik yang merambat, bukan debar.
+- **Tepi (`touch.js`):** dua tentakel memegang tepi jendela yang dilewati dan badannya terjepit sebentar; di batas layar ia memipih dan menepuk.
+- **Jalan:** kaki melangkah bergantian kiri dan kanan, lengkungnya searah dengan lutut di depan, bobotnya berpindah ke sisi tentakel yang menarik (`weave`), ekornya meramping, dan kepalanya tumpul serta ikut tertarik ke tentakel depan (`nose`).
+- **Pratinjau:** `gjs -m gnome-extension/preview/preview.js` punya tombol untuk semua gerakan; `--uji <folder>` menekan semuanya sendiri dan menyimpan gambarnya.
+- **Belum dicoba:** tugas sungguhan dengan model dan peramban asli.

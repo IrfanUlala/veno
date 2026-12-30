@@ -40,8 +40,9 @@ export class Reach {
     // at: () => [x, y], dibaca terus supaya ujungnya menempel pada sasaran yang bergerak.
     // on: dipanggil sekali tepat saat ujungnya mengenai sasaran.
     shoot({at, hold = .4, fat = 1, on = null, tag = '', splay = 0, delay = 0, bend = 0, until = null, root = 2, more = {}}) {
+        if (tag === 'tepi' && this.arms.length >= 3) return; // hanya sentuhan sambil lewat
         if (this.arms.length >= MAX) { // yang tanpa tugas mengalah pada yang bekerja
-            const i = this.arms.findIndex(q => q.tag === 'wild');
+            const i = this.arms.findIndex(q => q.tag === 'wild' || q.tag === 'tepi');
             if (i >= 0) this.arms.splice(i, 1); else if (tag === 'wild') return;
         }
         const {rand} = this;
@@ -179,11 +180,13 @@ export class Reach {
         const h1 = d * .42, h2 = d * .3, ux = dx / d, uy = dy / d;
         const x1 = c.x + (ux * ca - uy * sa) * h1, y1 = c.y + (uy * ca + ux * sa) * h1;
         const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = tx - (ux * cb + uy * sb) * h2, y2 = ty - (uy * cb - ux * sb) * h2;
+        const path = q.path?.(); // bentuknya ditentukan sendiri, bukan satu lengkung
         const p = q.p ??= Array.from({length: NODES}, () => ({x: c.x, y: c.y}));
         let long = 0;
         for (let i = 0; i < NODES; i++) {
             const t = i / (NODES - 1) * q.f, s = 1 - t, a = s * s * s, b = 3 * s * s * t, e = 3 * s * t * t, g = t * t * t;
             p[i].x = a * c.x + b * x1 + e * x2 + g * tx; p[i].y = a * c.y + b * y1 + e * y2 + g * ty;
+            if (path) [p[i].x, p[i].y] = path(t);
             if (q.waves?.length) { let w = 0; const u = i / (NODES - 1); for (const g of q.waves) w += Math.exp(-(((u - 1 + g * 2.3) / .09) ** 2)) * (1 - 2 * g); w *= 8 * Math.min(1, (1 - u) * 6) * Math.min(1, u * 4); p[i].x -= uy * w; p[i].y += ux * w; }
             if (i) long += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
         }

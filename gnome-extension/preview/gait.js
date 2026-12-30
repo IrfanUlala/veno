@@ -75,7 +75,7 @@ export class Gait {
         this.look = null;
         // Mendorong lalu meluncur, tidak pernah dengan irama yang persis sama.
         const wave = Math.sin(v.t * 2.3 + this.beat) * .6 + Math.sin(v.t * 3.7 + this.beat * 2.1) * .4, kick = this.boost > 0 ? 1 : 0;
-        this._spring(dt, clamp((1 + .09 * wave + .2 * kick) * now.long, .8, 1.3));
+        this._spring(dt, clamp((1 + .05 * wave + .2 * kick) * now.long, .8, 1.3));
         if (!calm && !keen && d > 260 && (this.sniff -= dt) <= 0) {
             this.sniff = 4 + 5 * rand(); this.phase = 'intai'; this.left = .6 + .8 * rand(); this.stops++;
             const [px, py] = v.lastPointer, a = v.heading + (rand() < .5 ? -1 : 1) * (.9 + rand());

@@ -37,7 +37,7 @@ for (const [name, rects] of Object.entries(scenes)) {
 for (const kind of only && only !== 'seret' ? [] : ['tempel', 'gantung', 'cengkeram']) {
     const w = {id: 1, x: 300, y: 150, width: 500, height: 300}, v = new Symbiote(500, 300, rand), m = new Mass(v, rand), r = new Reach(rand);
     const go = rects => { v.step(DT, {pointer: [20, 60], rects, bounds}); r.step(DT, v); m.step(DT, r.drawn); };
-    for (let i = 0; i < 25000 && !(v.act?.kind === kind && v.act.phase === 'diam' && v.act.age > 1); i++) go([w]);
+    for (let i = 0; i < 25000 && !(v.act?.kind === kind && v.act.id === 1 && v.act.phase === 'diam' && v.act.age > 1); i++) go([w]);
     ok(v.act?.kind === kind, `${kind} tidak pernah terjadi`);
     v.act.left = 9;
     const x0 = v.x - w.x;

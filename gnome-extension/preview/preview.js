@@ -12,9 +12,13 @@ import {NEST} from './nest.js';
 import {BODY} from './mood.js';
 import {Reach} from './reach.js';
 import {lines} from './lines.js';
+import {Watcher} from './watcher.js';
+import {Visit} from './visit.js';
+import {TINT, tint} from './tint.js';
 
-const W = 1100, HT = 660;
-const veno = new Symbiote(620, 160), reach = new Reach(), mass = new Mass(veno);
+const W = 1010, HT = 590, SIDE = 290;
+const veno = new Symbiote(620, 160), reach = new Reach(), mass = new Mass(veno), watcher = new Watcher();
+const test = ARGV[0] === '--uji' ? ARGV[1] : null; // memencet semua tombolnya sendiri dan menyimpan gambarnya ke folder ini
 const rect = (x, y, width, height) => new Graphene.Rect().init(x, y, width, height);
 const point = (x, y) => new Graphene.Point().init(x, y);
 const color = s => { const c = new Gdk.RGBA(); c.parse(s); return c; };
@@ -26,8 +30,11 @@ const make = {
         buttons: [['Simpan', 24, 340], ['Kirim', 134, 340], ['Hapus', 244, 340]]}),
     terminal: () => ({id: 2, name: 'Terminal', x: 470, y: 190, width: 440, height: 370, bg: color('#24262b'), bar: color('#33363d'), ink: color('#555a64'), text: color('#e4e6ea'),
         buttons: [['Jalankan', 24, 310], ['Berhenti', 134, 310]]}),
+    veno: () => ({id: 3, name: 'Veno', x: 560, y: 50, width: 390, height: 330, bg: color('#1d2030'), bar: color('#2b3047'), ink: color('#4a5476'), text: color('#e4e8f6'), buttons: [['Kirim', 24, 270]]}),
+    peramban: () => ({id: 4, name: 'Peramban', x: 210, y: 90, width: 540, height: 420, bg: color('#ffffff'), bar: color('#c9d8ee'), ink: color('#b4c3d8'), text: color('#22324a'), buttons: [['Cari', 24, 360]]}),
 };
-let windows = Object.values(make).map(f => Object.assign(f(), {ox: 0, oy: 0, vx: 0, vy: 0, size: 1, closing: false}));
+let color0 = 'biru', route = null, follow = false, task = null;
+let windows = [make.catatan, make.terminal, make.veno].map(f => Object.assign(f(), {ox: 0, oy: 0, vx: 0, vy: 0, size: 1, closing: false}));
 const wall = color('#6d8799'), red = color('#c9544d'), idle = color('#8f9aa8'), hot = color('#e0a030'), white = color('#ffffff');
 let texture = null, spot = null, back = null, front = null, grown = -1, pointer = [-999, -999], cost = 0, drawCost = 0;
 
@@ -35,7 +42,7 @@ const area = w => ({x: w.x + w.ox, y: w.y + w.oy, width: w.width, height: w.heig
 const closeAt = w => [w.x + w.ox + w.width - 20, w.y + w.oy + 17];
 const buttonAt = (w, b) => [w.x + w.ox + b[1] + 48, w.y + w.oy + b[2] + 17];
 const find = q => windows.findLast(w => !w.closing && (!q || w.name.toLowerCase().includes(q)));
-const upload = o => Gdk.MemoryTexture.new(o.width, o.height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new GLib.Bytes(new Uint8Array(o.px.buffer, 0, o.width * o.height * 4)), o.width * 4);
+const upload = o => { const px = tint(o.px, color0) ?? o.px; return Gdk.MemoryTexture.new(o.width, o.height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new GLib.Bytes(new Uint8Array(px.buffer, px.byteOffset, o.width * o.height * 4)), o.width * 4); };
 
 const Stage = GObject.registerClass(class Stage extends Gtk.Widget {
     _text(s, text, x, y, c) {
@@ -82,7 +89,7 @@ app.connect('activate', () => {
     const css = new Gtk.CssProvider();
     css.load_from_string('.ucapan { background: #0b0c12; color: #eef1f8; border: 1px solid #4a5f92; border-radius: 9px; padding: 6px 11px; font-weight: 600; }');
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
-    const win = new Gtk.ApplicationWindow({application: app, title: 'Pratinjau Veno', default_width: W, default_height: HT + 110});
+    const win = new Gtk.ApplicationWindow({application: app, title: 'Pratinjau Veno', default_width: W + SIDE, default_height: HT + 90});
     const stage = new Stage({hexpand: true, vexpand: true, focusable: true});
     const field = new Gtk.Fixed(), air = new Gtk.Fixed({can_target: false});
     const entry = new Gtk.Entry({placeholder_text: 'Ketik di sini…', width_request: 320});
@@ -94,7 +101,9 @@ app.connect('activate', () => {
     const info = new Gtk.Label({margin_top: 6, margin_bottom: 8, wrap: true});
     const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
     for (const w of [layers, order, info]) box.append(w);
-    win.set_child(box);
+    const side = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 4, margin_top: 10, margin_bottom: 10, margin_start: 10, margin_end: 10});
+    const all = new Gtk.Box(); box.hexpand = true; all.append(box); all.append(new Gtk.ScrolledWindow({child: side, width_request: SIDE, hscrollbar_policy: Gtk.PolicyType.NEVER}));
+    win.set_child(all);
 
     // Kabar tentang sarangnya.
     const NEWS = {
@@ -161,7 +170,7 @@ app.connect('activate', () => {
         if (c.type === 'sleep') { veno.sleeping = true; say('Jangan ganggu kita.'); return true; }
         if (c.type === 'wake') { veno.sleeping = false; say('Kita bangun.'); return true; }
         if (c.type === 'open') {
-            if (!make[c.query]) { say('Di pratinjau ini cuma ada catatan dan terminal.'); return false; }
+            if (!make[c.query]) { say('Di pratinjau ini cuma ada catatan, terminal, veno, dan peramban.'); return false; }
             const old = find(c.query);
             if (old) return run(`fokus ${c.query}`);
             const w = Object.assign(make[c.query](), {ox: 0, oy: 0, vx: 0, vy: 0, size: .05, closing: false});
@@ -176,6 +185,43 @@ app.connect('activate', () => {
         work(); say(pick(['Kemari.', 'Kita tarik ke depan.']));
         reach.seize({get x() { return w.x + w.ox; }, get y() { return w.y + w.oy; }, width: w.width, height: w.height}, () => { raise(w); yank(w, 420); });
         return true;
+    };
+    // Panel: semua yang bisa dilakukan Veno, satu tombol satu gerakan.
+    const buttons = [];
+    const group = (title, list) => {
+        side.append(new Gtk.Label({label: title, xalign: 0, margin_top: 8, css_classes: ['heading']}));
+        const flow = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, max_children_per_line: 3, min_children_per_line: 2, column_spacing: 4, row_spacing: 4});
+        for (const [name, f] of list) { const b = new Gtk.Button({label: name}); b.connect('clicked', f); buttons.push(b); flow.append(b); }
+        side.append(flow);
+    };
+    const free = () => { route = null; follow = false; veno.sleeping = false; veno.food = null; veno._leave(9); veno.mode = 'roam'; veno.left = 30; veno.rect = null; };
+    const halt = (ok = true) => { task = null; if (!watcher.on) return; const last = watcher.stop(ok); veno.watching = false; veno.mood.feel(ok ? 'bangga' : 'sedih', 3.5); say(last ?? pick(lines('id', ok ? 'selesai' : 'gagal'))); };
+    const phase = name => { route = null; follow = false; veno.sleeping = false; if (!watcher.on) watcher.start(); watcher.stage = name; bubble.visible = false; mute = 0; };
+    const bring = name => { // ditarik ke depan, atau dibuka dari tengah layar
+        const w = find(name);
+        work(); say(pick(lines('id', w ? 'tarik' : 'buka')));
+        if (w) reach.seize({get x() { return w.x + w.ox; }, get y() { return w.y + w.oy; }, width: w.width, height: w.height}, () => { raise(w); yank(w, 260); });
+        else reach.strike(480, 300, () => { const o = Object.assign(make[name](), {ox: 0, oy: 0, vx: 0, vy: 0, size: .05, closing: false}); windows.push(o); reach.seize(o, null); });
+    };
+    const walk = (...points) => { free(); const {width: w, height: h} = room(); route = points.map(([x, y]) => [x * w, y * h]); };
+    const visit = (kind, wall = false) => { free(); veno.act = new Visit({...veno.world, kinds: [kind]}, veno.spine[2], null, Math.random, null, wall); };
+    const FULL = [[0, () => { const w = find('veno'); if (w) raise(w); phase('pikir'); }], [6, () => { phase('cari'); bring('peramban'); }], [10, () => phase('baca')], [15, () => phase('pikir')], [19, () => phase('perintah')], [23, () => phase('tulis')], [27, () => phase('jawab')], [31, () => bring('veno')], [33.5, () => halt()]];
+    group('Bekerja', [['▶ Tugas lengkap', () => { task = {from: veno.t, left: [...FULL]}; }], ['Berpikir', () => { task = null; phase('pikir'); }], ...[['Membaca', 'baca'], ['Mencari', 'cari'], ['Menulis', 'tulis'], ['Perintah', 'perintah'], ['Menjawab', 'jawab'], ['Meringkas', 'ringkas'], ['Minta izin', 'izin']].map(([n, k]) => [n, () => { task = null; phase(k); if (k === 'izin') say(watcher.ask()); }]),
+        ['Buka peramban', () => bring('peramban')], ['Kembali ke Veno', () => bring('veno')], ['Selesai', () => halt()], ['Gagal', () => halt(false)]]);
+    group('Berjalan', [['Lewati jendela', () => walk([.1, .92], [.3, .5], [.6, .55], [.8, .4], [.9, .85])], ['Susuri tepi layar', () => walk([.5, .97], [.97, .9], [.97, .1], [.5, .03], [.03, .1], [.03, .9])], ['Ikuti mouse', () => { free(); follow = true; }], ['Bebas', () => { free(); veno.next = .3; }], ['Ke sarang', () => { route = null; follow = false; veno.goHome(); }], ['Telan sarang', () => veno.eat()]]);
+    group('Di jendela terdepan', [['Menempel', 'tempel'], ['Mengetuk', 'ketuk'], ['Bergantung', 'gantung'], ['Mencengkeram', 'cengkeram'], ['Memanjat', 'panjat']].map(([n, k]) => [n, () => visit(k)]));
+    group('Di batas layar', [['Bersandar', 'tempel'], ['Bergantung', 'gantung'], ['Mencengkeram', 'cengkeram']].map(([n, k]) => [n, () => visit(k, true)]));
+    group('Lainnya', [['Makan', () => { const {width: w, height: h} = room(); veno.feed(w * (.15 + .7 * Math.random()), h * (.15 + .7 * Math.random())); }], ['Tidur / bangun', () => { veno.sleeping = !veno.sleeping; }], ['Mengamuk', () => { veno.lash(); reach.thrash(veno, 2, 230); }], ['Kaget', () => { veno.flinch = .22; veno.fear = 1.6; veno.away = [Math.random() < .5 ? -.7 : .7, .7]; }], ['Menyapa', () => veno.bond.greet(veno, 'kembali')], ['Kegelian', () => veno.bond.tickle(veno)]]);
+    const choose = (title, names, f) => { side.append(new Gtk.Label({label: title, xalign: 0, margin_top: 8, css_classes: ['heading']})); const d = Gtk.DropDown.new_from_strings(names); d.connect('notify::selected', () => f(names[d.selected])); side.append(d); };
+    choose('Suasana hati', Object.keys(BODY), n => veno.mood.feel(n, 6));
+    choose('Warna', ['biru', ...Object.keys(TINT).filter(n => n !== 'biru')], n => { color0 = n; grown = -1; });
+    side.append(new Gtk.Label({label: 'Dengan mouse', xalign: 0, margin_top: 8, css_classes: ['heading']}));
+    side.append(new Gtk.Label({xalign: 0, wrap: true, css_classes: ['caption'], label: ['Seret badannya: ia meronta dan berpegangan. Lepas sambil mengayun: terlempar.', 'Putar mouse mengelilinginya: ia mengajak main dan mengejar.', 'Gerakkan mouse cepat ke arahnya: kaget. Terlalu sering: merajuk.', 'Diamkan mouse di atasnya: malu. Diamkan di dekatnya: dicolek.', 'Gulir di atas badannya: kegelian.', 'Klik kanan: beri makan.', 'Klik jendela: jendelanya maju, dan ia menyusul.', 'Ctrl+klik: tentakelnya menyambar titik itu.', 'Ctrl+seret di sarangnya: merobek.', 'Ketik di jendela Catatan: tentakelnya ikut mengetik, lalu menutupi.'].map(t => `• ${t}`).join('\n')}));
+    const goal = veno._goal.bind(veno);
+    veno._goal = world => {
+        if (follow && pointer[0] > -900 && !veno.food) return pointer;
+        if (route?.length && !veno.food) { const h = veno.trail?.[0] ?? veno.spine[0]; if (Math.hypot(route[0][0] - h.x, route[0][1] - h.y) < 48) route.shift(); if (route.length) return route[0]; route = null; }
+        return goal(world);
     };
     order.connect('activate', () => { if (run(order.text)) order.text = ''; });
 
@@ -194,6 +240,9 @@ app.connect('activate', () => {
     const motion = new Gtk.EventControllerMotion({propagation_phase: Gtk.PropagationPhase.CAPTURE});
     motion.connect('motion', (_c, x, y) => { pointer = [x, y]; if (tearing) tear(x, y); if (veno.grab) { veno.grab.x = x; veno.grab.y = y; } });
     layers.add_controller(motion);
+    const wheel = new Gtk.EventControllerScroll({flags: Gtk.EventControllerScrollFlags.VERTICAL});
+    wheel.connect('scroll', () => { const near = Math.hypot(veno.x - pointer[0], veno.y - pointer[1]) < 60; if (near) veno.bond.tickle(veno); return near; });
+    layers.add_controller(wheel);
     const click = new Gtk.GestureClick({button: 0});
     click.connect('pressed', (c, _n, x, y) => {
         stage.grab_focus();
@@ -239,7 +288,12 @@ app.connect('activate', () => {
         const note = windows.find(w => w.id === 1);
         entry.visible = !!note && note.size >= 1;
         if (entry.visible) field.move(entry, note.x + note.ox + 24, note.y + note.oy + 230);
-        veno.step(.04, {pointer, rects: windows.toReversed().map(w => ({id: w.id, ...area(w)})), bounds: {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}});
+        while (task?.left.length && veno.t - task.from >= task.left[0][0]) { const now = task; now.left.shift()[1](); if (task === null && now.left.length) task = now; }
+        if (follow || route) { veno.pause = 0; veno.walk = 9; veno.next = 9; veno.left = Math.max(veno.left, 9); }
+        veno.watching = watcher.on;
+        if (watcher.on) { const text = watcher.step(.04); if (text) say(text); if (!veno.sleeping && !veno.grab && !veno.food && !veno.bond.busy) { veno.attend(); veno.mood.feel(watcher.mood, .3); } }
+        if (watcher.showing) watcher.act(veno, room(), .04);
+        veno.step(.04, {pointer: follow ? [-999, -999] : pointer, rects: windows.toReversed().map(w => ({id: w.id, ...area(w)})), bounds: {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}});
         reach.step(.04, veno);
         mass.step(.04, reach.drawn);
         const calm = (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
@@ -259,16 +313,27 @@ app.connect('activate', () => {
         if (veno.mode !== was) { if (veno.mode === 'eat') say('Kita telan sarang ini.'); else if (was === 'eat' && !veno.nest) say('Kita pindah.'); was = veno.mode; }
         if (bubble.visible) {
             const bw = bubble.get_preferred_size()[1].width; // lebar teks yang baru, bukan sisa ucapan sebelumnya
-            air.move(bubble, Math.max(6, Math.min(stage.get_width() - bw - 6, veno.x - bw / 2)), veno.y > 110 ? veno.y - 100 : veno.y + 75);
+            air.move(bubble, Math.max(6, Math.min(stage.get_width() - bw - 6, veno.x - bw / 2)), veno.y + 115 > (stage.get_height() || HT) ? veno.y - 100 : veno.y + 75);
             if (veno.t > mute) bubble.visible = false;
         }
         cost += ((GLib.get_monotonic_time() - t0) / 1000 - cost) * .1;
         if (frame++ % 12 === 0)
-            info.label = `Ctrl+klik: suruh kerjakan di sini  ·  Ctrl+gesek di sarang: robek  ·  klik kanan: beri makan  ·  seret: tarik Veno  ·  klik latar lalu B: mengamuk, N: ke sarang / telan sarang, E: ganti suasana hati, spasi: tidur  ·  sekarang: ${veno.mood.name}  ·  ${(cost + drawCost).toFixed(1)} ms/frame`;
+            info.label = `Suasana: ${veno.mood.name}  ·  tahap: ${watcher.on ? watcher.stage || 'mulai' : 'tidak bekerja'}  ·  ${cost.toFixed(1)} ms per gambar`;
         stage.queue_draw(); skin.queue_draw();
         return GLib.SOURCE_CONTINUE;
     });
     win.connect('close-request', () => { GLib.source_remove(tick); return false; });
     win.present();
+    if (test) { // satu tombol tiap saat, dengan potret jendelanya
+        let i = 0;
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1300, () => {
+            const shot = Gtk.Snapshot.new(), w = win.get_width(), h = win.get_height();
+            new Gtk.WidgetPaintable({widget: win}).snapshot(shot, w, h);
+            const node = shot.to_node(); if (node) win.get_renderer().render_texture(node, null).save_to_png(`${test}/p${String(i).padStart(2, '0')}.png`);
+            if (i >= buttons.length) { print(`${i} tombol dipencet`); win.close(); return GLib.SOURCE_REMOVE; }
+            print(buttons[i].label); buttons[i++].emit('clicked');
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
 });
 app.run([]);

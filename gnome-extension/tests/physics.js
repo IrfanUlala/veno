@@ -29,7 +29,7 @@ must(side < 20 && down < 20, `jatuh bebas menyimpang: mendatar ${side.toFixed(1)
 
 // Dilempar ke kanan: meluncur terbawa lajunya, tidak berhenti mendadak.
 const slides = [];
-for (let k = 0; k < 11; k++) {
+for (let k = 0; k < 101; k++) { // jaraknya sangat beragam, jadi contohnya harus banyak
     const v = new Symbiote(400, 300, rand);
     for (let i = 0; i < 60; i++) v.step(.04, world);
     v.grabAt(v.spine[2].x, v.spine[2].y);
@@ -39,7 +39,7 @@ for (let k = 0; k < 11; k++) {
     for (let i = 0; i < 40; i++) v._sub(.02, world);
     slides.push(v.spine[2].x - x);
 }
-const slide = slides.sort((a, b) => a - b)[5];
+const slide = slides.sort((a, b) => a - b)[50];
 must(slide > 160, `lemparan berhenti mendadak: hanya ${slide.toFixed(0)} px`);
 
 // Bandul: berayun sendiri tidak menambah tenaga.

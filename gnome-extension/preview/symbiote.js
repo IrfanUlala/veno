@@ -6,6 +6,7 @@ import {Mood} from './mood.js';
 import {Visit, focused} from './visit.js';
 import {Gait} from './gait.js';
 import {Bond} from './bond.js';
+import {Touch} from './touch.js';
 
 const TAU = Math.PI * 2;
 const STEP = .02;
@@ -32,8 +33,8 @@ export class Symbiote {
             rect: null, s: 0, dir: 1, dwell: 0, fear: 0, flinch: 0, rage: 0, pause: 0, walk: 2, pulse: 0, lastPointer: null,
             mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false,
             act: null, lastAct: null, next: 1.5, trips: 2, cast: [], carried: [0, 0],
-            focus: null, since: -9, seat: null, typing: -9, caret: null, world: null, watching: false,
-            gait: new Gait(rand), bond: new Bond(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: []});
+            focus: null, since: -9, seat: null, typing: -9, caret: null, called: null, weave: 0, waver: 0, world: null, watching: false,
+            gait: new Gait(rand), bond: new Bond(rand), touch: new Touch(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: []});
         this.spine = Array.from({length: 6}, (_, i) => ({
             x: x - Math.cos(this.face) * GAP * (i - 2), y: y - Math.sin(this.face) * GAP * (i - 2), vx: 0, vy: 0}));
         this.arms = ARMS.map(([node, home, fat], i) => {
@@ -113,6 +114,7 @@ export class Symbiote {
             this.flinch = .22; this.fear = 1.6; this.away = [dx / d, dy / d];
             if (this.mode === 'nest' || this.mode === 'weave' || this.mode === 'eat') { this.fear = 0; this.lash(); } // mempertahankan sarang
         }
+        this.touch.step(dt, this, world);
         this._notice(world);
         this._carry(dt, world);
         const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
@@ -216,11 +218,13 @@ export class Symbiote {
             const u = m.k * m.k * (3 - 2 * m.k), near = Math.sin(Math.PI * m.k) * .25; // ditarik mendekat ke kepala di tengah ayunannya
             m.x = m.ox + (m.fx - m.ox) * u; m.y = m.oy + (m.fy - m.oy) * u;
             m.x += (h.x - m.x) * near; m.y += (h.y - m.y) * near;
+            const feel = quick ? 0 : Math.sin(Math.PI * m.k) * (9 * m.sway + 5 * Math.sin(m.k * 9 + m.sway * 3)); // jalannya melengkung, ujungnya meraba sebelum menempel
+            m.x -= s * feel; m.y += c * feel;
             if (m.k >= 1) { m.grip = true; m.held = 0; }
         }
         this.thrown += dt;
         if (aim === null || tows.some(m => m.on && !m.grip)) return;
-        const go = quick ? .11 : .26, spin = this.pace * TAU / this.wave, due = LONGEST - .2 - spin * go; // berangkat lebih awal, supaya menempel tepat saat badannya paling panjang
+        const go = quick ? .13 : .34, spin = this.pace * TAU / this.wave, due = LONGEST - .2 - spin * go; // berangkat lebih awal, supaya menempel tepat saat badannya paling panjang
         const start = !tows.some(m => m.on) && (this.pace < 14 || this.thrown > .9), pivot = Math.abs(turn(aim - heading)) > .9; // baru berangkat, atau berputar di tempat: tidak menunggu ketukan
         if (start || pivot) { if (tows.some(m => m.grip && along(m) > long * .6)) return; if (start) this.phase += turn(due - this.phase); }
         else { const late = turn(this.phase - due); if (late < 0 || late > 1.4 || this.thrown < .5 * TAU / Math.max(1, spin)) return; }
@@ -229,7 +233,7 @@ export class Symbiote {
         for (const q of tows) q.idle = q.on ? 0 : (q.idle ?? 0) + 1;
         if (!m) return;
         const a = heading + clamp(turn(aim - heading), -.95, .95) + m.home, lead = this.pace * go;
-        Object.assign(m, {on: true, grip: false, k: 0, time: go, held: 0, idle: 0, fx: clamp(h.x + Math.cos(a) * long + c * lead, b.x + 6, b.x + b.width - 6), fy: clamp(h.y + Math.sin(a) * long + s * lead, b.y + 6, b.y + b.height - 6)});
+        Object.assign(m, {on: true, grip: false, sway: (this.rand() < .5 ? -1 : 1) * (.6 + .6 * this.rand()), k: 0, time: go, held: 0, idle: 0, fx: clamp(h.x + Math.cos(a) * long + c * lead, b.x + 6, b.x + b.width - 6), fy: clamp(h.y + Math.sin(a) * long + s * lead, b.y + 6, b.y + b.height - 6)});
         if (Math.hypot(m.x - h.x, m.y - h.y) > 40) { m.x = h.x; m.y = h.y; } // sudah lama terserap: keluar dari kepala
         m.ox = m.x; m.oy = m.y;
     }
@@ -253,7 +257,11 @@ export class Symbiote {
         // Selama di luar ia sesekali mendatangi jendela yang sedang dipakai; waktu pulangnya menunggu ia selesai.
         const able = this.mode === 'roam' && idle && !this.sleeping && this.flinch <= 0 && this.rage <= 0;
         if (this.act && (!able || this.act.over)) this._leave(able ? 1.5 + 2.5 * rand() : 4);
-        else if (able && !this.act && (this.next -= dt) <= 0 && this.settled) this.act = new Visit(world, core, this.lastAct, rand, this.quiet ? this.caret : null);
+        else if (able && !this.act && (this.next -= dt) <= 0 && this.settled) {
+            const {id} = focused(world), wall = !this.quiet && id !== 'screen' && this.called === id && rand() < .28; // batas layar baru dituju setelah jendela yang dipakai didatangi
+            this.act = new Visit(world, core, this.lastAct, rand, this.quiet ? this.caret : null, wall);
+            this.called = id;
+        }
         if (idle && !this.sleeping && !this.act) this.left -= dt;
         const away = this.lair ? Math.hypot(this.lair[0] - core.x, this.lair[1] - core.y) : 0;
         if (this.mode === 'roam') { if (this.left <= 0 && idle) this.mode = 'home'; }
@@ -331,7 +339,8 @@ export class Symbiote {
             const off = turn(aim - this.heading), tight = Math.max(16, Math.min(this.quick ? 32 : 58, d * .45));
             const climb = 1 + .28 * Math.sin(this.heading); // memanjat lebih berat daripada turun
             want = top * climb * Math.min(1, (d + 12) / 50) * (.55 + .45 * Math.max(0, Math.cos(off))) * Math.max(.2, 1 - slip / 60) * (1 - (this.quick ? .15 : .3) * Math.abs(this.bend)); // mengerem di tikungan
-            want = this.tug > .05 ? want * (.75 + .5 * this.tug) : Math.min(want, Math.max(16, this.pace * .9)); // tanpa tentakel depan yang menempel ia hanya meluncur
+            want = this.tug > .05 ? want * (.66 + .66 * this.tug) : Math.min(want, Math.max(16, this.pace * .9)); // tanpa tentakel depan yang menempel ia hanya meluncur
+            want *= this.touch.drag; // tertahan sebentar di tepi jendela
             this.bend += (clamp(off * 2.2, -1, 1) - this.bend) * Math.min(1, dt * 7); // berbelok pun ada awalannya
             this.heading += this.bend * (this.pace + (Math.abs(off) > 1.2 ? 34 : 10)) / tight * dt; // berbalik arah: kepalanya memutar di tempat
         }
@@ -372,6 +381,10 @@ export class Symbiote {
         const ex = eye ? eye[0] - core.x : 0, ey = eye ? eye[1] - core.y : 0, el = Math.hypot(ex, ey) || 1, lean = eye ? 17 * Math.min(1, el / 70) * (1 - .6 * swell) : 0, soft = 1 - Math.exp(-dt * 6);
         this.gaze[0] += (ex / el * lean - this.gaze[0]) * soft; this.gaze[1] += (ey / el * lean - this.gaze[1]) * soft;
         for (const [i, k] of [[0, 1], [1, .55], [2, .15]]) { rest[i].x += this.gaze[0] * k; rest[i].y += this.gaze[1] * k; }
+        // Bobotnya berpindah ke sisi tentakel yang sedang menarik; dadanya duluan, pinggulnya membalas, jadi badannya melenggok bergantian kiri dan kanan.
+        let to = 0; for (const m of this.tows) if (m.grip && !loose) to += Math.sign(m.home) * Math.min(1, m.held / .12);
+        this.waver += ((clamp(to, -1, 1) * swell - this.weave) * 34 - this.waver * 8) * dt; this.weave += this.waver * dt;
+        [.35, .9, .7, .05, -.6, -1].forEach((k, i) => { const a = rest[Math.max(0, i - 1)], b = rest[Math.min(5, i + 1)], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, m = 6.5 * k * this.weave; rest[i].x += -(a.y - b.y) / d * m; rest[i].y += (a.x - b.x) / d * m; });
         const old = this.last;
         rest.forEach((p, i) => { // kecepatan tiap ruas di jalurnya, supaya ekor tidak tertinggal dan memotong tikungan
             p.vx = old && !this.grab ? clamp((p.x - old[i].x) / dt, -450, 450) : core.vx; p.vy = old && !this.grab ? clamp((p.y - old[i].y) / dt, -450, 450) : core.vy;

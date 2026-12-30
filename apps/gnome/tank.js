@@ -107,14 +107,15 @@ export const Tank = GObject.registerClass({
         const {_veno: v} = this, bounds = this._view;
         if (dt) {
             v.left = 60; // di sini ia tidak membuat sarang
-            if (this._watcher.on) { this._speak(this._watcher.step(dt)); if (!v.bond.busy) { this.feel(this._watcher.mood, 1); this._watcher.act(v, bounds, dt); } }
+            if (this._watcher.on) { this._speak(this._watcher.step(dt)); if (!v.bond.busy) this.feel(this._watcher.mood, 1); }
+            if (this._watcher.showing) this._watcher.act(v, bounds, dt);
             const t = dt * this._settings.get_double('body-speed');
             v.watching = this._watcher.on;
             v.step(t, {pointer: this._pointer, rects: [], bounds, startle: this._settings.get_boolean('startle'), social: this._settings.get_boolean('social')});
             this._reach.step(t, v); this._mass.step(t, this._reach.drawn);
         }
         if (v.news) { this._tell(v.news); v.news = null; }
-        const mood = MOODS[v.mood.name] ?? 'tenang';
+        const mood = this._watcher.on && this._watcher.stage === 'pikir' ? 'berpikir' : MOODS[v.mood.name] ?? 'tenang';
         if (mood !== this._mood) { this._mood = mood; this.notify('mood'); }
         const core = v.spine[2], still = Math.hypot(core.vx, core.vy) < 6 && !v.grab && !this._reach.arms.length && !v.lively;
         if (blind || this._skip++ % (still ? 2 : 1)) return;

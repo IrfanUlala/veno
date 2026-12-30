@@ -5,6 +5,7 @@ import {Reach} from '../preview/reach.js';
 import {draw} from '../preview/mass-draw.js';
 import {BODY} from '../preview/mood.js';
 import {Watcher} from '../preview/watcher.js';
+import {PROPS} from '../preview/props.js';
 import {lines, LANGS} from '../preview/lines.js';
 const DT = .04, bounds = {x: 0, y: 32, width: 1366, height: 736};
 let seed = 11, count = 0;
@@ -31,13 +32,23 @@ const make = (x = 683, y = 400) => {
     return w;
 };
 
-// Menirukan tahap pekerjaan: ada gerakannya, tidak menumpuk, tetap di layar, dan berhenti bersama tugasnya.
-for (const [stage, arms] of [['pikir', false], ['jawab', true], ['baca', true], ['cari', true], ['tulis', true], ['perintah', true], ['ringkas', true], ['izin', false], ['entah', false]]) for (const x of [60, 683, 1300]) {
-    const w = make(x, 400), k = new Watcher(rand); let seen = 0;
-    k.start(); k.stage = stage;
-    w.go(12, () => { k.step(DT); w.v.watching = true; w.v.mood.feel(k.mood, 1); k.act(w.v, bounds, DT); for (const q of w.r.arms) if (q.tag === 'tiru') { seen++; const [ax, ay] = q.at(); if (!(ax >= 8 && ax <= 1358 && ay >= 40 && ay <= 760)) throw new Error(`${stage} keluar layar`); } });
-    ok(seen > 0 === arms, `gerakan ${stage}: ${seen}`); ok(lines('id', stage === 'jawab' ? 'tulis' : 'pikir').length > 0, 'ucapannya ada');
-    k.stop(); w.go(4); seen = 0; w.go(4, () => { k.act(w.v, bounds, DT); seen += w.r.arms.filter(q => q.tag === 'tiru').length; }); ok(!seen, `${stage} berhenti`);
+// Tiap tahap punya bendanya sendiri: terbentuk, tetap di layar, bertahan selama tahapnya, dan berhenti bersama tugasnya dengan ceklis atau silang.
+const inside = p => p.x > -2 && p.x < 1368 && p.y > 30 && p.y < 770, held = w => w.r.arms.filter(q => q.tag === 'benda' && q.phase === 'hold');
+for (const [n, stage] of ['pikir', 'baca', 'cari', 'tulis', 'perintah', 'jawab', 'ringkas', 'izin', 'entah'].entries()) for (const [x, y] of [[60, 80], [683, 400], [1300, 720]]) {
+    const w = make(x, y), k = new Watcher(rand), good = n % 2 === 0; let on = 0, all = 0, out = 0, drawn = 0, move = 0, from = null;
+    k.start(); k.stage = stage; const each = () => { k.step(DT); w.v.watching = k.on; if (k.on) w.v.mood.feel(k.mood, 1); if (k.showing) k.act(w.v, bounds, DT); };
+    w.go(3, each); from = [w.v.x, w.v.y];
+    w.go(9, () => { each(); all++; const a = held(w); if (!a.length) return; on++; for (const q of a) for (const p of q.p) if (!inside(p)) out++; if (all % 25 === 0) { const e = a.find(q => q.extra).extra(); if (e.on === 1 && draw(w.m, w.r, bounds).width > 60) drawn++; } });
+    move = Math.hypot(w.v.x - from[0], w.v.y - from[1]);
+    if (stage === 'entah') { ok(!on, 'tahap yang tidak dikenal diperagakan'); continue; }
+    ok(on > all * .9, `${stage} terputus-putus: ${on}/${all}`); ok(drawn > 5, `${stage} tidak tergambar`); ok(out < on * .15, `${stage} keluar layar: ${out}/${on}`); ok(move < 60, `${stage} sambil berjalan: ${move}`);
+    k.stop(good); let sign = 0; const seen = new Set(); w.go(3, () => { each(); if (k.prop) seen.add(k.prop.name); sign += held(w).length ? 1 : 0; }); ok(sign > 30 && seen.has(good ? 'selesai' : 'gagal') && !seen.has(good ? 'gagal' : 'selesai'), `tanda akhir ${stage}: ${[...seen]} ${sign}`);
+    w.go(3, each); ok(!k.showing && !w.r.arms.some(q => q.tag === 'benda'), `${stage} masih tertinggal`);
+}
+// Semua benda sah di setiap saat, di atas maupun di bawah badan, dalam keempat bahasa.
+for (const [name, f] of Object.entries(PROPS)) for (const dn of [1, -1]) for (const lang of Object.keys(LANGS)) for (let t = 0; t < 12; t += .13) {
+    const {w, h, arms, fill, ink} = f(t, dn, {lang}); ok(w > 20 && h > 20 && arms.length > 0 && arms.length < 3, `${name}: ukurannya`);
+    if (![...arms.map(a => a.p), ...fill, ...ink.map(l => l.p)].every(p => p.length && p.every(([x, y]) => Math.abs(x) < 175 && Math.abs(y) < 160)) || !ink.every(l => l.r >= 0)) throw new Error(`${name}: titik yang rusak pada ${t}`);
 }
 
 // Bepergian: menghimpun badan dulu, sampai di tujuan, tanpa hentakan, dan perjalanan jauh kadang memakai belalai.
@@ -81,7 +92,7 @@ for (const name of Object.keys(BODY)) {
 
 // Diusap pelan: tidak ada tanggapan khusus, apalagi belalai atau ucapan. Digulir: kegelian.
 {
-    const w = make(400, 300); w.stroke(6); ok(!w.said.length && !w.r.arms.length, `usapan masih ditanggapi: ${w.said}`);
+    const w = make(400, 300); w.stroke(6); ok(!w.said.length && !w.r.arms.some(q => q.tag !== 'tepi'), `usapan masih ditanggapi: ${w.said}`);
     const s = make(); s.v.sleeping = true; s.go(1); s.stroke(2); ok(s.v.sleeping && !s.said.length, 'usapan membangunkannya');
     const g = make(); g.v.bond.tickle(g.v); g.go(.3); ok(g.v.mood.name === 'geli' && g.said.includes('geli'), 'digelitik'); g.go(3); ok(g.v.mood.name !== 'geli', 'geli terus');
 }
@@ -99,14 +110,14 @@ const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w
 
 // Dikitari penunjuk: mengejar dan menepuk, lalu selesai sendiri.
 {
-    let caught = 0;
+    let caught = 0, refused = 0;
     for (let k = 0; k < 6; k++) {
-        const w = make(); w.circle(4); ok(w.said.includes('main'), 'tidak mau diajak main');
+        const w = make(); w.circle(4); if (!w.said.includes('main')) { ok(++refused < 2, 'tidak mau diajak main'); continue; } // sesekali perhatiannya teralih
         const from = Math.hypot(w.pointer[0] - w.v.x, w.pointer[1] - w.v.y); w.go(4); caught += w.v.bond.caught;
         ok(Math.hypot(w.pointer[0] - w.v.x, w.pointer[1] - w.v.y) < Math.max(150, from), 'tidak mengejar');
         w.go(8); ok(w.v.bond.play === 0, 'tidak berhenti bermain');
     }
-    ok(caught >= 6, `jarang menangkap: ${caught}`);
+    ok(caught >= 5, `jarang menangkap: ${caught}`);
     const t = make(); t.go(.1); let a = 0; t.go(5, () => { t.v.type(300, 300); a += .25; t.pointer = [t.v.x + 165 * Math.cos(a), t.v.y + 165 * Math.sin(a)]; }); ok(!t.said.includes('main'), 'mengajak main saat pengguna mengetik');
     const o = make(); o.more = {social: false, startle: false}; o.circle(4); o.stroke(3); o.v.bond.greet(o.v, 'kembali'); o.go(1); ok(!o.said.length && !o.r.arms.some(q => ['tepuk', 'colek'].includes(q.tag)), `tetap bermain padahal dimatikan: ${o.said} ${o.r.arms.map(q => q.tag)}`);
 }
@@ -123,12 +134,12 @@ const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w
 }
 for (const lang of Object.keys(LANGS)) if (lang !== 'ikut') for (const voice of ['kita', 'ramah'])
     for (const key of ['geli', 'merajuk', 'main', 'kena', 'colek', 'kembali', 'pagi', 'malam', 'istirahat']) ok(lines(lang, key, voice).length, `ucapan ${key} (${lang}, ${voice}) kosong`);
-// Alat yang selesai dalam sekejap tetap ditirukan sekali, lalu berhenti.
-for (const [stage, arms] of [['baca', true], ['cari', true], ['perintah', true], ['layar', false]]) {
-    const w = make(), k = new Watcher(rand); let seen = 0, late = 0;
+// Alat yang selesai dalam sekejap tetap diperagakan sekali, lalu kembali ke tahapnya. Berpikir tanpa celetukan dan tidak berubah bosan.
+for (const stage of ['baca', 'perintah', 'jawab']) {
+    const w = make(), k = new Watcher(rand), seen = [], moods = new Set();
     k.start(); k.step(DT); k.stage = stage; k.step(DT); k.stage = 'pikir';
-    w.go(14, t => { k.step(DT); k.act(w.v, bounds, DT, 2.5); const n = w.r.arms.filter(q => q.tag === 'tiru').length; seen += n; if (t > 9) late += n; });
-    ok(seen > 0 === arms, `${stage} sekejap: ${seen}`); ok(!late, `${stage} sekejap berhenti`);
+    w.go(20, t => { ok(k.step(DT) === null, 'berceletuk sambil berpikir'); if (t > 1) moods.add(k.mood); k.act(w.v, bounds, DT); if (k.prop && seen.at(-1) !== k.prop.name) seen.push(k.prop.name); });
+    ok(seen.join() === `${stage},pikir`, `${stage} sekejap: ${seen}`); ok([...moods].join() === 'penasaran', `suasananya berganti: ${[...moods]}`);
 }
 
 // Selama agent bekerja ia keluar dari sarangnya dan tetap di luar; sesudahnya ia pulang.

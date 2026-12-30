@@ -29,6 +29,9 @@ const TRY = {
 // Karakter yang bisa menyamarkan isi perintah diperlihatkan sebagai kodenya.
 const reveal = s => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
+// Pesan terakhir memang minta sesuatu dibukakan, dan itu langkah penutupnya: biarkan pengguna di sana.
+const goal = chat => { const turn = chat.messages.slice(chat.messages.findLastIndex(m => m.role === 'user' && !m.auto) + 1); return ['buka_aplikasi', 'buka_web', 'fokus_jendela', 'pindah_workspace'].includes(turn.findLast(m => m.calls?.length)?.calls.at(-1).name); };
+
 export class ChatPage {
     // app: VenoWindow
     constructor(app, mode = 'chat') {
@@ -494,6 +497,7 @@ export class ChatPage {
         this._state(t, state);
         save();
         if (to && ok && !chat.gone) { this.move(t, to, true); return; }
+        if (!chat.gone && !app.win.is_active && !app.agent.hand && !goal(chat) && await app.desktop.back?.()) { app.go(this.mode); this.show(t); }
         if (away() && !chat.gone) app.toast(`${{selesai: 'Selesai', sebagian: 'Belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Berhenti'}: ${name()}`, 'Buka', () => { app.go(this.mode); this.show(t); });
         if (!chat.gone) app.finished(this.mode, state, plain(answer), {id: chat.id, title: this.threads.all.length > 1 ? name() : ''});
     }

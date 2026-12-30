@@ -30,8 +30,11 @@ export class Desktop {
     }
     async act(action, cancel) { const [ok, text] = await this._call('Do', new GLib.Variant('(s)', [JSON.stringify(action)]), cancel); return {ok, text}; }
     async windows() { return JSON.parse((await this._call('Windows'))[0]); }
-    // Peramban bawaan tidak butuh tubuh Veno, jadi selalu bisa dibuka.
-    async openUrl(url) { await Gio.AppInfo.launch_default_for_uri_async(url, this.context?.() ?? null, null); }
+    // Lewat tentakelnya bila tubuhnya ada. Bila tidak ada, dihentikan, atau versinya lama, peramban bawaan tetap dibuka langsung.
+    async openUrl(url) {
+        if (this.alive) try { if ((await this.act({type: 'url', url})).ok) return; } catch (e) { logError(e, 'Veno'); }
+        await Gio.AppInfo.launch_default_for_uri_async(url, this.context?.() ?? null, null);
+    }
 
     // Isi sebuah jendela. Hasil: {ok, text} bila gagal, atau {ok, id, title, isi, sisa, muat, image?, shot?}
     // image: potret yang memang perlu dikirim ke otak. shot: potret yang tersedia bila ternyata diperlukan. part: bagian yang diperbesar.
@@ -64,6 +67,8 @@ export class Desktop {
     stage(name) { if (this.alive) this._call('Stage', new GLib.Variant('(s)', [name])).catch(() => {}); }
     asked() { this._tell('Asked', null); }
     done() { this._tell('Done', null); } // mouse pengguna dikembalikan
+    // Tentakel membawa jendela Veno ke depan lagi, bila Veno sendiri yang tadi pindah ke aplikasi lain. Hasil: jadi kembali atau tidak.
+    async back() { if (!this.alive) return false; try { return (await this._call('Back'))[0]; } catch { return false; } }
 }
 
 // Untuk contoh tampilan dan tes.
@@ -85,4 +90,5 @@ export class FakeDesktop {
     stage(name) { this.log.push({stage: name}); }
     asked() {}
     done() { this.log.push({done: true}); }
+    async back() { return this.returns ?? false; }
 }

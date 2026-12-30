@@ -15,9 +15,10 @@ export const focused = w => w.rects.find(r => r.width >= 160 && r.height >= 120)
 const lookup = (w, id) => id === 'screen' ? {id, x: w.bounds.x, y: w.bounds.y, width: w.bounds.width, height: w.bounds.height} : w.rects.find(r => r.id === id && r.width > 0 && r.height > 0);
 
 export class Visit {
-    constructor(world, core, last, rand, caret = null) { // caret: letak ketikan; selama mengetik ia hanya menempel diam
-        const r = focused(world), kinds = caret ? ['tempel'] : pickable(world.kinds, last);
-        Object.assign(this, {rand, id: r.id, rect: {...r}, kind: kinds[Math.floor(rand() * kinds.length)], phase: 'datang', age: 0, left: 6 + 5 * rand(), beat: .6, dir: rand() < .5 ? -1 : 1, over: false});
+    // caret: letak ketikan; selama mengetik ia hanya menempel diam. wall: mendatangi batas layar, bukan jendelanya.
+    constructor(world, core, last, rand, caret = null, wall = false) {
+        const r = wall ? lookup(world, 'screen') : focused(world), kinds = caret ? ['tempel'] : pickable(world.kinds, last);
+        Object.assign(this, {rand, wander: wall, id: r.id, rect: {...r}, kind: kinds[Math.floor(rand() * kinds.length)], phase: 'datang', age: 0, left: 6 + 5 * rand(), beat: .6, dir: rand() < .5 ? -1 : 1, over: false});
         this._place(world, core, caret);
     }
 
@@ -55,7 +56,7 @@ export class Visit {
         if (!now) return null;
         const [ax, ay] = edge(this.rect, this.side, this.u), [bx, by] = edge(now, this.side, this.u);
         this.rect = {...now};
-        if (settled && focused(world).id !== this.id) { // yang fokus sudah berganti dan menetap
+        if (settled && !this.wander && focused(world).id !== this.id) { // yang fokus sudah berganti dan menetap
             if (this.attached) this.left = Math.min(this.left, 1.2); else this.over = true;
         }
         return this.attached && Math.hypot(bx - ax, by - ay) > THROW ? null : [bx - ax, by - ay];
