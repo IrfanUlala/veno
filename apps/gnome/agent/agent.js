@@ -7,11 +7,12 @@ import {ask} from './brains.js';
 import {can as canMove, desk} from './project.js';
 import {ROOM, carried, fullness, trim} from './chats.js';
 import {askClaude} from './claude.js';
+import {present} from './files.js';
 import {cancelled, tooLong, transient} from './http.js';
 import {computerGuide, pathGuide} from './guide.js';
 import {follow, peeks, sleep} from './run.js';
 import {reason} from './health.js';
-import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, asks, nudge, open, planText, prove, short, trails} from './loop.js';
+import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, asks, building, doubt, nudge, open, planText, prove, short, trails} from './loop.js';
 import {PROMPT, corrects} from './lessons.js';
 import * as snap from './snap.js';
 import {LOUD, describe, prepare, shown, use} from './tools.js';
@@ -118,7 +119,7 @@ export function sections({settings, store, skills, mode, folder, copied = null, 
         alive ? '' : 'Tubuhmu di desktop sedang tidak aktif, jadi alat yang menyentuh aplikasi, jendela, workspace, dan tubuh akan gagal. Mencari dan membaca web tetap bisa.',
         on.length ? `Skill yang aktif${on.length > 30 ? `: ${on.length} buah. Cari dengan "cari_skill".` : `:\n${on.map(s => `- ${s.id}: ${s.about.slice(0, 180)}`).join('\n')}`}\nBaca skill dengan "pakai_skill" sebelum mengerjakan tugas yang cocok.` : '',
         mode === 'work' ? `Kamu sedang dalam mode tugas di folder ${folder}. Hanya itu folder kerjamu, walau lingkunganmu menyebut folder lain. Cara kerja untuk kode:
-1. Baca dulu berkas yang terkait beserta petunjuk dan tesnya. Sebelum mengubah sebuah fungsi, cari siapa saja yang memakainya dengan "cari_teks", supaya yang lain tidak ikut berubah.
+1. Baca dulu berkas yang terkait beserta petunjuk dan tesnya. Sebelum mengubah sebuah fungsi, cari siapa saja yang memakainya dengan "cari_teks", supaya yang lain tidak ikut berubah. Untuk contoh dari proyek lain, cari dulu bagian yang akan ditiru dan baca itu saja, lalu mulai menulis; semua yang dibaca dikirim ulang di setiap putaran.
 2. Untuk memperbaiki kesalahan, jalankan dulu yang gagal, lalu perbaiki penyebabnya, bukan gejalanya. Jangan mengubah tes hanya supaya lolos.
 3. Ubah seperlunya saja dan ikuti gaya kode yang sudah ada.
 4. Setelah mengubah kode, periksa sebesar perubahannya. Menambah pilihan, teks, warna, atau gaya: cukup satu pemeriksaan singkat dan tes yang menyentuh berkas itu. Mengubah logika: jalankan tes yang terkait, dan coba kasus batas: kosong, nol, negatif, tepat di batasnya, dan di luar jangkauan. Jalankan seluruh tes hanya bila perubahannya menyentuh bagian yang dipakai di mana-mana, atau bila diminta. Tes yang gagal di bagian yang tidak kamu sentuh cukup disebut satu kalimat; jangan ditelusuri, jangan dibandingkan dengan kode lama, dan jangan jadikan alasan untuk bertanya. Bila perintah atau petunjuk menyebut beberapa hal, periksa satu per satu. Bila tes yang kamu tulis sendiri gagal, baca ulang kalimat permintaannya sebelum memutuskan mana yang salah, tesnya atau kodenya.
@@ -211,7 +212,8 @@ export class Agent {
         chat.pick = pick;
         const full = this._count();
         if (full) throw new Error(full);
-        const work = {plan: chat.plan ?? null, touched: false, strict: false, nudged: false, rounds: 0, use: {}, guard: new Guard(), queue: []}, name = `${p.id} ${this._model(p, chat.mode, pick)}`, t0 = GLib.get_monotonic_time();
+        if (chat.mode === 'work' && chat.plan) chat.plan = doubt(chat.plan, present(chat.folder));
+        const work = {plan: chat.plan ?? null, before: chat.jejak?.length, touched: false, strict: false, nudged: false, rounds: 0, use: {}, guard: new Guard(), queue: []}, name = `${p.id} ${this._model(p, chat.mode, pick)}`, t0 = GLib.get_monotonic_time();
         const broken = this._broken(chat), {activity} = app;
         mend(chat.messages);
         const turn = [{role: 'user', text, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
@@ -231,10 +233,11 @@ export class Agent {
         let touched = false;
         const seen = new Set(), fixed = new Set(), log = []; // yang tidak bisa dikembalikan, dan jalannya pekerjaan untuk bahan pelajaran
         const push = m => { turn.push(m); chat.messages.push(m); ui.saved?.(); };
-        const round = () => { work.rounds++; ui.round(); };
+        const round = () => { work.rounds++; if (chat.mode === 'work') work.guard.turn(); ui.round(); };
         const runTool = async (name, args) => {
             let r, why;
             ({name, args, why} = prepare(name, args, ctx));
+            work.guard.building = work.touched && building(work.plan);
             const stuck = why ?? work.guard.before(name, args);
             try {
                 cancel.set_error_if_cancelled();

@@ -723,3 +723,12 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Potret berulang:** halaman utuh butuh lima potongan, sedangkan yang dibawa hanya empat, jadi yang pertama dipotret lagi. Kini enam.
 - **Gulir:** kotak terminal punya cacat yang sama dengan obrolan; keduanya memakai `follow`.
 - **Belum dicoba:** alur yang sama dengan model sungguhan.
+
+## 40. Mengaku selesai tanpa menulis, dan terlalu lama membaca (2026-12-30)
+
+**Temuan pengguna:** sesi veno-website memakai 1,5 juta token masuk dalam 29 putaran, tetapi pekerjaannya belum jadi.
+
+- **Penyebab:** rencana hanya memeriksa bahwa "bukti" terisi, jadi `src/components/veno.tsx` yang tidak pernah dibuat bisa ditandai selesai. Penjaga putaran hanya mengenali layar yang berulang, bukan membaca kode terus-menerus. "Next.js" juga terbaca sebagai "next" dan memicu putaran tambahan.
+- **Bukti diperiksa (`checkPlan`):** berkas yang disebut harus ada, dan langkah membuat atau mengubah tidak bisa selesai sebelum ada yang ditulis. Rencana lama dengan bukti palsu dibuka lagi saat pesan berikutnya dikirim (`doubt`).
+- **Batas membaca (`Guard.turn`):** diperingatkan pada putaran ke-8 tanpa menulis atau menguji. Bila rencananya memang membuat sesuatu, membaca ditahan sesudah putaran ke-15 sampai ada yang ditulis; berkas proyek yang belum pernah dibaca tetap boleh. Tiga kali memaksa: diminta menutup dengan laporan. Tugas yang hanya memeriksa tidak ditahan.
+- **Uji:** langkah sesi aslinya diputar ulang lewat penjaga baru. **Belum dicoba** dengan model sungguhan.

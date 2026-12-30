@@ -404,7 +404,7 @@ async function perform(name, args, ctx) {
     case 'rencana': {
         const {work} = ctx;
         if (!work) return no('Rencana tidak bisa dipakai di sini.');
-        const r = checkPlan(args.langkah, work.plan, {worked: work.guard.worked, strict: work.strict});
+        const r = checkPlan(args.langkah, work.plan, {worked: work.guard.worked, strict: work.strict, ...ctx.mode === 'work' ? {wrote: work.guard.wrote || !!work.before, there: files.present(ctx.folder)} : {}});
         if (r.why) return no(r.why);
         Object.assign(work, {plan: r.plan, touched: true, strict: true});
         return yes(`Tercatat.\n${planText(r.plan)}`);

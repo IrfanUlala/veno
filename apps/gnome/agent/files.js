@@ -7,6 +7,8 @@ import {local} from './project.js';
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_utf8_finish');
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const exists = p => GLib.file_test(p, GLib.FileTest.EXISTS) || GLib.file_test(p, GLib.FileTest.IS_SYMLINK);
+// Pemeriksa keberadaan berkas menurut letak yang ditulis modelnya: relatif terhadap folder kerja, mutlak, atau dari rumah.
+export const present = folder => p => exists(p.startsWith('~/') ? `${GLib.get_home_dir()}${p.slice(1)}` : p.startsWith('/') ? p : `${folder}/${p}`);
 const file = p => Gio.File.new_for_path(p);
 
 export const tools = ctx => !local(ctx) ? [] : [

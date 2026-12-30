@@ -12,9 +12,21 @@ const EYES = /^(lihat_jendela|gulir|tekan|perbesar|beruntun)$/, HANDS = /^(klik|
 export const open = plan => (plan ?? []).filter(s => s.status === 'belum' || s.status === 'jalan');
 export const planText = plan => plan.map((s, i) => `${i + 1}. [${s.status}] ${s.isi}${s.bukti ? ` (${s.status === 'batal' ? 'alasan' : 'bukti'}: ${s.bukti})` : ''}`).join('\n');
 
+// Langkah yang hasilnya berkas, bukan bacaan atau laporan.
+const BUILD = /^(buat|bikin|tambah(kan)?|ubah|perbaiki|pasang|tulis|ganti|hapus|implementasi(kan)?|terapkan|rapikan|pindah(kan)?|sambungkan|create|add|implement|fix|write|update)\b/i, WORDS = /\b(laporan|ringkasan|rangkuman|daftar|rencana|usulan|penjelasan|analisis|report|summary|plan)\b/i;
+const makes = s => BUILD.test(s.isi) && !WORDS.test(s.isi);
+export const building = plan => open(plan).some(makes);
+// Berkas yang disebut sebagai bukti, hanya yang ditulis beserta foldernya. Alamat web dan /tmp (selalu dikosongkan) tidak dihitung.
+const GONE = /\b(hapus|dihapus|buang|dibuang|pindah\w*|dipindah\w*|ganti nama|tidak ada|belum ada|removed?|deleted?|renamed?)\b/i;
+const named = text => (text.replace(/https?:\S+/g, ' ').match(/(?:~\/|\.{1,2}\/|\/)?(?:[\w.@()[\]-]+\/)+[\w.@()[\]-]*\.[a-z][a-z0-9]{0,5}\b/gi) ?? []).filter(p => !p.startsWith('/tmp/') && !/^[^/.][^/]*\.\w+\//.test(p));
+const missing = (s, there) => GONE.test(`${s.isi} ${s.bukti}`) ? [] : named(s.bukti).filter(p => !there(p));
+// Rencana lama yang mengaku selesai padahal berkasnya tidak ada: dibuka lagi, supaya pesan berikutnya tidak melanjutkan dari hal yang tidak pernah terjadi.
+export const doubt = (plan, there) => plan?.map(s => s.status === 'selesai' && missing(s, there).length ? {...s, status: 'belum', bukti: ''} : s) ?? null;
+
 // Pemeriksaan daftar langkah dari model. worked: sudah ada alat yang berhasil di giliran ini. Hasil: {plan} atau {why}.
+// wrote: sudah ada yang diubah. there(letak): berkasnya ada atau tidak.
 // strict: rencananya dibuat di giliran ini, jadi langkahnya tidak boleh hilang diam-diam.
-export function checkPlan(raw, old, {worked = false, strict = false} = {}) {
+export function checkPlan(raw, old, {worked = false, strict = false, wrote = true, there = () => true} = {}) {
     let list = raw;
     if (typeof list === 'string') try { list = JSON.parse(list); } catch { /* ditolak di bawah */ }
     if (!Array.isArray(list) || !list.length || list.length > 7) return {why: '"langkah" harus daftar berisi 1 sampai 7 langkah.'};
@@ -26,6 +38,9 @@ export function checkPlan(raw, old, {worked = false, strict = false} = {}) {
         if (s.status !== 'selesai' || was.has(s.isi)) continue;
         if (!s.bukti) return {why: `Langkah ${i + 1} belum punya bukti. Periksa hasilnya dulu, lalu tulis apa yang kamu lihat di "bukti".`};
         if (!worked) return {why: `Langkah ${i + 1} belum bisa selesai: belum ada alat yang berhasil dijalankan di giliran ini.`};
+        const lack = missing(s, there);
+        if (lack.length) return {why: `Langkah ${i + 1} belum selesai: ${lack.join(', ')} tidak ada. Buat dulu berkasnya dengan "tulis_berkas", atau tulis letaknya lengkap dari folder kerja bila salah sebut.`};
+        if (!wrote && makes(s)) return {why: `Langkah ${i + 1} belum selesai: belum ada satu berkas pun yang kamu ubah. Kerjakan dulu, baru tandai selesai.`};
     }
     const lost = strict ? open(old).filter(s => !plan.some(q => q.isi === s.isi)) : [];
     if (lost.length) return {why: `Langkah ini hilang dari daftar: ${lost.map(s => `"${s.isi}"`).join(', ')}. Cantumkan lagi dengan kalimat yang sama, atau tandai "batal" beserta alasannya.`};
@@ -36,7 +51,7 @@ export function checkPlan(raw, old, {worked = false, strict = false} = {}) {
 export const asks = text => /\?(\s|$|[*_)"”])/.test(text.replace(/```[\s\S]*?(```|$)|`[^`]*`|https?:\S+/g, '').trim().slice(-400));
 
 // Menyebut pekerjaan berikutnya lalu berhenti: tanda giliran yang putus sebelum waktunya. Salah duga hanya berbiaya satu putaran.
-export const trails = text => /\b(berikutnya|selanjutnya|lanjut ke|(saya|aku|kita) (akan|lanjutkan)|sekarang (saya|aku|kita)|next|i'?ll|i will|let me)\b/i.test(text.replace(/```[\s\S]*?(```|$)/g, '').trim().slice(-300));
+export const trails = text => /\b(berikutnya|selanjutnya|lanjut ke|(saya|aku|kita) (akan|lanjutkan)|sekarang (saya|aku|kita)|next(?!\.?js|[-/.]\w|\s+(dev|build|start|lint)\b)|i'?ll|i will|let me)\b/i.test(text.replace(/```[\s\S]*?(```|$)/g, '').trim().slice(-300));
 const MORE = /\b(ketik|tulis|balas|kirim|bilang|say|type|reply)\s+["“'*`]*(lanjut|continue)/i; // modelnya sendiri mengaku masih ada sisa
 export const PUSH_ON = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Jawabanmu menyebut pekerjaan berikutnya, tetapi giliranmu berakhir. Bila itu masih bagian dari permintaan pengguna, kerjakan sekarang sampai tuntas. Bila semuanya memang sudah selesai, cukup tutup dengan laporan singkat.';
 
@@ -50,6 +65,13 @@ const BROKE = /^FAILED\b|^FAIL\b|^--- FAIL|^not ok \d|test result: FAILED|\b[1-9
 const LOOKS = /^\s*(cd\s+\S+\s*(&&|;)\s*)?(ls|cat|git|grep|rg|find|head|tail|wc|echo|pwd|tree|diff|stat|file|mkdir|which|sed|awk|cp|mv|touch|rm)\b/;
 const looking = cmd => cmd.split(/&&|\|\||;|\n/).every(p => !p.trim() || LOOKS.test(p) || /^\s*cd\s/.test(p));
 
+// Sama, tetapi perintah yang menulis berkas tidak dianggap melihat-lihat.
+const WRITES = />|\btee\b|\b(sed|perl)\s+(-\w+\s+)*-\w*i|\b(cp|mv|touch|mkdir|rm)\s|\bgit\s+(add|commit|checkout|switch|restore|merge|rebase|apply|stash|rm|mv|reset|revert|cherry-pick|init|clone|pull)\b/;
+const browsing = cmd => { const q = cmd.replace(/\\["']/g, '').replace(/"[^"]*"|'[^']*'/g, 'x').replace(/\d?>{1,2}\s*(&\d|\/dev\/null)/g, ''); return looking(q) && !WRITES.test(q); };
+const IDLE = 8, FULL = 15; // putaran membaca berturut-turut tanpa mengubah atau menjalankan apa pun: diperingatkan, lalu ditahan
+const STILL = /_latar$|^(buka|lihat|fokus|pindah_workspace|tubuh)/; // berbuat sesuatu, tetapi tidak menghasilkan berkas
+const FREE = /^(rencana|alat_lain|ingat|lupakan|lapor_kurang)$/;
+
 // Gambar yang bisa dilihat lewat "baca_berkas", dan baris keluaran yang menyebut gambar baru saja dibuat.
 export const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i;
 const MADE = /\b(saved?|wrote|written|rendered|created|generated|tersimpan|disimpan|dibuat)\b.*?([^\s"'`:]+\.(?:png|jpe?g|webp))\b/i;
@@ -60,21 +82,29 @@ export const prove = ({files, failed, unseen}) => `[Pemeriksaan otomatis Veno, b
     : unseen ? `Gambar ini kamu buat tetapi belum kamu lihat: ${unseen.join(', ')}. Buka dengan "baca_berkas", lalu cocokkan dengan yang diminta: apakah benda yang disebut memang terlihat, dan tidak ada yang terpotong atau bertumpuk. Perbaiki yang tidak cocok, buat lagi, dan lihat lagi. Bila tidak bisa dilihat, katakan terus terang.`
     : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan sekarang tes yang terkait dengan berkas itu saja; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
 
+const READING = 'Tidak dijalankan: kamu sudah terlalu lama membaca, padahal belum ada yang dikerjakan. Yang kamu tahu sudah cukup untuk mulai. Tulis berkasnya sekarang dengan "tulis_berkas" atau "ubah_berkas"; bagian yang belum pasti dirapikan sesudahnya. Setelah ada yang ditulis, kamu bisa membaca lagi. Bila memang tidak bisa, tutup dengan laporan jujur.';
 const CIRCLING = 'Tidak dijalankan: kamu berputar-putar melihat layar yang sama tanpa hasil baru. Berhenti melihat layar. Laporkan temuanmu sejauh ini, atau pakai alat yang lain.';
 export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu berputar-putar tanpa hasil baru. Jangan memanggil alat lagi. Tulis laporan untuk pengguna sekarang: apa yang sudah kamu temukan, apa yang belum bisa diperiksa, dan kenapa. Jangan menyebut pemeriksaan otomatis ini.';
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.check = null; this.most = 0; this.turned = false; this.dizzy = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.known = new Set(); this.building = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
-    reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this._fresh(); }
+    reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this.idle = 0; this.told = 0; this._fresh(); }
     _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
+
+    // Satu putaran model dimulai. Yang mengubah atau menguji sesuatu mengembalikannya ke nol.
+    turn() { this.idle++; }
+    _reads(name, args) { return READ.test(name) || name === 'jalankan' && browsing(args?.perintah ?? ''); }
+    // Berkas proyek yang belum pernah dibaca tetap boleh, karena perlu dibaca sebelum diubah.
+    _first(name, args) { const p = args?.letak ?? ''; return name === 'baca_berkas' && !/^[~/]|^\.\.|node_modules/.test(p) && !this.known.has(p); }
 
     // Hasil: alasan langkah ini tidak dijalankan, atau null.
     before(name, args) {
         const key = `${name} ${JSON.stringify(args)}`;
         if (this.refused.has(key)) return 'Pengguna sudah menolak langkah yang persis sama ini. Jangan diulang; tanyakan maunya apa.';
         if ((this.failed.get(key) ?? 0) >= 2) return 'Tidak dijalankan: langkah yang persis sama sudah gagal dua kali tanpa ada yang berubah. Susun ulang rencananya dengan cara lain, atau laporkan apa yang menghalangi.';
+        if (this.building && this.idle > FULL && !FREE.test(name) && this._reads(name, args) && !this._first(name, args)) { this.blocked++; this.dizzy = true; return READING; }
         if (this.rounds >= HALT && EYES.test(name) && !(args?.tunggu > 0)) { this.blocked++; return CIRCLING; }
         return null;
     }
@@ -103,15 +133,26 @@ export class Guard {
             if (name !== 'rencana') this.worked = true;
             this.streak.delete(name);
             if (!READ.test(name)) this.failed.clear();
-            return r.text + this._circle(name, args, r);
+            return r.text + this._circle(name, args, r) + this._long(name, args);
         }
         if (REFUSED.test(r.text)) { this.refused.add(key); return r.text; }
         this.failed.set(key, (this.failed.get(key) ?? 0) + 1);
+        if (r.code !== undefined && !this._reads(name, args)) this.idle = this.told = 0; // tes yang gagal pun sebuah kemajuan
         if (r.code !== undefined) return r.text; // perintahnya berjalan; hasilnya saja yang bukan nol, misalnya tes yang belum lolos
         const n = (this.streak.get(name) ?? 0) + 1;
         this.streak.set(name, n);
         this.most = Math.max(this.most, n);
         return n % 3 ? r.text : `${r.text}\n(Alat ini sudah gagal ${n} kali berturut-turut. Pakai cara lain, atau berhenti dan laporkan penyebabnya.)`;
+    }
+
+    // Hasil: peringatan bila sudah lama hanya membaca, atau kosong. Sekali tiap beberapa putaran, karena yang membaca memang bisa jadi tugasnya.
+    _long(name, args) {
+        if (name === 'baca_berkas') this.known.add(args?.letak ?? '');
+        if (FREE.test(name) || EYES.test(name)) return '';
+        if (!this._reads(name, args)) { this.idle = 0; this.told = 0; this.blocked = 0; if (!STILL.test(name)) this.wrote = true; return ''; }
+        if (this.idle < IDLE || this.idle - this.told < 4) return '';
+        this.told = this.idle;
+        return `\n(Sudah ${this.idle} putaran kamu hanya membaca, dan setiap putaran mengirim ulang semua yang sudah dibaca. Bila tugasnya membuat atau mengubah sesuatu, mulai menulis sekarang dengan yang sudah kamu tahu. Bila tugasnya memang hanya memeriksa, tutup dengan laporannya.)`;
     }
 
     // Kode yang berubah, dan pemeriksaan terakhir yang memang dijalankan. refused: pengguna menolak menjalankannya, jadi tidak ditagih lagi.

@@ -12,7 +12,7 @@ import {Activity} from '../agent/activity.js';
 import {Agent, fit, gist, mend} from '../agent/agent.js';
 import {Chats, newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
-import {Guard, asks, checkPlan, useText} from '../agent/loop.js';
+import {Guard, asks, building, checkPlan, doubt, trails, useText} from '../agent/loop.js';
 import {Skills} from '../agent/skills.js';
 
 let n = 0;
@@ -65,6 +65,25 @@ async function main() {
     ok(checkPlan([step('a', 'batal')], null).why.includes('alasan'), 'batal tanpa alasan');
     const old = checkPlan([step('a', 'jalan'), step('b', 'belum')], null).plan;
     ok(checkPlan([step('a', 'jalan')], old, {strict: true}).why.includes('"b"') && checkPlan([step('a', 'jalan')], old).plan, 'langkah yang hilang');
+
+    // Mengaku membuat berkas yang tidak ada, seperti di sesi veno-website 2026-12-30
+    const files = new Set(['src/app/page.tsx', 'docs/a.md']), there = p => files.has(p), done = (isi, bukti, more) => checkPlan([step(isi, 'selesai', bukti)], null, {worked: true, there, ...more}).why;
+    const claim = ['Buat komponen Veno di hero', 'Komponen klien src/components/veno.tsx dibuat dengan kanvas metaball'];
+    ok(done(...claim).includes('src/components/veno.tsx tidak ada') && done('Buat komponen Veno', 'Sudah jadi', {wrote: false}).includes('belum ada satu berkas pun'), 'klaim palsu ditolak');
+    for (const [a, b, more] of [['Pasang di halaman', 'src/app/page.tsx diubah'], ['Baca kode', 'sim.js, draw.js sudah dibaca', {wrote: false}], ['Buat ringkasan temuan', 'Ditulis di jawaban', {wrote: false}], ['Hapus berkas lama', 'src/lama.js dihapus'], ['Periksa server', 'http://localhost:3000/a/b.html menjawab 200', {wrote: false}], ['Periksa', 'React.js/Next.js cocok', {wrote: false}]]) ok(!done(a, b, more), `yang wajar diterima: ${a}`);
+    eq(doubt([step(...[claim[0], 'selesai', claim[1]]), step('Baca', 'selesai', 'docs/a.md')], there).map(s => s.status), ['belum', 'selesai'], 'rencana lama dengan bukti palsu dibuka lagi'); eq(doubt(null, there), null, 'tanpa rencana');
+    ok(!trails('ikon "N" adalah penanda dev Next.js, bukan bagian halaman.') && !trails('Jalankan next dev untuk mencoba.') && trails('Next, I will edit it.') && trails('Selanjutnya saya pasang.'), 'nama Next.js bukan pekerjaan berikutnya');
+
+    // Terlalu lama membaca tanpa menulis
+    const long = new Guard(), cmd = (g, perintah, code = 0) => g.after('jalankan', {perintah}, {ok: !code, code, text: 'isi'}), sees = i => { long.turn(); return cmd(long, `cd ~/x && grep -n "a\\|b > c" f${i}.js 2>/dev/null | head -80`); };
+    long.building = true; const told = Array.from({length: 15}, (_, i) => sees(i)).map((t, i) => t.includes('hanya membaca') ? i + 1 : 0).filter(Boolean); eq(told, [8, 12], 'diperingatkan, tidak di setiap putaran'); long.turn();
+    ok(long.before('jalankan', {perintah: 'cat ~/y.js'}).includes('terlalu lama membaca') && long.before('cari_teks', {pola: 'x'}) && !long.before('baca_berkas', {letak: 'src/app/page.tsx'}) && !long.before('tulis_berkas', {letak: 'a.tsx'}) && !long.before('rencana', {}) && !long.wrote, 'ditahan sampai menulis; berkas yang akan diubah tetap boleh dibaca');
+    long.after('tulis_berkas', {letak: 'a.tsx'}, {ok: true, text: ''}); ok(!long.before('jalankan', {perintah: 'cat ~/y.js'}) && long.wrote, 'sesudah menulis boleh membaca lagi');
+    const look = new Guard(); for (let i = 0; i < 30; i++) { look.turn(); look.after('baca_berkas', {letak: `${i}`}, {ok: true, text: ''}); } ok(!look.before('cari_teks', {pola: 'x'}), 'tugas yang memang memeriksa tidak ditahan');
+    for (const c of ['sed -i s/a/b/ x.js', 'cat > x.js <<E\na\nE', 'cp a b', 'git commit -m x', 'npm run lint']) { const g = new Guard(); cmd(g, c); ok(g.wrote, `mengubah: ${c}`); }
+    const near = new Guard(); cmd(near, 'cd ~/x && cat touch.js && sed -n 1,9p a.js'); ok(!near.wrote, 'nama berkas touch.js bukan perintah touch');
+    const srv = new Guard(); srv.after('jalankan_latar', {perintah: 'npm run dev'}, {ok: true, text: ''}); ok(!srv.wrote, 'menyalakan server bukan mengubah berkas');
+    ok(building([step('Buat kolom chat', 'belum')]) && !building([step('Buat kolom chat', 'selesai')]) && !building([step('Buat laporan', 'belum')]), 'langkah yang menghasilkan berkas');
 
     // Berputar di layar yang sama walau semua langkahnya berhasil
     const eye = new Guard(), view = (t, image) => ({ok: true, text: `Sudah digulir. Isinya sekarang:\nJendela #1 "x"\n${t}`, ...image ? {image} : {}}), roll = {arah: 'bawah'};
