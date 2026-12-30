@@ -6,6 +6,7 @@ import Soup from 'gi://Soup?version=3.0';
 import {sleep} from './run.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_async', 'communicate_finish');
+Gio._promisify(Soup.Session.prototype, 'send_and_read_async', 'send_and_read_finish');
 const HOME = GLib.build_filenamev([GLib.get_user_data_dir(), 'veno', 'suara']), IDLE = 120, RATE = 44100;
 const there = p => GLib.file_test(p, GLib.FileTest.EXISTS), found = p => !!GLib.find_program_in_path(p);
 const session = new Soup.Session({timeout: 60});
@@ -33,7 +34,7 @@ const spell = s => s.replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d),(?=\d
 // Kalimat yang akan diucapkan. Pendek-pendek, karena teks panjang membuat modelnya ngawur.
 export function sentences(text, lang) {
     const said = lang === 'id' ? spell(text) : text, out = [];
-    for (const s of said.match(/[^.!?;:\n]+(?:[.!?;:]+(?=\s|$)|[.!?;:]+(?=\S)[^\s.!?;:]*)*[.!?;:]*/g) ?? []) {
+    for (const s of said.split(/(?<=[.!?;:])\s+|\n+/)) {
         let line = '';
         for (const w of s.trim().split(/\s+/)) { if (line && line.length + w.length > 140) { out.push(line); line = ''; } line += (line ? ' ' : '') + w; }
         if (/[\p{L}\p{N}]/u.test(line)) out.push(line);
@@ -66,8 +67,7 @@ async function start(lang, dir, cancel) {
 async function make(at, text, cancel) {
     const m = Soup.Message.new('POST', `${at.url}/tts`), form = new Soup.Multipart(Soup.FORM_MIME_TYPE_MULTIPART);
     form.append_form_string('text', text);
-    const [head, body] = [m.get_request_headers(), form.to_message(m.get_request_headers())]; void head;
-    m.set_request_body_from_bytes(null, body);
+    m.set_request_body_from_bytes(null, form.to_message(m.get_request_headers()));
     const wav = await session.send_and_read_async(m, GLib.PRIORITY_DEFAULT, cancel);
     if (m.status_code !== 200 || wav.get_size() < 100) throw new Error(`Mesin suaranya gagal (${m.status_code}).`);
     const p = Gio.Subprocess.new(['ffmpeg', '-v', 'error', '-i', 'pipe:0', '-filter_complex', VOICES[at.lang].effect, '-ar', `${RATE}`, '-ac', '1', '-f', 's16le', 'pipe:1'], Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);

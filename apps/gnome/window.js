@@ -34,6 +34,7 @@ import {Recall} from './agent/recall.js';
 import {Schedule} from './agent/schedule.js';
 import {Skills} from './agent/skills.js';
 import {hush} from './agent/voice.js';
+import {stop as stopVoice} from './agent/pocket.js';
 import {say, voiceGroup} from './suara.js';
 import {folderProblem} from './agent/tools.js';
 import * as laptop from './agent/find.js';
@@ -124,7 +125,7 @@ export class VenoWindow {
         this.go(settings.get_boolean('allow-work') && !folderProblem(settings.get_string('work-folder')) ? 'work' : 'chat');
     }
 
-    close() { if (this._toys) GLib.source_remove(this._toys); this._toys = 0; this.work.background.close(); this.telegram.stop(); stopAll(); this.kendali?.stop(); this.background.stop(); this.links.close(); hush(); }
+    close() { if (this._toys) GLib.source_remove(this._toys); this._toys = 0; this.work.background.close(); this.telegram.stop(); stopAll(); hush(); stopVoice(); this.kendali?.stop(); this.background.stop(); this.links.close(); hush(); }
     quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
     help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
     checkup() { return checkup(this); }

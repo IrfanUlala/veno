@@ -4,7 +4,6 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import {textRow} from './row.js';
 import {canSpeak} from './agent/voice.js';
-import {LANGS} from '../../gnome-extension/preview/lines.js';
 
 const COLORS = {biru: 'Biru dingin', merah: 'Merah', hijau: 'Hijau', ungu: 'Ungu', emas: 'Emas', putih: 'Putih', toska: 'Toska', jingga: 'Jingga', mawar: 'Merah mawar', limau: 'Hijau limau', nila: 'Nila', perak: 'Perak'};
 const OUT = {jarang: 'Jarang', sedang: 'Sedang', sering: 'Sering'};
@@ -94,7 +93,7 @@ export function interactPage(settings, voice = null) {
     avoid.add(add);
     entries(settings, 'avoid-apps', avoid, v => [v, ''], 'Hapus dari daftar');
     return pageOf(
-        group('Bahasa dan ucapan', '', choice(settings, 'language', 'Bahasa Veno', LANGS, 'Dipakai saat menjawab dan saat berceletuk. Tulisan di jendela ini tetap bahasa Indonesia.'),
+        group('Bahasa dan ucapan', '', choice(settings, 'language', 'Bahasa jawaban', {en: 'English', id: 'Indonesia'}, 'Dipakai saat menjawab, membacakan, dan berceletuk. Tulisan di jendela ini tetap bahasa Indonesia.'),
             choice(settings, 'chatter', 'Celetukan di desktop', CHATTER), toggle(settings, 'watch-comments', 'Berkomentar saat menonton tugas', 'Makin lama tugasnya, makin bosan ia'),
             toggle(settings, 'speak', 'Membacakan jawaban', canSpeak() ? 'Dengan suara di komputer ini, atau suara fish.audio bila dipasang di bawah' : 'Pasang espeak-ng atau speech-dispatcher dulu')),
         ...voice ? [voice] : [],

@@ -16,22 +16,13 @@ Diperbarui 2026-12-30, 23.45. Centang setiap yang selesai. Rinciannya di `PERAN-
 - [x] Suara fish.audio (`suara.js`, `agent/voice.js`), diuji dengan server tiruan saja
 - [x] Landing page: branch lokal `veno-interaktif` di veno-website, sengaja belum di-push
 
-## Sedang dikerjakan: suara lokal Pocket TTS (branch `suara-lokal`)
-
-Keputusan pengguna: Indonesia meniru contoh suara pertama; Inggris memakai suara bawaan `javert` dengan efek monster. Pilihan bahasa jawaban hanya Inggris dan Indonesia, bawaannya Inggris. Rekaman mikrofon harus tetap di laptop.
-
-- [x] Dicoba di laptop ini: 2,2 kali lebih cepat dari durasinya, memori 364 MB, kalimat pertama di bawah 1 detik
-- [x] `apps/gnome/pasang-suara.sh`, sudah dijalankan; hasilnya di `~/.local/share/veno/suara`
-- [x] `apps/gnome/agent/pocket.js` ditulis, **belum pernah dijalankan**
-- [ ] Uji `pocket.js`: `read()`, `sentences()`, `terbilang()`, `stop()`, server mati sendiri, dan HF_HUB_OFFLINE
-- [ ] Sambungkan di `agent/voice.js`: fish.audio bila dipasang, lalu Pocket TTS, lalu espeak. `hush()` harus menghentikannya. Bersihkan Markdown dari teks yang dibacakan
-- [ ] `window.js` `close()` memanggil `stop()` dari `pocket.js`
-- [ ] Bahasa: skema `language` hanya `en` dan `id`, bawaan `en`; `TUNABLE` di `agent/tools.js`; pilihan di `body.js` (jangan ubah `LANGS` di `preview/lines.js`); `tests/agent.js:114` memakai `jv`
-- [ ] Ekstensi punya salinan skema sendiri: celetukan di desktop baru ikut setelah `install-symbiote.sh` dan masuk ulang
-- [ ] Keterangan di halaman Interaksi, tes `tests/suara.js`, lalu pasang, gabung ke `main`, push
+- [x] Suara lokal Pocket TTS (`agent/pocket.js`, `pasang-suara.sh`): Indonesia meniru contoh pengguna, Inggris suara bawaan dengan efek monster. Urutannya fish.audio bila dipasang, Pocket TTS, lalu espeak
+- [x] Bahasa jawaban: hanya Inggris dan Indonesia, bawaannya Inggris
 
 ## Belum dikerjakan
 
+- [ ] Pengguna menilai suaranya langsung di Veno
+- [ ] Celetukan di desktop baru mengikuti pilihan bahasa setelah `install-symbiote.sh` dan masuk ulang, karena ekstensi punya salinan skema sendiri
 - [ ] Panggilan "hi Veno" dan bicara lewat mikrofon: semuanya lokal, mati sampai dinyalakan, ada tanda sedang mendengar, rekaman tidak disimpan, izin berisiko tetap diklik. Whisper small butuh sekitar 7 detik per ucapan; cari yang lebih ringan
 - [ ] Hemat token: versi sekarang memakai sekitar 16% lebih banyak token daripada awal pada tugas kecil (843 ribu dibanding 725 ribu, sama-sama 8/8 benar). Cari sebabnya
 - [ ] Tugas sulit masih lemah: 1 dari 6 dengan good-ai

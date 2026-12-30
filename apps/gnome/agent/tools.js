@@ -30,7 +30,7 @@ import * as web from './web.js';
 // Pengaturan yang boleh diubah lewat obrolan: hanya tubuh, bahasa, dan interaksi. Kunci, otak, dan izin tidak pernah.
 export const TUNABLE = {
     'body-size': [.7, 1.3], 'body-speed': [.5, 1.5], 'body-color': ['biru', 'merah', 'hijau', 'ungu', 'emas', 'putih', 'toska', 'jingga', 'mawar', 'limau', 'nila', 'perak'], outings: ['jarang', 'sedang', 'sering'],
-    typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['ikut', 'id', 'en', 'jv', 'su'],
+    typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['en', 'id'],
     startle: 'bool', social: 'bool', draggable: 'bool', 'ctrl-strike': 'bool', 'watch-comments': 'bool',
 };
 const WINDOW = 'Bagian dari judul jendela, nama aplikasi, nomor jendelanya, atau "terakhir" untuk jendela yang terakhir dipakai pengguna';

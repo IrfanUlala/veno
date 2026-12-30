@@ -111,8 +111,8 @@ async function main() {
     ok(!(await use('ubah_pengaturan', {nama: 'allow-work', nilai: 'true'}, ctx('chat'))).ok, 'izin tidak bisa diubah agent');
     ok(!(await use('ingat', {isi: 'password: abc', jenis: 'lain'}, ctx('chat'))).ok, 'kata sandi tidak diingat');
     t.ui.said = 'yes';
-    ok((await use('ubah_pengaturan', {nama: 'language', nilai: 'jv'}, ctx('chat'))).ok && t.settings.get_string('language') === 'jv', 'bahasa berubah');
-    ok(systemPrompt({...ctx('chat'), alive: true}, '').includes('bahasa Jawa'), 'bahasa masuk ke petunjuk');
+    ok((await use('ubah_pengaturan', {nama: 'language', nilai: 'id'}, ctx('chat'))).ok && t.settings.get_string('language') === 'id', 'bahasa berubah');
+    ok(systemPrompt({...ctx('chat'), alive: true}, '').includes('bahasa Indonesia'), 'bahasa masuk ke petunjuk');
 
     // Memakai komputer: melihat, mengklik nomor atau titik, mengetik, dan tombol yang berisiko
     t.settings.set_string('control', 'tanya');
