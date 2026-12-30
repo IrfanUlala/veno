@@ -4,6 +4,8 @@ import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
 Gio._promisify(Soup.Session.prototype, 'send_async', 'send_finish');
+Gio._promisify(Gio.InputStream.prototype, 'read_bytes_async', 'read_bytes_finish');
+Gio._promisify(Gio.OutputStream.prototype, 'write_bytes_async', 'write_bytes_finish');
 Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish_utf8');
 const session = new Soup.Session({timeout: 300, idle_timeout: 60, user_agent: 'Veno'});
 
@@ -54,6 +56,21 @@ async function rest(input, cancel, max = 2e7) {
         if (l === null || all.length > max) return all;
         all += `${l}\n`;
     }
+}
+
+// Mengalirkan jawaban mentah, misalnya suara, langsung ke sink. Hasil: banyaknya bita.
+export async function pour(url, headers, body, open_, cancel = null) {
+    const {input} = await open('POST', url, headers, body, cancel);
+    let n = 0, sink = null;
+    try {
+        for (;;) {
+            const b = await input.read_bytes_async(16384, GLib.PRIORITY_DEFAULT, cancel);
+            if (!b.get_size()) return n;
+            sink ??= open_(); n += b.get_size();
+            const all = b.toArray();
+            for (let at = 0; at < all.length;) at += await sink.write_bytes_async(new GLib.Bytes(all.subarray(at)), GLib.PRIORITY_DEFAULT, cancel);
+        }
+    } finally { shut(input); try { sink?.close(null); } catch { /* pemutarnya sudah berhenti */ } }
 }
 
 // Satu permintaan ke layanan yang didaftarkan pengguna. Kode kesalahannya dikembalikan apa adanya, dan pengalihan tidak diikuti.

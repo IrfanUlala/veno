@@ -24,7 +24,7 @@ Untuk siapa pun yang meneruskan. Hapus berkas ini bila daftarnya habis. Rincian 
 
 ## Yang harus dikerjakan
 
-1. Suara (menunggu pilihan pengguna: fish.audio atau lokal dengan efek). Kunci API di keyring; suara lokal jadi cadangan. Suara karakter Venom hanya untuk pemakaian pribadi, jangan jadi bawaan.
+1. Suara fish.audio sudah terpasang di kode; tinggal dicoba dengan kunci dan alamat suara milik pengguna (Interaksi, "Suara Veno").
 2. Panggilan "hi Veno": pendeteksi kata di laptop, mikrofon mati secara bawaan, ada tanda saat mendengar, izin berisiko tetap diklik. Laptopnya i5-5300U, RAM 8 GB. Model kata kunci bahasa Indonesia belum ditemukan.
 3. Tugas sulit dengan good-ai masih lemah; lihat bagian 42 di `PERAN-DAN-INGATAN.md`.
 

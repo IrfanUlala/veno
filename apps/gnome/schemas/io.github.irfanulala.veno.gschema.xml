@@ -24,6 +24,8 @@
     <key name="remote-control" type="b"><default>false</default><summary>Let other programs of this user control Veno over a private MCP socket, including answering approvals</summary></key>
     <key name="task-tokens" type="i"><range min="0" max="100000"/><default>0</default><summary>Thousands of uncached tokens allowed per message; 0 means no limit</summary></key>
     <key name="speak" type="b"><default>false</default><summary>Read chat answers aloud with the local speech engine</summary></key>
+    <key name="voice-id" type="s"><default>''</default><summary>fish.audio voice used to read answers aloud; empty means the local speech engine. The key lives in the keyring</summary></key>
+    <key name="voice-paid" type="b"><default>false</default><summary>Use the paid fish.audio model instead of the free one</summary></key>
     <key name="background" type="b"><default>false</default><summary>Start hidden at login and keep running so schedules work</summary></key>
     <key name="self-watch" type="b"><default>false</default><summary>Look for repeated failures in the log and report them at most once a day</summary></key>
     <key name="ignored-problems" type="as"><default>[]</default><summary>Repeated failures the user chose to ignore, with their count</summary></key>

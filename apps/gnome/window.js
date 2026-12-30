@@ -33,7 +33,8 @@ import {Wants} from './agent/wants.js';
 import {Recall} from './agent/recall.js';
 import {Schedule} from './agent/schedule.js';
 import {Skills} from './agent/skills.js';
-import {hush, speak} from './agent/voice.js';
+import {hush} from './agent/voice.js';
+import {say, voiceGroup} from './suara.js';
 import {folderProblem} from './agent/tools.js';
 import * as laptop from './agent/find.js';
 import {HERE} from './settings.js';
@@ -86,7 +87,7 @@ export class VenoWindow {
         this.detail = new DetailPage(this);
         this.side = new ProjectList(this); chats.changed = () => this.side.refresh();
         this.stack = new Gtk.Stack({transition_type: Gtk.StackTransitionType.CROSSFADE, transition_duration: 120, vexpand: true});
-        const views = {chat: this.chat.widget, work: this.work.widget, memory: this.memory.widget, brain: this.brain.widget, ability: this.ability.widget, link: this.link.widget, care: this.care.widget, needs: this.needs.widget, body: bodyPage(settings), interact: interactPage(settings), access: accessPage(settings)};
+        const views = {chat: this.chat.widget, work: this.work.widget, memory: this.memory.widget, brain: this.brain.widget, ability: this.ability.widget, link: this.link.widget, care: this.care.widget, needs: this.needs.widget, body: bodyPage(settings), interact: interactPage(settings, this.voices = voiceGroup(this)), access: accessPage(settings)};
         for (const [id] of PAGES) this.stack.add_named(views[id], id);
         this.stack.add_named(this.detail.widget, 'detail');
 
@@ -343,7 +344,7 @@ export class VenoWindow {
     finished(mode, state, text, of = {}) {
         const ok = state !== 'terhenti'; this.care._trouble();
         if (mode === 'chat' && (state === 'selesai' || state === 'bertanya')) this.tank.feel('senang', 2);
-        if (mode === 'chat' && ok && text && this.settings.get_boolean('speak')) speak(text, this.settings.get_string('language'));
+        if (mode === 'chat' && ok && text && this.settings.get_boolean('speak')) say(this, text).catch(e => logError(e, 'Veno'));
         if (this.win.is_active) return;
         if (mode === 'work') this._notify({selesai: 'Tugasnya selesai', sebagian: 'Tugasnya belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Tugasnya berhenti', `${of.title ? `${of.title}. ` : ''}${text.slice(0, 200) || 'Buka Veno untuk melihatnya.'}`, of.title ? `tugas-${of.id}` : 'veno');
         else if (ok && text) { if (this.desktop.alive) this.desktop.say(text); else this._notify('Veno', text.slice(0, 200)); }

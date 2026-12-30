@@ -751,3 +751,12 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Dicoba lalu dicabut:** petunjuk "panggil beberapa alat sekaligus" tidak menghemat token (470 rb menjadi 525 rb untuk 8 tugas).
 - **MCP:** kiriman besar ditulis tanpa membekukan jendela; jendela tes tidak memegang soket Veno yang asli.
 - **Batasnya:** tugas sulit (`tests/sulit.js`) dengan good-ai baru lolos 1 dari 6, dan modelnya sering bilang selesai. `rumus` gagal hanya di letak kesalahan `min()`, yang di spesifikasinya memang bisa ditafsirkan dua cara.
+
+## 43. Suara dari fish.audio (2026-12-30)
+
+**Permintaan pengguna:** jawaban Veno dibacakan dengan suara seperti contoh yang ia buat di fish.audio.
+
+- **`agent/voice.js`, `suara.js`:** alamat suara di `voice-id`, kunci API di keyring. Bawaannya model gratis `s3-pro-free`; yang berbayar (`voice-paid`) harus dinyalakan sendiri. Diputar sambil diunduh lewat GStreamer. Paling banyak 700 huruf, hanya jawaban di obrolan umum.
+- **Gagal atau offline:** dibacakan suara lokal, dan sebabnya disebut sekali.
+- **Privasi:** teks yang dibacakan dikirim ke fish.audio hanya setelah pengguna memasang suaranya.
+- **Belum dicoba:** API aslinya, karena butuh kunci pengguna. Tesnya memakai server tiruan (`tests/suara.js`).

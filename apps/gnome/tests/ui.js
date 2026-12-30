@@ -322,6 +322,11 @@ async function pages({w, settings, keyring, activity, shot}) {
     w.brain.spare.selected = w.brain.spareIds.indexOf('gemini'); ok(settings.get_string('backup-brain') === 'gemini', 'cadangan dipilih'); w.refresh(); ok(settings.get_string('backup-brain') === 'gemini' && w.brain.spare.selected === w.brain.spareIds.indexOf('gemini'), 'dan tidak terhapus saat halaman disegarkan');
     const lm = w.brain.pickModel(w.active, 'light'); await lm.ready; await wait(300); lm.list.get_row_at_index(1).emit('activated'); ok(w.light('claude') === 'opus' && w.models.claude === 'claude-opus-5-6', 'model hemat terpisah dari model utama'); w.setLight('claude', ''); ok(w.light('claude') === '', 'dikembalikan');
     w.go('brain'); await shot('12-otak', 700);
+    // Suara dari fish.audio: dipasang lewat dialog, kuncinya ke keyring, tanpa menghubungi siapa pun di tes ini
+    w.go('interact'); const v = w.voices, vid = '933563129e564b19a115bedd57b7406a'; w.mute = true; await shot('17-suara', 400);
+    ok(!v.test.visible && !v.paid.visible, 'belum ada suara'); v.row.emit('activated'); v.sheet.ok.emit('clicked'); await v.sheet.done; ok(v.sheet.why.visible && !settings.get_string('voice-id'), 'alamat kosong ditolak');
+    v.sheet.voice.text = `https://fish.audio/m/${vid}`; v.sheet.ok.emit('clicked'); await v.sheet.done; ok(v.sheet.why.label.includes('Kunci'), 'kuncinya wajib'); await shot('17-suara-pasang', 400); v.sheet.close();
+    await keyring.save('fish-audio', 'rahasia'); settings.set_string('voice-id', vid); ok(v.test.visible && v.paid.visible && !v.paid.active, 'terpasang, dengan model gratis'); await shot('17-suara-terpasang', 400); settings.reset('voice-id'); await keyring.forget('fish-audio');
 }
 // Setiap sesi jelas milik proyek mana, dan yang sedang ditulis tidak hilang saat pindah.
 async function projects({w, settings, store, keyring, chats, desktop, activity, shot}) {

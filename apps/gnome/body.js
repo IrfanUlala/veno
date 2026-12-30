@@ -77,7 +77,8 @@ export function bodyPage(settings) {
         group('Kebiasaan', '', choice(settings, 'outings', 'Keluar dari sarang', OUT)));
 }
 
-export function interactPage(settings) {
+// voice: kelompok suara dari suara.js
+export function interactPage(settings, voice = null) {
     const visits = group('Mendatangi jendela yang dipakai', 'Matikan semuanya supaya Veno tidak pernah mendatangi jendela.');
     for (const [id, [title, subtitle]] of Object.entries(VISITS)) {
         const row = new Adw.SwitchRow({title, subtitle, active: settings.get_strv('visits').includes(id)});
@@ -95,7 +96,8 @@ export function interactPage(settings) {
     return pageOf(
         group('Bahasa dan ucapan', '', choice(settings, 'language', 'Bahasa Veno', LANGS, 'Dipakai saat menjawab dan saat berceletuk. Tulisan di jendela ini tetap bahasa Indonesia.'),
             choice(settings, 'chatter', 'Celetukan di desktop', CHATTER), toggle(settings, 'watch-comments', 'Berkomentar saat menonton tugas', 'Makin lama tugasnya, makin bosan ia'),
-            toggle(settings, 'speak', 'Membacakan jawaban', canSpeak() ? 'Dengan suara yang ada di komputer ini' : 'Pasang espeak-ng atau speech-dispatcher dulu')),
+            toggle(settings, 'speak', 'Membacakan jawaban', canSpeak() ? 'Dengan suara di komputer ini, atau suara fish.audio bila dipasang di bawah' : 'Pasang espeak-ng atau speech-dispatcher dulu')),
+        ...voice ? [voice] : [],
         group('Saat Anda mengetik', 'Veno hanya tahu letak kursor teks. Isi ketikan tidak pernah dibaca.', choice(settings, 'typing', 'Reaksinya', TYPING, 'Usil berarti sesekali menutupi tulisan Anda')),
         group('Kursor dan kedekatan', 'Veno hanya tahu letak kursor dan lamanya komputer tidak disentuh.', toggle(settings, 'social', 'Bermain dan menyapa', 'Mengejar kursor yang mengitarinya, dan menyapa saat Anda kembali'), toggle(settings, 'startle', 'Kaget oleh gerakan cepat', 'Mengerut saat kursor melesat di dekatnya. Kalau terlalu sering, ia merajuk'), toggle(settings, 'draggable', 'Bisa ditarik', 'Tubuhnya melar saat diseret'), toggle(settings, 'ctrl-strike', 'Ctrl dan klik memancing serangan', 'Tentakelnya menyambar, dan sarangnya bisa dirobek')),
         visits, avoid);
