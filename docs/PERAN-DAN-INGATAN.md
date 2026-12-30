@@ -712,3 +712,14 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Kegagalan kecil:** jendela yang tidak disebut berarti yang terakhir dilihat; `minus` dan `plus` dikenal.
 - **Gelembung (`signAt` di `path.js`):** selalu di sisi lain dari benda yang diperagakan, atau di samping badannya bila tidak muat.
 - **Belum dicoba:** tugas yang sama dengan model sungguhan, dan penambahan alat lewat bengkel dari awal sampai terpasang.
+
+## 39. Riwayat latar, dan pemeriksaan tampilan yang terlihat (2026-12-30)
+
+**Permintaan pengguna:** perintah latar punya riwayat, termasuk yang ia hentikan sendiri. Saat "jalankan server dev dan periksa tampilannya", tidak ada peramban yang terbuka.
+
+- **Riwayat (`history` di `jobs.js`, `pastSheet` di `terminal.js`):** 40 perintah terakhir di `latar.json`: folder, waktu, lama, keluaran terakhir, dan siapa yang menghentikan (pengguna, Veno, Veno ditutup, berhenti sendiri, atau terputus). Baris yang tampak berisi kunci disembunyikan. Dibuka dari "Riwayat latar" di atas kotak tulis.
+- **Dihentikan pengguna:** dicatat juga di percakapannya, dan modelnya diberi tahu supaya tidak menyalakannya lagi tanpa diminta.
+- **Peramban:** pemeriksaannya memang terjadi, tetapi lewat peramban tersembunyi, dan modelnya lupa mengisi `buka`. Sekarang kodenya yang membuka (`wished`), sekali untuk tiap pesan, kecuali pengguna melarang atau tugasnya terjadwal.
+- **Potret berulang:** halaman utuh butuh lima potongan, sedangkan yang dibawa hanya empat, jadi yang pertama dipotret lagi. Kini enam.
+- **Gulir:** kotak terminal punya cacat yang sama dengan obrolan; keduanya memakai `follow`.
+- **Belum dicoba:** alur yang sama dengan model sungguhan.

@@ -55,13 +55,13 @@ export function fit(messages, room = ROOM) {
 // Isi jendela lama tanpa tombolnya: yang tersisa tulisan yang sudah dibaca, supaya modelnya tidak menggulir ulang dari awal.
 export const gist = text => { const [head, ...rest] = text.slice(Math.max(0, text.indexOf('Jendela #'))).split('\n'), said = rest.filter(l => l.trim() && !/^\[\d+\] /.test(l)).join('\n'); return `${head.slice(0, 160)}\n${said.slice(0, 700)}\n… (daftar unsur lamanya dibuang)`; };
 
-// Potret dan isi jendela lama sudah basi dan mahal; hanya yang terakhir yang dibawa utuh. Gambar dari berkas dibawa empat, supaya bisa dibandingkan.
+// Potret dan isi jendela lama sudah basi dan mahal; hanya yang terakhir yang dibawa utuh. Gambar dari berkas dan halaman dibawa enam: cukup untuk satu halaman di layar lebar dan ponsel, supaya tidak dipotret ulang.
 export function recent(turn) {
     let images = 0, files = 0, views = 0;
     return [...turn].reverse().map(m => {
         if (m.role !== 'tool') return m;
         const {image, ...rest} = m, stale = /^(lihat_jendela|klik|tekan|gulir|ketik|beruntun|perbesar)$/.test(m.name) && m.text.length > 400 && ++views > 2;
-        return {...stale ? {...rest, text: gist(m.text)} : rest, ...image && (/^(baca_berkas|lihat_halaman)$/.test(m.name) ? ++files <= 4 : ++images <= 1) ? {image} : {}};
+        return {...stale ? {...rest, text: gist(m.text)} : rest, ...image && (/^(baca_berkas|lihat_halaman)$/.test(m.name) ? ++files <= 6 : ++images <= 1) ? {image} : {}};
     }).reverse();
 }
 
@@ -123,7 +123,7 @@ export function sections({settings, store, skills, mode, folder, copied = null, 
 3. Ubah seperlunya saja dan ikuti gaya kode yang sudah ada.
 4. Setelah mengubah kode, periksa sebesar perubahannya. Menambah pilihan, teks, warna, atau gaya: cukup satu pemeriksaan singkat dan tes yang menyentuh berkas itu. Mengubah logika: jalankan tes yang terkait, dan coba kasus batas: kosong, nol, negatif, tepat di batasnya, dan di luar jangkauan. Jalankan seluruh tes hanya bila perubahannya menyentuh bagian yang dipakai di mana-mana, atau bila diminta. Tes yang gagal di bagian yang tidak kamu sentuh cukup disebut satu kalimat; jangan ditelusuri, jangan dibandingkan dengan kode lama, dan jangan jadikan alasan untuk bertanya. Bila perintah atau petunjuk menyebut beberapa hal, periksa satu per satu. Bila tes yang kamu tulis sendiri gagal, baca ulang kalimat permintaannya sebelum memutuskan mana yang salah, tesnya atau kodenya.
 5. Tutup dengan ringkasan singkat: apa yang berubah, apa yang diperiksa, dan apa yang belum. Yang gagal atau tidak bisa diperiksa disebut terus terang. Bila yang diminta sudah selesai, tutup sebagai selesai; jangan menawarkan pemeriksaan tambahan sebagai pertanyaan.
-6. Diminta menjalankan atau memperlihatkan web: satu "jalankan_latar" dengan "buka": true sudah cukup, karena alat itu menunggu servernya siap, memeriksanya, dan membuka perambannya. Diminta memeriksa tampilannya: "lihat_halaman" pada nomor perintah latarnya, sekali untuk layar lebar dan sekali untuk ponsel, lalu laporkan yang terlihat. Jangan menggulir peramban pengguna untuk itu. Bila halamannya bermasalah, baca keluarannya dan perbaiki kodenya sendiri. Biarkan servernya hidup, dan sebutkan alamatnya.
+6. Diminta menjalankan atau memperlihatkan web: satu "jalankan_latar" dengan "buka": true sudah cukup, karena alat itu menunggu servernya siap, memeriksanya, dan membuka perambannya. Diminta memeriksa tampilannya: "lihat_halaman" pada nomor perintah latarnya, sekali untuk layar lebar dan sekali untuk ponsel, lalu laporkan yang terlihat. Halamannya juga dibuka di peramban pengguna supaya ia bisa melihatnya sendiri, tetapi jangan menggulir perambannya; jangan memotret ulang bagian yang sudah kamu lihat dan tidak berubah. Bila halamannya bermasalah, baca keluarannya dan perbaiki kodenya sendiri. Biarkan servernya hidup, dan sebutkan alamatnya.
 7. Jangan bertanya untuk hal yang bisa kamu periksa, putuskan, atau perbaiki sendiri. Pilih yang paling wajar, kerjakan, lalu sebutkan pilihanmu. Bertanya hanya bila jawabannya mengubah hasil dan tidak bisa kamu tebak.
 8. Hasil yang dilihat orang (gambar, video, halaman, animasi): sebelum membuatnya, tulis untuk tiap adegan atau bagian apa yang harus terlihat supaya cocok dengan naskah atau permintaannya. Periksa apakah bahan yang ada bisa memperlihatkannya. Bila belum ada, buat bahannya; jangan menggantinya dengan kotak, tulisan, atau benda lain yang kebetulan tersedia. Bila memang tidak bisa dibuat, ubah rancangannya atau katakan sebelum melanjutkan. Sesudahnya buat gambar contoh untuk setiap adegan, lihat dengan "baca_berkas", dan perbaiki yang tidak cocok sebelum bilang selesai.
 Commit dan push hanya bila pengguna memintanya; push lewat "kirim_git", bukan "jalankan".` : '',

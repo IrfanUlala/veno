@@ -48,7 +48,7 @@ export class ChatPage {
         this.widget = new Gtk.Box({orientation: V});
         this.widget.append(this.threads.strip);
         this.widget.append(this.stack);
-        if (mode === 'work') this.widget.append(new Adw.Clamp({maximum_size: 720, child: (this.background = new Background()).widget}));
+        if (mode === 'work') this.widget.append(new Adw.Clamp({maximum_size: 720, child: (this.background = new Background(j => this._halted(j))).widget}));
         this.widget.append(new Adw.Clamp({maximum_size: 720, child: this.under = new Adw.Bin({child: this.shown.busy})}));
         this.widget.append(this.composer = new Adw.Clamp({maximum_size: 720, child: this._composer()}));
         if (mode === 'work') app.settings.connect('changed::allow-work', () => this.refresh());
@@ -73,6 +73,11 @@ export class ChatPage {
         const home = this.mode === 'work' && !t.chat.proyek && (t.chat.salinan?.asal ?? t.chat.folder);
         if (home && home !== this.home && !folderProblem(home)) { this.home = home; this.app.settings.set_string('work-folder', home); } // sesi baru mengikuti proyek yang dibuka
         this.refresh(); this._button(); this._strip();
+    }
+    // Dicatat juga di percakapannya, bila yang dibuka memang mengerjakan folder itu.
+    _halted(j) {
+        const t = this.shown;
+        if (!t.empty && (t.chat.salinan?.folder ?? t.chat.folder) === j.root) this.on(t, () => this.note(`Anda menghentikan perintah latar: ${j.command}`, 'Lihat riwayat', () => this.background.showPast()));
     }
     _strip() { this.threads.draw(this.shown); this.app.title?.(); this._weigh(); }
     // Angka konteks di kotak tulis. Petunjuk dan ingatannya dihitung sekali sesudah semua kabar yang datang bersamaan.

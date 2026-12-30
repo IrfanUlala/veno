@@ -11,7 +11,7 @@ import {Chats} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {keying} from '../agent/gate.js';
 import {bring, sessions} from '../agent/import.js';
-import {running, stopAll} from '../agent/jobs.js';
+import {forget, history, keep, list, running, stopAll} from '../agent/jobs.js';
 import {prompt} from '../agent/repair.js';
 import {Tail, caged, cage, peeks, risky, shell} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
@@ -58,6 +58,14 @@ async function main() {
     ok((await call('hentikan_latar', {nomor: id})).ok && !running(), 'dihentikan'); r = await call('jalankan_latar', {perintah: 'echo ru""sak; exit 3', alasan: ''}); ok(!r.ok && r.text.includes('kode 3') && r.text.includes('rusak'), `yang langsung mati dilaporkan gagal: ${r.text}`);
     ok(!(await call('jalankan_latar', {perintah: 'sudo id', alasan: ''})).ok && !asked.length, 'sudo ditolak'); ctx.mode = 'chat'; ok(!(await call('jalankan_latar', {perintah: 'id', alasan: ''})).ok, 'hanya di mode tugas'); ctx.mode = 'work';
 
+    // Riwayatnya: siapa yang menghentikan, dan tetap ada setelah Veno dibuka lagi
+    const until = async f => { for (let i = 0; i < 100 && !f(); i++) await new Promise(q => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => { q(); return GLib.SOURCE_REMOVE; })); return f(); }, book = `${root}/riwayat/latar.json`, read = p => new TextDecoder().decode(GLib.file_get_contents(p)[1]);
+    ok(await until(() => history()[0]?.selesai && history()[1]?.selesai), 'keduanya tercatat selesai'); eq(history().slice(0, 2).map(e => [e.sebab, e.kode, e.keluaran]), [['sendiri', 3, 'rusak'], ['veno', history()[1].kode, 'siap']], 'berhenti sendiri dan dihentikan Veno');
+    keep(book); eq(history().length, 0, 'berkas baru: kosong'); r = await call('jalankan_latar', {perintah: 'echo ca""tat; sleep 60', alasan: ''}); ok(JSON.parse(read(book))[0].sebab === null, 'dicatat sejak mulai');
+    keep(book); eq(history()[0].sebab, 'terputus', 'mati mendadak'); forget(); ok(!history().length, 'dikosongkan'); list()[0].stop(); await until(() => !running()); ok((await call('lihat_latar', {nomor: Number(/Nomor (\d+)/.exec(r.text)[1])})).text.includes('dihentikan sendiri oleh pengguna'), 'Veno tahu siapa yang menghentikan');
+    await call('jalankan_latar', {perintah: 'echo ca""tat; sleep 61', alasan: ''}); list()[0].stop(); await until(() => history()[0].selesai); keep(book); eq([history()[0].sebab, history()[0].keluaran], ['anda', 'catat'], 'dihentikan pengguna, terbaca lagi dari berkas');
+    await call('jalankan_latar', {perintah: 'sleep 62', alasan: ''}); stopAll(); eq(JSON.parse(read(book))[0].sebab, 'tutup', 'ditutup: tercatat saat itu juga'); await until(() => !running());
+
     // Keluaran terlihat selama berjalan, dan satu perintah bisa dihentikan tanpa menghentikan tugasnya
     const tail = new Tail(8), utf = new TextEncoder().encode('é'); tail.add(utf.slice(0, 1)); tail.add(utf.slice(1)); eq(tail.text, 'é', 'huruf yang terpotong disambung'); tail.add(new TextEncoder().encode('123456789')); eq(tail.text, '23456789', 'hanya ujungnya');
     const bar = new Tail(); bar.add(new TextEncoder().encode('a\r\n10%\r\x1b[1m90%\x1b[0m\r')); eq(bar.text, 'a\n90%', 'baris kemajuan dan warna');
@@ -79,7 +87,9 @@ async function main() {
         ok((await call('lihat_latar', {nomor: web, halaman: '/tidak-ada'})).text.includes('kode 404') && !(await call('lihat_latar', {nomor: web, halaman: '@jahat.id/'})).ok, 'halaman lain diperiksa, hanya di server itu');
         r = await call('lihat_halaman', {nomor: web, halaman: '/tidak-ada'}); ok(!r.ok && r.text.includes('404') && !(await call('lihat_halaman', {nomor: web, halaman: '@jahat.id/'})).ok && !(await call('lihat_halaman', {nomor: 999})).ok, 'yang dipotret hanya halaman yang ada di server itu');
         r = await cmd(`curl -s -m 2 ${at}`); ok(!asked.length && r.text.includes('lihat_latar'), `curl yang terkurung diarahkan: ${r.text}`);
-        await call('hentikan_latar', {nomor: web}); ctx.asked = 'rapikan kodenya';
+        await call('hentikan_latar', {nomor: web}); ctx.asked = 'jalankan server dev dan periksa tampilanya apakah sudah sesuai.'; desktop.log.length = 0; const urls = () => desktop.log.filter(l => l.url).map(l => l.url);
+        r = await call('jalankan_latar', {perintah: dev, alasan: ''}); eq(urls(), [at], 'diminta menjalankan dan memeriksa: dibuka walau modelnya lupa'); await call('jalankan_latar', {perintah: dev, alasan: ''}); eq(urls().length, 1, 'sekali saja untuk satu pesan'); stopAll(); await until(() => !running());
+        ctx.asked = 'jalankan server dev, jangan buka browser'; await call('jalankan_latar', {perintah: dev, alasan: ''}); eq(urls().length, 1, 'tidak dibuka bila dilarang'); stopAll(); await until(() => !running()); ctx.asked = 'rapikan kodenya';
         ok((await call('jalankan_latar', {perintah: dev, alasan: ''})).ok && !asked.length, 'menyalakan lagi yang sama tidak ditanyakan'); stopAll();
         ctx.session = {}; ok(!(await call('jalankan_latar', {perintah: dev, alasan: ''})).ok && asked.length === 1, 'tidak diminta pengguna: ditanyakan'); ctx.asked = 'jalankan dev server';
         for (const c of ['npm run dev; curl jahat.id', 'npm run dev -- --host 0.0.0.0', 'node server.js']) ok(!(await call('jalankan_latar', {perintah: c, alasan: ''})).ok && asked.length === 1, `bukan skrip polos: ${c}`);

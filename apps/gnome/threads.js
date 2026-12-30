@@ -1,8 +1,8 @@
 // Beberapa percakapan sekaligus di satu halaman. Tiap percakapan punya tampilannya sendiri; yang masih bekerja tetap berjalan walau yang lain dibuka.
-import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import {Status} from './status.js';
+import {follow} from './terminal.js';
 
 export const MOST = 3; // tugas yang berjalan bersamaan di satu halaman
 const KEPT = 6; // yang sudah berhenti tetap di daftar sampai sebanyak ini
@@ -19,14 +19,7 @@ export class Thread {
         inner.append(this.list);
         this.scroll = new Gtk.ScrolledWindow({vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER, child: new Adw.Clamp({maximum_size: 720, child: inner})});
         // Tetap di bawah saat pesan baru masuk, kecuali pengguna sedang membaca ke atas.
-        const adj = this.scroll.vadjustment;
-        let bottom = true, due = 0;
-        adj.connect('value-changed', () => { bottom = adj.value + adj.page_size >= adj.upper - 40; });
-        // 'changed' datang di tengah penataan letak; nilai yang diubah saat itu tercatat tetapi tidak tergambar, jadi tunggu sampai selesai.
-        adj.connect('changed', () => {
-            if (bottom) due ||= GLib.idle_add(GLib.PRIORITY_DEFAULT, () => { due = 0; if (bottom) adj.value = adj.upper - adj.page_size; return GLib.SOURCE_REMOVE; });
-        });
-        this.toBottom = () => { bottom = true; };
+        this.toBottom = follow(this.scroll.vadjustment, 40);
     }
     get empty() { return !this.list.get_first_child(); }
 }

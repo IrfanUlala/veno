@@ -15,7 +15,7 @@ import {pair} from '../remote.js';
 import {demoChat, demoKeys, demoPrograms, demoStore} from '../demo.js';
 import {Activity} from '../agent/activity.js';
 import {Chats} from '../agent/chats.js';
-import {list, run as latar} from '../agent/jobs.js';
+import {history, list, run as latar} from '../agent/jobs.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {assess, gather} from '../agent/needs.js';
 
@@ -362,7 +362,11 @@ async function projects({w, settings, store, keyring, chats, desktop, activity, 
     await wait(700); ok(seen().some(l => l.startsWith('Latar: echo')) && seen().some(l => l.includes('latar siap')), 'perintah latar terlihat'); await shot('20-terminal', 300);
     [...walk(w.work.list)].find(x => x instanceof Gtk.Button && x.label === 'Hentikan').emit('clicked'); ok(src.stopped === 1 && !w.work.cancel.is_cancelled(), 'menghentikan perintahnya saja');
     end(); await w.work.done; ok(over && !seen().some(l => l.includes('synthesized')) && seen().some(l => l.startsWith('Latar: echo')), 'diganti hasil akhirnya, bilah latar tetap');
-    [...walk(w.work.background.widget)].find(x => x instanceof Gtk.Button && x.label === 'Hentikan').emit('clicked'); await until(() => !list().length && !w.work.background.widget.visible, () => 'bilahnya hilang setelah berhenti'); w.agent.send = old; GLib.unlink(`${two}/tidak-ada`);
+    [...walk(w.work.background.widget)].find(x => x instanceof Gtk.Button && x.label === 'Hentikan').emit('clicked'); await until(() => !list().length && !w.work.background.rows.size && history()[0].selesai, () => 'bilahnya hilang setelah berhenti');
+    ok(seen().includes('Riwayat latar') && seen().some(l => l.startsWith('Anda menghentikan perintah latar: echo')), `penghentiannya tercatat di percakapan: ${seen()}`);
+    const book = w.work.background.showPast(), told = () => labels(book.dialog); await wait(500); const line = [...walk(book.dialog)].find(x => x instanceof Adw.ExpanderRow); line.expanded = true; await shot('20-riwayat-latar', 600);
+    ok(told().some(l => l.startsWith('Dihentikan oleh Anda')) && told().some(l => l.includes('latar siap')), `riwayat latar: ${told()}`); [...walk(book.dialog)].find(x => x instanceof Adw.ButtonRow).emit('activated'); await wait(500); ok(!history().length && !w.work.background.widget.visible, 'riwayatnya bisa dikosongkan');
+    w.agent.send = old; GLib.unlink(`${two}/tidak-ada`);
     // Dibuka lagi: langsung di proyek terakhir.
     const again = new VenoWindow(app, {settings, store, keyring, chats, desktop, activity, programs: demoPrograms(), demo: false}); await again.ready; ok(again.talk === again.work && again.heading.subtitle.startsWith('veno'), 'mulai di proyek terakhir'); again.win.destroy();
     for (const d of [one, two, base]) GLib.rmdir(d);

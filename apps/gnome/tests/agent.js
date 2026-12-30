@@ -171,7 +171,7 @@ async function main() {
     const foto = await call('baca_berkas', {letak: 'a.png'}); ok(foto.ok && foto.image?.type === 'image/jpeg' && foto.image.data.length > 100, 'melihat gambar');
     ok(!(await call('baca_berkas', {letak: 'rusak.png'})).ok && !(await call('baca_berkas', {letak: '../a.png'})).ok, 'gambar rusak atau di luar folder');
     ok(!(await use('baca_berkas', {letak: 'a.png'}, {...w, blind: () => true})).ok, 'otak yang tidak bisa melihat berkata terus terang');
-    eq(recent([1, 2, 3, 4, 5].map(i => ({role: 'tool', name: 'baca_berkas', text: `${i}`, image: foto.image}))).map(m => !!m.image), [false, true, true, true, true], 'empat gambar berkas terakhir dibawa');
+    eq(recent([1, 2, 3, 4, 5, 6, 7].map(i => ({role: 'tool', name: 'baca_berkas', text: `${i}`, image: foto.image}))).map(m => !!m.image), [false, true, true, true, true, true, true], 'enam gambar berkas terakhir dibawa');
     ok(!(await call('tulis_berkas', {letak: '../baru.txt', isi: 'x'})).ok && !(await call('tulis_berkas', {letak: '.git/hooks/x', isi: 'x'})).ok, 'menulis di luar atau di .git');
     t.log.length = 0; t.ui.said = 'no';
     ok(!(await call('baca_berkas', {letak: '.env'})).ok && t.log.length === 1, '.env bertanya dulu');

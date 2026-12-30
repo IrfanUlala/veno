@@ -25,7 +25,7 @@ import {Briefs} from './agent/brief.js';
 import {Desktop} from './agent/desktop.js';
 import {checkup} from './agent/health.js';
 import {relabel} from './agent/import.js';
-import {stopAll} from './agent/jobs.js';
+import {keep, stopAll} from './agent/jobs.js';
 import {Lessons} from './agent/lessons.js';
 import {Links} from './agent/links.js';
 import {Wants} from './agent/wants.js';
@@ -63,6 +63,7 @@ export class VenoWindow {
         this.recall = data ? new Recall(settings, data) : null;
         this.schedule = new Schedule(data ? `${data}/jadwal.json` : null);
         this.wants = new Wants(data ? `${data}/kurang.json` : null);
+        if (data) keep(`${data}/latar.json`);
         this.links = new Links(this);
         this.lessons = new Lessons(data ? `${data}/pelajaran.json` : null);
         this.briefs = new Briefs(data ? `${data}/proyek` : null, chats);
