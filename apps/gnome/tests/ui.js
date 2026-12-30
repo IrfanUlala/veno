@@ -247,6 +247,10 @@ async function run() {
     await wait(500);
     const a = w.chat.scroll.vadjustment;
     ok(a.upper > a.page_size && a.value + a.page_size >= a.upper - 2, 'tergulir ke pesan terbaru');
+    const under = () => { const [, b] = w.chat.list.get_last_child().compute_bounds(w.chat.scroll); return b.get_y() + b.get_height() - w.chat.scroll.get_height(); };
+    ok(under() <= 0, 'pesan terbaru benar-benar tergambar, bukan hanya nilainya');
+    a.value = 0; await wait(200); w.chat.say('veno', 'Kabar baru. '.repeat(20)); await wait(300); ok(a.value === 0 && under() > 0, 'yang sedang membaca ke atas tidak ditarik');
+    w.chat.toBottom(); w.chat.say('anda', 'Pesan saya. '.repeat(20)); await wait(300); ok(under() <= 0, 'pesan sendiri langsung terlihat');
     w.win.set_default_size(380, 700); await shot('8-sempit', 900);
     ok(w.split.collapsed, 'menyempit menjadi satu kolom');
     w.split.show_content = false; await shot('8-menu', 900);
