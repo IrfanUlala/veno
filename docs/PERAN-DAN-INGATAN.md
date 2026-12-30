@@ -732,3 +732,12 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Bukti diperiksa (`checkPlan`):** berkas yang disebut harus ada, dan langkah membuat atau mengubah tidak bisa selesai sebelum ada yang ditulis. Rencana lama dengan bukti palsu dibuka lagi saat pesan berikutnya dikirim (`doubt`).
 - **Batas membaca (`Guard.turn`):** diperingatkan pada putaran ke-8 tanpa menulis atau menguji. Bila rencananya memang membuat sesuatu, membaca ditahan sesudah putaran ke-15 sampai ada yang ditulis; berkas proyek yang belum pernah dibaca tetap boleh. Tiga kali memaksa: diminta menutup dengan laporan. Tugas yang hanya memeriksa tidak ditahan.
 - **Uji:** langkah sesi aslinya diputar ulang lewat penjaga baru. **Belum dicoba** dengan model sungguhan.
+
+## 41. Siap dipakai: kendali dari luar, pemadatan otomatis, dan melihat hasil (2026-12-30)
+
+**Permintaan pengguna:** Veno diuji berulang dengan 9router good-ai sampai layak dipakai seperti Claude Code tanpa menghamburkan token, dan punya server MCP dengan kendali penuh.
+
+- **Kendali dari luar (`kendali.js`, `agent/kendali.py`):** server MCP di soket pribadi `$XDG_RUNTIME_DIR/veno-kendali/soket` (folder 0700). Mengirim tugas, menunggu, membaca sesi, menjawab izin, menghentikan, mengubah pengaturan, memotret jendela, menutup. Semuanya lewat jendela yang sama, jadi terlihat dan tercatat. Pengaturan `remote-control`, mati secara bawaan. Perintah yang dijalankan Veno sendiri di dalam kurungan tidak bisa menjangkaunya; program lain di akun pengguna bisa.
+- **Pemadatan di tengah tugas (`compact` di `agent.js`):** di atas 90 ribu huruf, hasil alat yang lama dipendekkan sekaligus sampai di bawah 45 ribu; enam terakhir utuh. Pilihannya tidak berubah lagi, supaya cache penyedianya tetap berlaku. Tidak ada batas token per pesan, sesuai keputusan pengguna.
+- **Tampilan harus dilihat (`page` di `Guard.owed`):** perubahan tampilan di atas 1500 huruf ditagih sekali untuk dipotret dan dicocokkan. Asalnya: landing page yang diberi mata dan mulut lalu diakui "persis seperti di desktop". Petunjuk dasarnya kini menyebut Veno tidak berwajah.
+- **Salah lapor:** `git diff` yang gagal sesudah pekerjaannya jadi tidak lagi membuat tugasnya "belum tuntas".

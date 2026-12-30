@@ -9,6 +9,23 @@ Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const enc = o => new TextEncoder().encode(`${JSON.stringify(o)}\n`);
 
+// Satu sambungan MCP: satu baris JSON untuk tiap pesan. run(nama, isian) → {ok, text, image?}
+export async function serve(conn, tools, run) {
+    const input = new Gio.DataInputStream({base_stream: conn.get_input_stream()}), out = conn.get_output_stream();
+    const send = o => { try { out.write_all(enc({jsonrpc: '2.0', ...o}), null); } catch { /* sudah ditutup */ } };
+    for (;;) {
+        const [l] = await input.read_line_async(GLib.PRIORITY_DEFAULT, null);
+        if (l === null) return;
+        const {id, method, params} = JSON.parse(l);
+        if (id === undefined) continue;
+        if (method === 'initialize') send({id, result: {protocolVersion: params.protocolVersion, capabilities: {tools: {}}, serverInfo: {name: 'veno', version: '1'}}});
+        else if (method === 'tools/list') send({id, result: {tools: tools.map(t => ({name: t.name, description: t.description, inputSchema: t.parameters}))}});
+        else if (method === 'tools/call') run(params.name, params.arguments ?? {}).then(r => send({id, result: {content: [{type: 'text', text: r.text}, ...r.image ? [{type: 'image', data: r.image.data, mimeType: r.image.type}] : []], isError: !r.ok}}));
+        else if (method === 'ping') send({id, result: {}});
+        else send({id, error: {code: -32601, message: 'tidak ada'}});
+    }
+}
+
 class ToolServer {
     constructor(tools, run) {
         this.dir = `${GLib.get_user_runtime_dir()}/veno-${GLib.uuid_string_random()}`;
@@ -16,24 +33,8 @@ class ToolServer {
         this.path = `${this.dir}/alat`;
         this.service = new Gio.SocketService();
         this.service.add_address(new Gio.UnixSocketAddress({path: this.path}), Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT, null);
-        this.service.connect('incoming', (_s, c) => { this._serve(c, tools, run).catch(e => logError(e, 'Veno')); return true; });
+        this.service.connect('incoming', (_s, c) => { serve(c, tools, run).catch(e => logError(e, 'Veno')); return true; });
         this.service.start();
-    }
-
-    async _serve(conn, tools, run) {
-        const input = new Gio.DataInputStream({base_stream: conn.get_input_stream()}), out = conn.get_output_stream();
-        const send = o => { try { out.write_all(enc({jsonrpc: '2.0', ...o}), null); } catch { /* sudah ditutup */ } };
-        for (;;) {
-            const [l] = await input.read_line_async(GLib.PRIORITY_DEFAULT, null);
-            if (l === null) return;
-            const {id, method, params} = JSON.parse(l);
-            if (id === undefined) continue;
-            if (method === 'initialize') send({id, result: {protocolVersion: params.protocolVersion, capabilities: {tools: {}}, serverInfo: {name: 'veno', version: '1'}}});
-            else if (method === 'tools/list') send({id, result: {tools: tools.map(t => ({name: t.name, description: t.description, inputSchema: t.parameters}))}});
-            else if (method === 'tools/call') run(params.name, params.arguments ?? {}).then(r => send({id, result: {content: [{type: 'text', text: r.text}, ...r.image ? [{type: 'image', data: r.image.data, mimeType: r.image.type}] : []], isError: !r.ok}}));
-            else if (method === 'ping') send({id, result: {}});
-            else send({id, error: {code: -32601, message: 'tidak ada'}});
-        }
     }
 
     close() { this.service.stop(); this.service.close(); GLib.unlink(this.path); GLib.rmdir(this.dir); }

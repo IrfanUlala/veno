@@ -8,12 +8,12 @@ import {loadSettings} from '../settings.js';
 import {FakeKeyring} from '../keys.js';
 import {PROVIDERS, parseCustoms} from '../providers.js';
 import {Store} from '../store.js';
-import {Agent, squeeze, systemPrompt} from '../agent/agent.js';
+import {Agent, compact, squeeze, systemPrompt} from '../agent/agent.js';
 import {newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {HttpError, tooLong} from '../agent/http.js';
 import {Lessons, corrects} from '../agent/lessons.js';
-import {Guard} from '../agent/loop.js';
+import {Guard, prove} from '../agent/loop.js';
 import {fix, loose, splice, spoken} from '../agent/mend.js';
 import {sleep} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
@@ -47,7 +47,11 @@ function mendTests() {
     const work = shown(ctx).map(q => q.name), chat = shown({...ctx, mode: 'chat'}).map(q => q.name); ok(work.includes('alat_lain') && !work.includes('klik') && work.includes('ubah_berkas') && work.length < defs.length - 10 && chat.includes('klik') && !chat.includes('alat_lain'), 'daftar alat yang ramping hanya di mode tugas');
     eq(prepare('alat_lain', {nama: 'klik', isian: '{"nomor": 2}'}, ctx), {name: 'klik', args: {nomor: 2}}, 'bungkusnya dibuka sebelum gerbang izin'); ok(prepare('alat_lain', {nama: 'klik', isian: {}}, {...ctx, scouting: true}).why && prepare('alat_lain', {nama: 'klik', isian: {}}, {...ctx, quiet: true}).why, 'penyelidik dan tugas terjadwal tetap tidak bisa menyentuh layar');
     ok(!systemPrompt(ctx, 'x').includes('baca_paket_video') && systemPrompt({...ctx, mode: 'chat'}, 'x').includes('baca_paket_video'), 'petunjuk layar menyusul bila dibutuhkan');
-    const long = [{role: 'user', text: 'a'}, ...Array.from({length: 6}, (_, i) => ({role: 'tool', id: `${i}`, name: 'baca_berkas', text: 'x'.repeat(5000)}))], cut = squeeze(long, 16000); ok(cut[1].text.length < 900 && cut.at(-1).text.length === 5000 && JSON.stringify(cut).length < 17000 && squeeze(long, 1e6) === long, 'hasil lama dipendekkan, yang terbaru utuh');
+    const heavy = [{role: 'user', text: 'a'}, ...Array.from({length: 12}, (_, i) => [{role: 'assistant', text: '', calls: [{id: `p${i}`, name: 'baca_berkas', args: {}}]}, {role: 'tool', id: `p${i}`, name: 'baca_berkas', text: `${i}`.repeat(1000).padEnd(5000, 'x')}]).flat()], cut = new Set(); let told = 0;
+    eq(compact(heavy, cut, () => told++, 90000, 45000) === heavy && !told, true, 'yang masih muat tidak disentuh'); const slim = compact(heavy, cut, () => told++, 50000, 25000), tool = slim.filter(m => m.role === 'tool');
+    ok(cut.size === 6 && told === 1 && tool.slice(-6).every(m => m.text.length === 5000) && tool[0].text.length < 700 && tool[0].text.includes('dipadatkan') && slim.length === heavy.length, 'yang lama dipadatkan sekaligus, enam terakhir utuh');
+    eq(JSON.stringify(compact([...heavy, {role: 'assistant', text: 'b'}], cut, () => told++, 50000, 25000).slice(0, -1)) === JSON.stringify(slim) && told, 1, 'awalnya tidak berubah lagi, supaya cache tetap berlaku');
+    const long = [{role: 'user', text: 'a'}, ...Array.from({length: 6}, (_, i) => ({role: 'tool', id: `${i}`, name: 'baca_berkas', text: 'x'.repeat(5000)}))], bits = squeeze(long, 16000); ok(bits[1].text.length < 900 && bits.at(-1).text.length === 5000 && JSON.stringify(bits).length < 17000 && squeeze(long, 1e6) === long, 'hasil lama dipendekkan, yang terbaru utuh');
     ok(tooLong(new HttpError(400, "This model's maximum context length is 8192 tokens")) && tooLong(new HttpError(413, 'x')) && !tooLong(new HttpError(400, 'bad tool')) && !tooLong(new HttpError(429, 'too many tokens per minute')), 'jendela penuh dikenali');
 }
 
@@ -62,6 +66,10 @@ function guardTests() {
     const v = new Guard(), make = (perintah, text) => v.after('jalankan', {perintah}, {ok: true, code: 0, text});
     make('ls out', 'Saved out/lama.png'); make('npm run build', 'dist/logo.png 4 kB'); eq(v.owed('ok'), null, 'daftar berkas bukan gambar baru'); make('npm run still -- x 300', 'Kode keluar 0\nSaved out/x-300.png'); eq(v.owed('Selesai.'), {unseen: ['out/x-300.png']}, 'gambar yang dibuat harus dilihat');
     v.after('baca_berkas', {letak: 'a.txt'}, {ok: true, text: ''}); ok(v.owed('ok'), 'membaca teks bukan melihat gambar'); v.after('baca_berkas', {letak: 'out/x-300.png'}, {ok: true, text: ''}); eq(v.owed('ok'), null, 'sudah dilihat');
+    const w = new Guard(), paint = (letak, isi) => { w.after('tulis_berkas', {letak, isi}, {ok: true, text: ''}); w.after('jalankan', {perintah: 'npm run build'}, {ok: true, code: 0, text: ''}); };
+    paint('a.tsx', 'x'.repeat(2000)); eq(w.owed('ok'), null, 'tanpa alat potret tidak ditagih'); w.looks = true; eq([w.owed('ok'), prove(w.owed('ok')).includes('lihat_halaman')], [{page: ['a.tsx']}, true], 'tampilan besar harus dilihat dulu');
+    w.after('lihat_halaman', {nomor: 1}, {ok: true, text: ''}); eq(w.owed('ok'), null, 'sudah dilihat'); paint('a.css', 'warna'); eq(w.owed('ok'), null, 'perubahan kecil tidak ditagih'); paint('b.py', 'x'.repeat(2000)); eq(w.owed('ok'), null, 'yang bukan tampilan juga tidak');
+    const z = new Guard(); z.after('tulis_berkas', {letak: 'a.md'}, {ok: true, text: ''}); z.after('jalankan', {perintah: 'git diff'}, {ok: false, code: 129, text: ''}); eq(z.verdict(null, 'Beres.'), 'selesai', 'git diff yang gagal bukan kegagalan tugasnya');
 }
 
 function brain() {

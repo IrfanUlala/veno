@@ -78,8 +78,10 @@ const MADE = /\b(saved?|wrote|written|rendered|created|generated|tersimpan|disim
 
 const NONE = /\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|\bno tests? (were )?found\b/i; // proyeknya memang tidak punya tes: bukan gagal, dan bukan bukti
 
-export const prove = ({files, failed, unseen}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
+const PAGE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss)$/i, LARGE = 1500; // perubahan tampilan sebesar ini harus dilihat dulu
+export const prove = ({files, failed, unseen, page}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
     : unseen ? `Gambar ini kamu buat tetapi belum kamu lihat: ${unseen.join(', ')}. Buka dengan "baca_berkas", lalu cocokkan dengan yang diminta: apakah benda yang disebut memang terlihat, dan tidak ada yang terpotong atau bertumpuk. Perbaiki yang tidak cocok, buat lagi, dan lihat lagi. Bila tidak bisa dilihat, katakan terus terang.`
+    : page ? `Tampilan ini kamu ubah tetapi belum kamu lihat: ${page.join(', ')}. Jalankan servernya dengan "jalankan_latar" tanpa "buka", potret sekali dengan "lihat_halaman", lalu cocokkan satu per satu dengan permintaannya. Bila permintaannya menyebut contoh yang harus ditiru, bandingkan dengan contohnya; jangan mengaku sama bila contohnya belum kamu lihat. Perbaiki yang tidak cocok. Hentikan lagi servernya bila pengguna tidak memintanya berjalan. Bila tidak bisa dilihat, katakan terus terang.`
     : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan sekarang tes yang terkait dengan berkas itu saja; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
 
 const READING = 'Tidak dijalankan: kamu sudah terlalu lama membaca, padahal belum ada yang dikerjakan. Yang kamu tahu sudah cukup untuk mulai. Tulis berkasnya sekarang dengan "tulis_berkas" atau "ubah_berkas"; bagian yang belum pasti dirapikan sesudahnya. Setelah ada yang ditulis, kamu bisa membaca lagi. Bila memang tidak bisa, tutup dengan laporan jujur.';
@@ -88,7 +90,7 @@ export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu be
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.known = new Set(); this.building = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.looks = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.known = new Set(); this.building = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this.idle = 0; this.told = 0; this._fresh(); }
     _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
@@ -127,7 +129,7 @@ export class Guard {
     // Hasil: teks untuk modelnya, dengan peringatan bila alat yang sama terus gagal.
     after(name, args, r) {
         const key = `${name} ${JSON.stringify(args)}`;
-        if (name !== 'rencana') this.last = r;
+        if (name !== 'rencana' && !(!r.ok && this.wrote && name === 'jalankan' && browsing(args?.perintah ?? ''))) this.last = r; // 'git diff' yang gagal sesudah pekerjaannya jadi bukan kegagalan tugasnya
         this._track(name, args, r);
         if (r.ok) {
             if (name !== 'rencana') this.worked = true;
@@ -158,7 +160,9 @@ export class Guard {
     // Kode yang berubah, dan pemeriksaan terakhir yang memang dijalankan. refused: pengguna menolak menjalankannya, jadi tidak ditagih lagi.
     _track(name, args, r) {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
-        if (r.ok && name === 'buang_berkas') this.dirty.delete(args.letak);
+        if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && PAGE.test(args.letak ?? '')) this.painted.set(args.letak, (this.painted.get(args.letak) ?? 0) + (args.isi ?? args.baru ?? '').length);
+        if (name === 'lihat_halaman') this.painted.clear(); // sekali cukup; yang gagal dipotret juga tidak ditagih lagi
+        if (r.ok && name === 'buang_berkas') { this.dirty.delete(args.letak); this.painted.delete(args.letak); }
         if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
         if (name === 'jalankan' && r.code === 0 && !looking(args.perintah ?? '')) for (const l of (r.text ?? '').split('\n')) { const m = MADE.exec(l); if (m) this.unseen.add(m[2]); }
         if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
@@ -171,7 +175,9 @@ export class Guard {
     owed(answer = '') {
         if (this.check && !this.check.ok && !FAILED.test(answer) && !ADMITS.test(answer) && !asks(answer)) return {failed: this.check.cmd.replace(/\s+/g, ' ').slice(0, 200)};
         if (this.dirty.size && ![...this.refused].some(k => k.startsWith('jalankan '))) return {files: [...this.dirty].slice(0, 8)};
-        return this.unseen.size ? {unseen: [...this.unseen].slice(-6)} : null;
+        if (this.unseen.size) return {unseen: [...this.unseen].slice(-6)};
+        // looks: alat untuk memotret halaman memang tersedia
+        return this.looks && [...this.painted.values()].reduce((n, x) => n + x, 0) >= LARGE ? {page: [...this.painted.keys()].slice(0, 6)} : null;
     }
     // Modelnya tampak macet: patut ditawari model lain.
     get stuck() { return this.dizzy || this.most >= 3 || !!this.check && !this.check.ok; }

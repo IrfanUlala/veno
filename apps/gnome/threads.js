@@ -12,7 +12,7 @@ const ICON = {izin: 'dialog-question-symbolic', layar: 'input-mouse-symbolic', s
 
 export class Thread {
     constructor(chat, plain) {
-        Object.assign(this, {chat, cancel: null, card: null, done: null, state: '', title: chat.title, keep: false});
+        Object.assign(this, {chat, cancel: null, card: null, ask: null, failed: null, done: null, state: '', title: chat.title, keep: false});
         this.list = new Gtk.Box({orientation: V, spacing: 10});
         this.status = new Status(plain); this.busy = this.status.widget; // halamannya menaruhnya di atas kotak tulis
         const inner = new Gtk.Box({orientation: V, spacing: 10, margin_top: 18, margin_bottom: 18, margin_start: 18, margin_end: 18, valign: Gtk.Align.END, vexpand: true});

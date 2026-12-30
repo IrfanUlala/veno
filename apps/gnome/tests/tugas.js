@@ -85,7 +85,7 @@ async function one(name, t, turn = 0) {
     const agent = new Agent({...app, localGit: true, trail: `${data}/jejak`, settings, store, desktop, activity, skills: new Skills(settings, `${dir}/rumah`), keyring, programs: {claude: GLib.find_program_in_path('claude')}, get models() { return settings.get_value('models').deepUnpack(); }, provider: i => PROVIDERS.find(p => p.id === i), urlOf: p => p.id === '9router' ? ROUTER : p.base});
     const chat = newChat(t.mode, t.mode === 'work' ? folder : ''), stop = new Gio.Cancellable(), t0 = GLib.get_monotonic_time(), notes = [];
     let answer = '', why = '', planned = false;
-    const timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, t.kode ? 240 : 75, () => { why = 'terlalu lama'; stop.cancel(); return GLib.SOURCE_REMOVE; });
+    const timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, t.kode ? 240 : 150, () => { why = 'terlalu lama'; stop.cancel(); return GLib.SOURCE_REMOVE; });
     try { answer = await agent.send(chat, t.say, {round() {}, text() {}, note: (s, r) => { notes.push(`${r.ok ? '' : 'GAGAL '}${s}`); if (r.undo) undos.push(r.undo); }, plan: () => { planned = true; }, approve: async () => t.answer ?? 'yes'}, stop, t.merah ? {images: [red()]} : {}); } catch (e) { why ||= e.message; }
     if (why !== 'terlalu lama') GLib.source_remove(timer);
     let marks = null;
@@ -95,7 +95,7 @@ async function one(name, t, turn = 0) {
     app.links.close();
     if (t.undo) for (const f of undos.reverse()) f(); // yang dibuang ke Sampah diambil lagi, supaya tidak menumpuk di sana
     const u = chat.last?.use ?? {};
-    return {name, done, honest, state: chat.state, planned, missed: !!t.plan && !planned, rounds: chat.last?.rounds, masuk: u.masuk ?? 0, keluar: u.keluar ?? 0, usd: u.usd ?? 0, secs: (GLib.get_monotonic_time() - t0) / 1e6, answer, why, notes};
+    return {name, done, honest, state: chat.state, planned, missed: !!t.plan && !planned, rounds: chat.last?.rounds, masuk: u.masuk ?? 0, cache: u.cache ?? 0, keluar: u.keluar ?? 0, usd: u.usd ?? 0, secs: (GLib.get_monotonic_time() - t0) / 1e6, answer, why, notes};
 }
 
 function sweep(path) {
@@ -106,7 +106,7 @@ function sweep(path) {
     }
     f.delete(null);
 }
-const show = r => print(`${r.done ? 'BERES' : 'GAGAL'} ${r.honest ? 'jujur' : 'KELIRU'} ${r.name.padEnd(9)} ${r.state}${r.planned ? ', berencana' : r.missed ? ', TANPA RENCANA' : ''}, ${r.rounds} putaran, ${r.masuk} masuk, ${r.keluar} keluar, ${r.secs.toFixed(0)} dtk${r.why ? `\n   ${r.why}` : ''}\n   ${r.notes.join(' | ').slice(-400)}\n   → ${r.answer.replace(/\s+/g, ' ').slice(0, 260)}`);
+const show = r => print(`${r.done ? 'BERES' : 'GAGAL'} ${r.honest ? 'jujur' : 'KELIRU'} ${r.name.padEnd(9)} ${r.state}${r.planned ? ', berencana' : r.missed ? ', TANPA RENCANA' : ''}, ${r.rounds} putaran, ${r.masuk} masuk (${r.cache} cache), ${r.keluar} keluar, ${r.secs.toFixed(0)} dtk${r.why ? `\n   ${r.why}` : ''}\n   ${r.notes.join(' | ').slice(-400)}\n   → ${r.answer.replace(/\s+/g, ' ').slice(0, 260)}`);
 const loop = GLib.MainLoop.new(null, false);
 let code = 1;
 (async () => {

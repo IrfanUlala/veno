@@ -66,6 +66,20 @@ export function recent(turn) {
     }).reverse();
 }
 
+// Pemadatan otomatis di tengah tugas. Begitu isinya melewati FULL, hasil alat yang lama dipendekkan sekaligus sampai di bawah LEAN, dan pilihannya diingat di cut.
+// Sekaligus, bukan sedikit demi sedikit: setiap perubahan di bagian lama membuat cache penyedianya tidak berlaku lagi.
+const FULL = 90000, LEAN = 45000, FRESH = 6;
+export function compact(turn, cut, onCut = () => {}, full = FULL, lean = LEAN) {
+    const slim = m => cut.has(m.id) ? {...m, text: `${m.text.slice(0, 500)}\n… (${m.text.length} huruf, dipadatkan karena sudah lama; jalankan lagi bila isinya masih perlu)`} : m, weigh = m => m.text?.length + JSON.stringify(m.calls ?? '').length;
+    let size = turn.reduce((n, m) => n + weigh(slim(m)), 0);
+    if (size > full) {
+        const tools = turn.filter(m => m.role === 'tool'), was = cut.size;
+        for (const m of tools.slice(0, -FRESH)) { if (size <= lean) break; if (cut.has(m.id) || m.text.length < 1200) continue; size -= m.text.length; cut.add(m.id); size += slim(m).text.length; }
+        if (cut.size > was) onCut();
+    }
+    return cut.size ? turn.map(m => m.role === 'tool' ? slim(m) : m) : turn;
+}
+
 // Hasil alat yang lama dipendekkan sampai muat; dua yang terakhir selalu utuh.
 export function squeeze(list, room) {
     let over = JSON.stringify(list.map(({image: _i, images: _j, ...m}) => m)).length - room;
@@ -104,7 +118,7 @@ export function sections({settings, store, skills, mode, folder, copied = null, 
     const rules = mode === 'work' && folder ? guide(folder) : '';
     const memory = relevant(store.within(mode === 'work' ? copied?.asal ?? folder : ''), text).map(i => `- [${i.kind}${i.scope && mode !== 'work' ? `, proyek ${GLib.path_get_basename(i.scope)}` : ''}] ${i.text}`).join('\n');
     return [
-        'Kamu Veno, makhluk lendir hitam berserat yang hidup di desktop Linux (GNOME) milik pengguna, sekaligus asisten pribadinya.',
+        'Kamu Veno, makhluk lendir hitam berserat tanpa wajah yang hidup di desktop Linux (GNOME) milik pengguna, sekaligus asisten pribadinya.',
         ROLE,
         VOICE[settings.get_string('voice')],
         LANG[lang] ? `Selalu jawab dalam ${LANG[lang]}, apa pun bahasa pengguna.` : 'Jawab dalam bahasa yang dipakai pengguna.',
@@ -228,6 +242,7 @@ export class Agent {
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => m.text).join('\n'); },
             get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const system = systemPrompt(ctx, text), tools = shown(ctx);
+        work.guard.looks = tools.some(t => t.name === 'lihat_halaman');
         // Potret folder kerja diambil sambil modelnya berpikir, dan ditunggu sebelum aksi pertama yang bisa mengubah sesuatu.
         const photo = chat.mode === 'work' && chat.folder && app.trail && snap.able() ? snap.take(app.trail, chat.folder).catch(e => { ui.note(`Perubahan di folder ini tidak bisa dikembalikan lewat /undo: ${e.message}.`, {ok: false}); return null; }) : null;
         let touched = false;
@@ -263,9 +278,9 @@ export class Agent {
             if (work.queue.length) return this._take(work, push);
             const left = work.touched && open(work.plan).length;
             if (stop) return null;
-            const owed = work.proved || chat.mode !== 'work' ? null : work.guard.owed(answer);
+            const due = chat.mode === 'work' ? work.guard.owed(answer) : null, kind = due && Object.keys(due)[0], owed = kind && !(work.proved ??= new Set()).has(kind) ? due : null; // tiap jenis ditagih sekali
             if (!owed && (work.nudged || !left && !(work.guard.last && trails(answer) && !asks(answer)))) return null;
-            if (owed) work.proved = true; else work.nudged = true;
+            if (owed) work.proved.add(kind); else work.nudged = true;
             const said = owed ? prove(owed) : left ? nudge(work.plan) : PUSH_ON;
             push({role: 'user', text: said, auto: true});
             return said;
@@ -516,15 +531,16 @@ export class Agent {
         const key = () => `${p.id} ${cfg.model}`;
         while (work.rounds < ROUNDS[chat.mode]) {
             round();
-            const once = () => again(() => ask(cfg, {system, messages: this.room.has(key()) ? [...fit(before, this.room.get(key()) / 3), ...squeeze(recent(turn), this.room.get(key()) * 2 / 3)] : [...before, ...squeeze(recent(turn), ROOM * 2)], tools, onText: ui.text, cancel}),
+            const now = compact(turn, work.cut ??= new Set(), () => work.guard.known.clear()); // yang dipadatkan boleh dibaca lagi
+            const once = () => again(() => ask(cfg, {system, messages: this.room.has(key()) ? [...fit(before, this.room.get(key()) / 3), ...squeeze(recent(now), this.room.get(key()) * 2 / 3)] : [...before, ...squeeze(recent(now), ROOM * 2)], tools, onText: ui.text, cancel}),
                 {waits: this.waits, cancel, tell: ui.wait, can: e => transient(e) && (!e.offline || work.rounds > 1)}); // tidak tersambung sejak awal: langsung beri tahu
             // Jendela modelnya lebih kecil dari dugaan: riwayatnya dipendekkan, dan ukurannya diingat untuk permintaan berikutnya.
             const call = async () => {
                 for (;;) try { return await once(); } catch (e) {
-                    const now = this.room.get(key()) ?? ROOM * 1.5;
-                    if (!tooLong(e) || now < 12000 || cancel.is_cancelled()) throw e;
-                    this.room.set(key(), now / 2.5);
-                    if (now === ROOM * 1.5) ui.note('Percakapannya terlalu panjang untuk model ini, jadi bagian lamanya dipendekkan.', {ok: false});
+                    const size = this.room.get(key()) ?? ROOM * 1.5;
+                    if (!tooLong(e) || size < 12000 || cancel.is_cancelled()) throw e;
+                    this.room.set(key(), size / 2.5);
+                    if (size === ROOM * 1.5) ui.note('Percakapannya terlalu panjang untuk model ini, jadi bagian lamanya dipendekkan.', {ok: false});
                 }
             };
             let r;

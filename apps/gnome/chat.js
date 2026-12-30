@@ -456,8 +456,10 @@ export class ChatPage {
                 const {stage, text: was} = t.status;
                 doing('izin', null, 'izin');
                 app.asked(req.title);
+                t.ask = {judul: req.title, ...req.detail ? {rincian: req.detail} : {}, ...req.note ? {catatan: req.note} : {}}; // dibaca oleh kendali dari luar
                 if (away()) app.toast(`Menunggu izin: ${name()}`, 'Buka', () => { app.go(this.mode); this.show(t); });
                 const said = await this.on(t, () => this._card(req, cancel));
+                t.ask = null;
                 doing(stage, was);
                 return said;
             },
@@ -484,6 +486,7 @@ export class ChatPage {
                 if (cancel.is_cancelled() || cancelled(e)) { this.note('Dihentikan.'); return; }
                 if (!(e instanceof Error)) logError(e, 'Veno');
                 const router = e.offline && app.active?.id === '9router' && app.programs['9router'];
+                t.failed = e.message;
                 this.note(e.message, router ? 'Nyalakan 9router' : null, () => app.startRouter());
                 if (!away() && !pick && !chat.messages.some(m => m.text === load.text)) { if (!this.text.buffer.text) this.text.buffer.text = text; if (!this.items.length) { this.items = items; this._shelf(); } }
             });

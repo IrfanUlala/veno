@@ -21,6 +21,7 @@
     </key>
     <key name="brief" type="b"><default>true</default><summary>Summarise a project after a task that read many files, and carry the summary into its sessions</summary></key>
     <key name="telegram-approve" type="b"><default>false</default><summary>Allow approving actions from Telegram; otherwise they are declined there</summary></key>
+    <key name="remote-control" type="b"><default>false</default><summary>Let other programs of this user control Veno over a private MCP socket, including answering approvals</summary></key>
     <key name="task-tokens" type="i"><range min="0" max="100000"/><default>0</default><summary>Thousands of uncached tokens allowed per message; 0 means no limit</summary></key>
     <key name="speak" type="b"><default>false</default><summary>Read chat answers aloud with the local speech engine</summary></key>
     <key name="background" type="b"><default>false</default><summary>Start hidden at login and keep running so schedules work</summary></key>

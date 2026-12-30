@@ -1,4 +1,5 @@
 // Halaman sambungan: server MCP dan layanan API yang boleh dipakai Veno. Token dan kuncinya disimpan di keyring.
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
@@ -6,6 +7,16 @@ import {parseApis, parseServers, safeUrl, splitCommand} from './agent/links.js';
 import {telegramGroup} from './remote.js';
 import {textRow} from './row.js';
 import {bin, boxed, padded, pressed, sheet, small} from './sheet.js';
+
+// Mengizinkan program lain memakai Veno lewat MCP.
+function remoteGroup(app) {
+    const g = new Adw.PreferencesGroup({title: 'Kendali dari luar', description: 'Program lain di akun Anda, misalnya Claude Code, bisa memakai Veno lewat MCP.'}), on = new Adw.SwitchRow({title: 'Izinkan kendali penuh', subtitle: 'Termasuk mengirim tugas, mengubah pengaturan, dan menyetujui izin atas nama Anda'});
+    app.settings.bind('remote-control', on, 'active', Gio.SettingsBindFlags.DEFAULT);
+    const how = textRow(Adw.ActionRow, {title: 'Perintah untuk Claude Code', subtitle: `claude mcp add --scope user veno -- python3 ${GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0])}/agent/kendali.py`, subtitle_lines: 4, subtitle_selectable: true});
+    on.bind_property('active', how, 'visible', 2);
+    g.add(on); g.add(how);
+    return g;
+}
 
 const fresh = kind => `${kind}-${GLib.uuid_string_random().slice(0, 8)}`;
 export class LinkPage {
@@ -17,7 +28,7 @@ export class LinkPage {
         this.apis = new Adw.PreferencesGroup({title: 'Layanan API', description: 'Veno hanya bisa memanggil alamat yang Anda daftarkan. Kuncinya tidak pernah dikirim ke otak.'});
         this.trust = new Adw.PreferencesGroup({title: 'Yang selalu diizinkan'});
         const more = (title, run) => { const g = new Adw.PreferencesGroup(); g.add(pressed(title, run, {start_icon_name: 'list-add-symbolic'})); return g; };
-        for (const g of [this.servers, more('Tambah server MCP', () => this.editServer()), this.apis, more('Tambah layanan API', () => this.editApi()), this.telegram = telegramGroup(app), this.trust]) this.widget.add(g);
+        for (const g of [this.servers, more('Tambah server MCP', () => this.editServer()), this.apis, more('Tambah layanan API', () => this.editApi()), this.telegram = telegramGroup(app), remoteGroup(app), this.trust]) this.widget.add(g);
         for (const k of ['mcp', 'apis', 'link-trust']) app.settings.connect(`changed::${k}`, () => this.refresh());
         this.refresh();
     }
