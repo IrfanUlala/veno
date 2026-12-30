@@ -164,7 +164,7 @@ export class ChatPage {
         const clip = new Gtk.Button({icon_name: 'mail-attachment-symbolic', tooltip_text: 'Lampirkan gambar atau dokumen', css_classes: ['flat', 'circular']});
         clip.connect('clicked', () => this.pickFiles());
         row.append(this.brain); row.append(new Gtk.Box({hexpand: true})); row.append(this.meter); row.append(clip); row.append(this.go);
-        const box = new Gtk.Box({orientation: V, css_classes: ['tulis'], margin_start: 18, margin_end: 18, margin_bottom: 18});
+        const box = this.box = new Gtk.Box({orientation: V, css_classes: ['tulis'], margin_start: 18, margin_end: 18, margin_bottom: 18});
         this.tipList = new Gtk.ListBox({css_classes: ['navigation-sidebar'], can_focus: false});
         this.tipList.connect('row-activated', (_l, r) => this._useTip(r.get_index(), true));
         this.tips = new Gtk.ScrolledWindow({child: this.tipList, visible: false, propagate_natural_height: true, max_content_height: 260, hscrollbar_policy: Gtk.PolicyType.NEVER, css_classes: ['perintah']});
@@ -460,7 +460,7 @@ export class ChatPage {
         t.title = name();
         const brain = app.provider(pick?.id ?? app.settings.get_string('brain'));
         t.status.start(brain ? app.agent._effort(brain, this.mode, pick) : ''); this._button(); this._strip();
-        if (this.mode === 'work') app.watching(true); else app.tank.watch(true); // di obrolan umum tubuh di desktop mungkin sedang dipakai bekerja
+        app.watching(true); // permainannya mengalah sendiri bila tubuhnya dipakai mengklik atau membuka aplikasi
         doing('pikir');
         try {
             if (this.mode === 'work' && !chat.salinan && app.agent.busy(chat)) {
@@ -502,6 +502,8 @@ export class ChatPage {
         if (!chat.gone) app.finished(this.mode, state, plain(answer), {id: chat.id, title: this.threads.all.length > 1 ? name() : ''});
     }
 
+    // Widget yang boleh dimainkan tubuh Veno, selama terlihat.
+    get toys() { const t = this.shown; return {tulis: this.box, kirim: this.go, status: t.busy, pesan: t.list.get_last_child(), kartu: t.card?.yes.get_parent()?.get_parent()}; }
     // Tubuhnya berhenti menonton setelah semua pekerjaan selesai.
     _rest(ok) { const {app} = this; if (app.tank.watched && ![app.chat, app.work].some(p => p.threads.running.length)) app.watching(false, ok); }
 

@@ -33,7 +33,7 @@ export class Symbiote {
             rect: null, s: 0, dir: 1, dwell: 0, fear: 0, flinch: 0, rage: 0, pause: 0, walk: 2, pulse: 0, lastPointer: null,
             mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false,
             act: null, lastAct: null, next: 1.5, trips: 2, cast: [], carried: [0, 0],
-            focus: null, since: -9, seat: null, typing: -9, caret: null, called: null, weave: 0, waver: 0, world: null, watching: false,
+            focus: null, since: -9, seat: null, typing: -9, caret: null, called: null, weave: 0, waver: 0, world: null, watching: false, plan: null,
             gait: new Gait(rand), bond: new Bond(rand), touch: new Touch(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: []});
         this.spine = Array.from({length: 6}, (_, i) => ({
             x: x - Math.cos(this.face) * GAP * (i - 2), y: y - Math.sin(this.face) * GAP * (i - 2), vx: 0, vy: 0}));
@@ -256,8 +256,10 @@ export class Symbiote {
         const idle = !this.food && !this.grab && this.fear <= 0 && !this.bond.steering;
         // Selama di luar ia sesekali mendatangi jendela yang sedang dipakai; waktu pulangnya menunggu ia selesai.
         const able = this.mode === 'roam' && idle && !this.sleeping && this.flinch <= 0 && this.rage <= 0;
-        if (this.act && (!able || this.act.over)) this._leave(able ? 1.5 + 2.5 * rand() : 4);
-        else if (able && !this.act && (this.next -= dt) <= 0 && this.settled) {
+        if (this.act && (!able || this.act.over)) this._leave(!able ? 4 : this.plan ? .2 + .5 * rand() : 1.5 + 2.5 * rand());
+        else if (able && !this.act && (this.next -= dt) <= 0 && (this.settled || this.plan)) {
+            const own = this.plan?.(world); // kegiatan yang ditentukan dari luar, misalnya bermain di jendela Veno
+            if (own) { this.act = own; return this._feel(dt); }
             const {id} = focused(world), wall = !this.quiet && id !== 'screen' && this.called === id && rand() < .28; // batas layar baru dituju setelah jendela yang dipakai didatangi
             this.act = new Visit(world, core, this.lastAct, rand, this.quiet ? this.caret : null, wall);
             this.called = id;
@@ -288,6 +290,9 @@ export class Symbiote {
             else this.mode = 'eat';
         }
 
+        this._feel(dt);
+    }
+    _feel(dt) {
         const [mx, my] = this.lastPointer, moved = mx !== this.seenX || my !== this.seenY;
         this.seenX = mx; this.seenY = my;
         this.mood.step(dt, this, moved);

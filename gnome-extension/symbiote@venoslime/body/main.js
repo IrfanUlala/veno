@@ -10,6 +10,7 @@ import {Reach} from './reach.js';
 import {draw, drawNest} from './mass-draw.js';
 import {tint} from './tint.js';
 import {Watcher} from './watcher.js';
+import {next} from './play.js';
 
 const FRAME = .04;
 const dir = `${GLib.get_user_runtime_dir()}/veno-symbiote-${GLib.uuid_string_random()}`;
@@ -27,7 +28,8 @@ const send = o => out.write_all(new TextEncoder().encode(`${JSON.stringify(o)}\n
 
 let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], before = null, hand = null, frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [], shown = null;
 let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'usil', startle: true, social: true, lang: 'id', voice: 'kita'};
-const watcher = new Watcher(), PACE = {jarang: .35, sedang: 1, sering: 2.5};
+let home = null; // jendela Veno yang terlihat dan letak widgetnya
+const watcher = Object.assign(new Watcher(), {roams: true}), PACE = {jarang: .35, sedang: 1, sering: 2.5};
 
 // Memakai baterai bila ada adaptor yang tidak tersambung.
 function onBattery() {
@@ -93,18 +95,25 @@ let says = null;
 function watch(dt) {
     says = watcher.step(dt) ?? says;
     veno.watching = watcher.on;
+    // Selama bekerja ia bermain di jendela Veno, bukan di jendela lain. Aturan pengguna tentang mendatangi jendela tetap berlaku.
+    const host = watcher.on && !battery && home && (!cfg.kinds || cfg.kinds.length) ? home : null, c = veno.spine[2];
+    if (host && !veno.plan) { veno.next = Math.min(veno.next, .2); if (veno.act && !veno.act.home) veno.act.over = true; }
+    if (!host && veno.act?.home) veno.act.over = true;
+    veno.plan = host ? world => next(() => home, watcher.stage, veno, world, Math.random) : null;
+    watcher.far = !!host && Math.hypot(Math.max(host.rect.x - c.x, 0, c.x - host.rect.x - host.rect.width), Math.max(host.rect.y - c.y, 0, c.y - host.rect.y - host.rect.height)) > 60;
     if (watcher.showing && !battery) watcher.act(veno, bounds, dt);
     if (!watcher.on || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
     if (!battery) veno.attend();
     else if (veno.mode === 'roam') veno.goHome(); // dengan baterai ia menonton dari sarangnya, supaya ringan
     else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8);
-    veno.mood.feel(watcher.mood, .3);
+    if (!(veno.act?.home && veno.act.attached)) veno.mood.feel(watcher.mood, .3); // sedang bermain: suasananya mengikuti permainannya
 }
 
 function step(q) {
     if (q.c) { if (q.c.color !== cfg.color) { shown = null; grown = ''; } cfg = q.c; watcher.lang = cfg.lang; watcher.voice = cfg.voice; }
     if (q.b) bounds = q.b;
     if (q.r) rects = q.r;
+    if (q.v !== undefined) home = q.v;
     if (q.p) pointer = q.p;
     hand = q.h ?? null;
     if (hand && veno) veno.work = Math.max(veno.work, veno.t + .5);

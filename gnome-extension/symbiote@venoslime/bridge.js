@@ -18,6 +18,7 @@ const XML = `<node><interface name="${APP}.Body">
   <method name="Say"><arg type="s" direction="in"/></method>
   <method name="Watch"><arg type="b" direction="in"/><arg type="b" direction="in"/></method>
   <method name="Stage"><arg type="s" direction="in"/></method>
+  <method name="Places"><arg type="s" direction="in"/></method>
   <method name="Asked"/>
   <method name="Done"/>
   <method name="Back"><arg type="b" direction="out"/></method>
@@ -25,6 +26,7 @@ const XML = `<node><interface name="${APP}.Body">
   <signal name="Stopped"/>
 </interface></node>`;
 const MOODS = ['senang', 'marah', 'bingung', 'penasaran', 'capek', 'gatal', 'bosan', 'menguap', 'gembira', 'malu', 'bangga', 'sedih', 'waspada', 'meregang'];
+const PLACES = ['tulis', 'status', 'kirim', 'pesan', 'kartu'];
 const MAX = 2000, IDLE = 30 * 60, // detik tanpa dipakai sampai izin memakai komputer habis
     LET_GO = 45; // detik tanpa klik sampai mouse dikembalikan walau tugasnya belum selesai
 // Teks yang masuk ke sini langsung menjadi perintah, jadi tiap ketikannya diperlihatkan dulu.
@@ -85,6 +87,16 @@ export class Bridge {
     SayAsync([text], inv) { if (!this._own(inv)) return; if (!this.ext._stopped) this.ext._say(text.replace(/\s+/g, ' ').trim(), true); inv.return_value(null); }
     WatchAsync([on, ok], inv) { if (!this._own(inv)) return; this._watching(on, ok); inv.return_value(null); }
     StageAsync([name], inv) { if (!this._own(inv)) return; if (/^[a-z]{1,12}$/.test(name) && this.ext._watching) this.ext._staged(name); inv.return_value(null); }
+    // Letak widget di jendela Veno, supaya tubuhnya bisa bermain di sana. Hanya nama dari daftar dan angka.
+    PlacesAsync([json], inv) {
+        if (!this._own(inv)) return;
+        let out = null;
+        try {
+            const {width, height, places} = JSON.parse(json), fine = (...a) => a.every(v => Number.isFinite(v) && Math.abs(v) < 20000);
+            if (fine(width, height) && width > 0 && height > 0) out = {width, height, places: Object.fromEntries(PLACES.flatMap(k => { const q = places?.[k]; return Array.isArray(q) && q.length === 4 && fine(...q) && q[2] > 0 && q[3] > 0 ? [[k, q]] : []; }))};
+        } catch { /* kiriman yang rusak: tanpa widget */ }
+        this.ext._places = out; inv.return_value(null);
+    }
     AskedAsync(_p, inv) { if (!this._own(inv)) return; this._unhand(); this.ext._do('asked'); inv.return_value(null); }
 
     DoneAsync(_p, inv) { if (!this._own(inv)) return; this._unhand(); inv.return_value(null); } // tugasnya beres, gagal, atau dibatalkan
@@ -92,7 +104,7 @@ export class Bridge {
     // Tugasnya selesai: tentakel menarik jendela Veno ke depan lagi. Hasil: jadi kembali atau tidak.
     BackAsync(_p, inv) { if (!this._own(inv)) return; this.ext.back(ok => inv.return_value(new GLib.Variant('(b)', [ok]))); }
 
-    _watching(on, ok) { if (!on) this._unhand(); if (!!this.ext._watching === on) return; this.ext._watching = on; this.ext._staged(null); this.ext._do('watch', on, ok); }
+    _watching(on, ok) { if (!on) this._unhand(); if (!!this.ext._watching === on) return; this.ext._watching = on; if (!on) this.ext._places = null; this.ext._staged(null); this.ext._do('watch', on, ok); }
 
     DoAsync([json], inv) {
         if (!this._own(inv)) return;

@@ -118,7 +118,7 @@ export class VenoWindow {
         this.go(settings.get_boolean('allow-work') && !folderProblem(settings.get_string('work-folder')) ? 'work' : 'chat');
     }
 
-    close() { this.work.background.close(); this.telegram.stop(); stopAll(); this.background.stop(); this.links.close(); hush(); }
+    close() { if (this._toys) GLib.source_remove(this._toys); this._toys = 0; this.work.background.close(); this.telegram.stop(); stopAll(); this.background.stop(); this.links.close(); hush(); }
     quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
     help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
     checkup() { return checkup(this); }
@@ -309,7 +309,27 @@ export class VenoWindow {
     }
 
     // Kabar dari halaman percakapan ke tubuh Veno, di jendela dan di desktop.
-    watching(on, ok = true) { this.tank.watch(on, ok); this.desktop.watch(on, ok); }
+    watching(on, ok = true) {
+        this.tank.watch(on, ok); this.desktop.watch(on, ok);
+        if (this._toys) GLib.source_remove(this._toys);
+        this._toys = 0; this._sent = '';
+        if (!on) return;
+        const tell = () => { const p = this.places(), s = JSON.stringify(p); if (s !== this._sent) { this._sent = s; this.desktop.places?.(p); } return GLib.SOURCE_CONTINUE; };
+        tell(); this._toys = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 400, tell);
+    }
+    // Letak widget percakapan di jendela ini: [x, y, lebar, tinggi]. Kosong bila yang terbuka halaman lain atau sebuah dialog.
+    places() {
+        const {win} = this, out = {width: win.get_width(), height: win.get_height(), places: {}}, page = this._talk;
+        if (!page || win.visible_dialog) return out;
+        const view = page.shown.scroll.compute_bounds(win), box = r => [r.get_x(), r.get_y(), r.get_width(), r.get_height()].map(Math.round);
+        for (const [name, w] of Object.entries(page.toys)) {
+            if (!w?.get_mapped()) continue;
+            let [ok, r] = w.compute_bounds(win);
+            if (ok && view[0] && (name === 'pesan' || name === 'kartu')) [ok, r] = r.intersection(view[1]); // hanya bagian yang tidak tergulir
+            if (ok && r.get_width() > 8 && r.get_height() > 8) out.places[name] = box(r);
+        }
+        return out;
+    }
     // Tahap pekerjaannya, nama dari STAGES di status.js. Tubuhnya bergerak mengikutinya.
     staging(name) { this.tank.stage(name); this.desktop.stage?.(name); }
     asked(title) { this.desktop.asked(); if (!this.win.is_active) this._notify('Veno menunggu jawaban Anda', title); }

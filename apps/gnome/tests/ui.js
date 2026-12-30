@@ -154,6 +154,8 @@ async function run() {
     ok(w.work.card && w.work.busy.visible && w.tank._watcher.on && desktop.log.some(l => l.watch === true), 'menunggu persetujuan, Veno menonton');
     ok(labels(w.work.list).some(l => l === 'npm test \\u202e# aman'), 'karakter penyamar diperlihatkan');
     await shot('7-tugas', 5200);
+    const spots = w.places().places, inwin = Object.values(spots).every(([x, y, l, t]) => x >= 0 && y >= 0 && x + l <= w.win.get_width() + 1 && y + t <= w.win.get_height() + 1);
+    ok(['tulis', 'kirim', 'status', 'pesan', 'kartu'].every(k => spots[k]) && inwin && desktop.log.some(l => l.places), `letak widget untuk tubuhnya: ${JSON.stringify(spots)}`);
     const line = labels(w.work.under); ok(line.includes('Menunggu jawaban Anda…') && line.some(l => /^\(\d+ dtk · ↑ 12 rb ↓ 340 token · Esc/.test(l)), `baris status: ${line}`); ok(['pikir', 'jawab', 'baca', 'izin'].every(s => desktop.log.some(l => l.stage === s)), 'tubuhnya diberi tahu tahapnya');
     ok(['bosan', 'penasaran', 'menguap', 'gatal', 'waspada'].includes(w.tank.mood), `Veno menonton: ${w.tank.mood}`);
     w.work.card.yes.emit('clicked'); await wait(200);

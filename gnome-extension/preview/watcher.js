@@ -11,15 +11,16 @@ const ACTS = {
 const STAY = 2.4;  // detik paling sebentar sebuah benda diperagakan
 const LAST = 3.4;  // detik ceklis atau silang bertahan sesudah tugasnya berakhir
 const LIVELY = 9; // detik menirukan sebuah tahap sebelum mulai bosan
+const SHOW = 4.5, FREE = 13; // detik memeragakan, lalu detik bermain, bila bergantian
 const OWED = 5;   // detik sebuah tahap yang sudah lewat masih patut ditirukan
 
 export class Watcher {
-    constructor(rand = Math.random) { Object.assign(this, {rand, lang: 'id', voice: 'kita', on: false, t: 0, next: 0, last: '', _stage: '', since: 0, wait: 0, owed: null, until: 0, clock: 0, prop: null, result: null, left: 0}); }
+    constructor(rand = Math.random) { Object.assign(this, {rand, lang: 'id', voice: 'kita', on: false, t: 0, next: 0, last: '', _stage: '', since: 0, wait: 0, owed: null, until: 0, clock: 0, prop: null, result: null, left: 0, roams: false, far: false, playing: false, turn: 0}); }
     get stage() { return this._stage; }
     // Alat yang selesai dalam sekejap tetap ditirukan sekali, sesudah tahapnya lewat.
     set stage(name) { if (name === this._stage) return; if (PROPS[name] && name !== 'pikir') { this.owed = name; this.until = this.t + OWED; } this._stage = name; this.since = this.t; }
     _pick(key) { const every = lines(this.lang, key, this.voice), all = every.filter(l => l !== this.last); if (!every.length) return null; return this.last = all[Math.floor(this.rand() * all.length)] ?? this.last; }
-    start() { if (this.on) return; this.on = true; this.result = null; this.t = 0; this.next = 2; this._stage = ''; this.since = 0; this.owed = null; }
+    start() { if (this.on) return; this.on = true; this.result = null; this.t = 0; this.next = 2; this._stage = ''; this.since = 0; this.owed = null; this.playing = this.roams; this.turn = 1.5; }
     // Hasil: ucapan penutup; tugas singkat tidak perlu dikomentari.
     stop(ok = true) { const long = this.on && this.t > 6; if (this.on) { this.result = ok ? 'selesai' : 'gagal'; this.left = LAST; } this.on = false; this._stage = ''; this.owed = null; return long ? this._pick(ok ? 'selesai' : 'gagal') : null; }
     ask() { return this._pick('izin'); }
@@ -39,16 +40,26 @@ export class Watcher {
         return this.t < 6 ? 'penasaran' : k < 9 ? 'bosan' : k < 11 ? 'menguap' : 'gatal';
     }
 
+    // roams: memeragakan dan bermain bergantian, jadi tubuhnya tidak diam sepanjang tugas. far: belum sampai di tempatnya.
+    _swap(dt) {
+        if (!this.roams || !this.on) { this.playing = false; return; }
+        this.turn -= dt;
+        if (this.playing && this.far && this.t < 9) return; // mendatangi jendelanya dulu
+        const soon = this.playing && this.owed && this.turn < FREE - 6; // tahap baru: diperagakan setelah permainannya cukup
+        if (this.turn > 0 && !soon) return;
+        this.playing = !this.playing; this.turn = this.playing ? FREE + 5 * this.rand() : SHOW;
+    }
+
     // Tentakelnya membentuk benda yang menggambarkan tahapnya, dan menahannya selama tahap itu berjalan. Dipanggil terus sampai `showing` habis.
     act(v, b, dt) {
-        this.clock += dt; this.wait -= dt;
+        this.clock += dt; this.wait -= dt; this._swap(dt);
         if (this.t > this.until && this.prop?.name !== this.owed) this.owed = null;
         if (!this.on && this.result && (this.left -= dt) <= 0) this.result = null;
         if (this.prop && this.prop.seen < this.clock - .3) this.prop = null; // tentakelnya sudah masuk lagi
         const age = this.prop ? this.clock - this.prop.from : 0;
         if (this.owed && this.prop?.name === this.owed && age > STAY) this.owed = null;
-        const want = this.on ? this.owed ?? (PROPS[this._stage] ? this._stage : null) : this.result;
-        if (this.prop && this.prop.name !== want && (age > STAY || !this.on)) this.prop.over = true;
+        const want = this.playing ? null : this.on ? this.owed ?? (PROPS[this._stage] ? this._stage : null) : this.result;
+        if (this.prop && this.prop.name !== want && (age > STAY || !this.on || this.playing)) this.prop.over = true;
         if (!want) return;
         v.pause = Math.max(v.pause, .3); v.walk = Math.max(v.walk, 1); v.next = Math.max(v.next, .5); if (v.act) v.act.over = true; // berhenti di tempat selama memeragakan
         const p = this.prop;

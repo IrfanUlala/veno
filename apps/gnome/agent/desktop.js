@@ -65,6 +65,8 @@ export class Desktop {
     watch(on, ok = true) { this._tell('Watch', new GLib.Variant('(bb)', [on, ok])); }
     // Ekstensi versi lama belum mengenalnya sampai pengguna masuk lagi ke sesi; itu bukan kesalahan.
     stage(name) { if (this.alive) this._call('Stage', new GLib.Variant('(s)', [name])).catch(() => {}); }
+    // Letak widget di jendela Veno, supaya tubuhnya bisa bermain di sana. Tidak ada isi yang dikirim.
+    places(p) { if (this.alive) this._call('Places', new GLib.Variant('(s)', [JSON.stringify(p)])).catch(() => {}); }
     asked() { this._tell('Asked', null); }
     done() { this._tell('Done', null); } // mouse pengguna dikembalikan
     // Tentakel membawa jendela Veno ke depan lagi, bila Veno sendiri yang tadi pindah ke aplikasi lain. Hasil: jadi kembali atau tidak.
@@ -88,6 +90,7 @@ export class FakeDesktop {
     say(t) { this.log.push({say: t}); }
     watch(on) { this.log.push({watch: on}); }
     stage(name) { this.log.push({stage: name}); }
+    places(p) { this.log.push({places: p}); }
     asked() {}
     done() { this.log.push({done: true}); }
     async back() { return this.returns ?? false; }

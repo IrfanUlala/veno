@@ -689,3 +689,13 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Jalan:** kaki melangkah bergantian kiri dan kanan, lengkungnya searah dengan lutut di depan, bobotnya berpindah ke sisi tentakel yang menarik (`weave`), ekornya meramping, dan kepalanya tumpul serta ikut tertarik ke tentakel depan (`nose`).
 - **Pratinjau:** `gjs -m gnome-extension/preview/preview.js` punya tombol untuk semua gerakan; `--uji <folder>` menekan semuanya sendiri dan menyimpan gambarnya.
 - **Belum dicoba:** tugas sungguhan dengan model dan peramban asli.
+
+## 37. Bermain di jendela Veno selama bekerja (2026-12-30, branch `tampilan-bermain-di-jendela`)
+
+**Permintaan pengguna:** selama berpikir dan bekerja tubuhnya jangan diam; ia mendekati jendela Veno, bermain di sekitarnya, masuk, dan berinteraksi dengan widget obrolannya, tanpa memakai token.
+
+- **Penyebab diamnya:** `act()` di `watcher.js` menahan badan selama memeragakan benda, dan bendanya bertahan selama tahapnya. Di desktop kini bergantian (`roams`): sekitar 4,5 detik memeragakan, lalu 13 sampai 18 detik bermain. Tubuh di dalam aplikasi tidak berubah.
+- **Permainannya (`play.js`):** mengetuk, menelusuri tepi, memeluk, berlari di sepanjang tepi, mengintip pesan, dan menunjuk kartu izin; diselingi menempel, bergantung, dan memanjat tepi jendelanya. Pilihannya dipengaruhi tahap kerja.
+- **Letak widget:** `places()` di `window.js` mengirim nama dan letaknya lewat metode D-Bus `Places`, hanya bila berubah. Isi teks tidak dikirim.
+- **Mengalah:** saat pengguna mengetik, saat tubuhnya dipakai mengklik, dan saat jendela Veno tertutup jendela lain atau diciutkan. Kartu izin dan tombol kirim tidak ditutupi. Dengan baterai ia tetap di sarang.
+- **Obrolan umum** sekarang juga ditonton tubuh di desktop.

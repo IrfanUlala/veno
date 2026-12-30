@@ -27,7 +27,7 @@ export default class SymbioteExtension extends Extension {
         this._settings = this.getSettings();
         this._prefs = this.getSettings('io.github.irfanulala.veno'); // diatur dari jendela Veno
         this._prefs.connectObject('changed', () => this._config(), this);
-        Object.assign(this, {_stopped: false, _state: null, _queue: [], _sent: {}, _tasks: new Map(), _next: 1, _crashes: [], _tick: 0, _due: 0, _last: 0, _hush: 0, _held: false, _line: null, _hand: null, _signed: null, _gone: true, _since: 0, _look: 0, _part: null, _mute: 0, _stage: null, _staging: 0, _typed: -9e9, _led: new Set()});
+        Object.assign(this, {_stopped: false, _state: null, _queue: [], _sent: {}, _tasks: new Map(), _next: 1, _crashes: [], _tick: 0, _due: 0, _last: 0, _hush: 0, _held: false, _line: null, _hand: null, _signed: null, _gone: true, _since: 0, _look: 0, _part: null, _mute: 0, _stage: null, _staging: 0, _places: null, _typed: -9e9, _led: new Set()});
 
         // Semua gambar tembus klik; hanya inti tubuh yang menerima klik, dan perisai saat sarang dirobek.
         this._layer = new St.Widget({reactive: false});
@@ -199,9 +199,25 @@ export default class SymbioteExtension extends Extension {
             const r = w.get_frame_rect();
             return this._in({id: w.get_id(), x: r.x, y: r.y, width: r.width, height: r.height});
         }));
+        send('v', this._home(i));
         if (this._queue.length) { q.a = this._queue; this._queue = []; }
         this._host.ask(q);
         return Math.min(rest, gap);
+    }
+
+    // Jendela Veno selama agent bekerja, beserta letak widgetnya; null bila tertutup jendela lain, supaya permainannya tidak menimpa aplikasi yang sedang dipakai.
+    _home(monitor) {
+        if (!this._watching) return null;
+        const w = Shell.AppSystem.get_default().lookup_app(`${APP}.desktop`)?.get_windows().find(solid);
+        if (!w || w.minimized || w.get_monitor() !== monitor || !w.showing_on_its_workspace()) return null;
+        const r = w.get_frame_rect(), all = this._windows();
+        if (global.display.focus_window !== w) {
+            const order = global.display.sort_windows_by_stacking(all);
+            if (order.slice(order.indexOf(w) + 1).some(o => !o.minimized && o.get_frame_rect().overlap(r))) return null;
+        }
+        const p = this._places, kx = p ? r.width / p.width : 1, ky = p ? r.height / p.height : 1;
+        const places = Object.fromEntries(Object.entries(p?.places ?? {}).map(([k, [x, y, width, height]]) => [k, this._in({x: Math.round(r.x + x * kx), y: Math.round(r.y + y * ky), width: Math.round(width * kx), height: Math.round(height * ky)})]));
+        return {id: w.get_id(), rect: this._in({x: r.x, y: r.y, width: r.width, height: r.height}), places};
     }
 
     // Ctrl+klik di mana pun hanya diamati, kliknya tetap sampai ke aplikasi. Di atas sarang, perisai menahannya.
