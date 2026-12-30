@@ -25,7 +25,10 @@ Diperbarui 2026-12-30, 23.45. Centang setiap yang selesai. Rinciannya di `PERAN-
 2. Tugas sulit yang lemah
 3. Tes buatan Veno yang melewatkan batas
 
-Catatan terakhir: baru mulai nomor 1. Pembandingnya commit `b368d49` (awal) dan `main`, lewat `apps/gnome/tests/tugas.js`.
+Catatan terakhir:
+
+- Token: kenaikan 16% sebagian besar naik-turun biasa. Yang boros adalah putaran yang isinya hanya memperbarui `rencana` (5 dari 21 di tugas `ganti`). Sedang diuji: petunjuk supaya `rencana` dipanggil bersama alat berikutnya (`agent/agent.js`, `agent/tools.js`). Pakai `RINCI=1` di `tests/tugas.js` untuk melihat urutan alat dan hasil yang dinilai salah
+- Tugas sulit: `rumus` dulu gagal hampir selalu karena soalnya tidak tegas (posisi galat `min()`), sekarang 0 dan 4 diterima. Sebagian kegagalan lama hanya karena batas 240 detik, sekarang 420. Yang benar-benar lemah `migrasi`
 
 ## Belum dikerjakan
 
