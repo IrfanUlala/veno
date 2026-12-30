@@ -35,7 +35,7 @@ import {Schedule} from './agent/schedule.js';
 import {Skills} from './agent/skills.js';
 import {hush} from './agent/voice.js';
 import {stop as stopVoice} from './agent/pocket.js';
-import {say, voiceGroup} from './suara.js';
+import {Calls, say, voiceGroup} from './suara.js';
 import {folderProblem} from './agent/tools.js';
 import * as laptop from './agent/find.js';
 import {HERE} from './settings.js';
@@ -120,12 +120,12 @@ export class VenoWindow {
         this.ready = Promise.all([this._keys(), programs ? null : this.scan().catch(e => logError(e, 'Veno'))]).then(() => { this.refresh(); this._cut(); });
         if (data) { this.kendali = new Kendali(this); this.kendali.sync(); } // tanpa data: jendela contoh atau tes, tidak menyentuh soket Veno yang asli
         if (data) relabel(chats).catch(e => logError(e, 'Veno'));
-        if (data) { settings.connect('changed::background', () => { try { autostart(settings.get_boolean('background')); } catch (e) { logError(e, 'Veno'); this.toast('Mulai otomatisnya tidak bisa diatur.'); } }); this.background.start(); this.telegram.start().catch(e => logError(e, 'Veno')); }
+        if (data) { settings.connect('changed::background', () => { try { autostart(settings.get_boolean('background')); } catch (e) { logError(e, 'Veno'); this.toast('Mulai otomatisnya tidak bisa diatur.'); } }); this.background.start(); this.calls.start(); this.telegram.start().catch(e => logError(e, 'Veno')); }
         // Dilanjutkan di proyek yang terakhir dipakai, bukan di obrolan yang tidak bisa menyentuh berkas.
         this.go(settings.get_boolean('allow-work') && !folderProblem(settings.get_string('work-folder')) ? 'work' : 'chat');
     }
 
-    close() { if (this._toys) GLib.source_remove(this._toys); this._toys = 0; this.work.background.close(); this.telegram.stop(); stopAll(); hush(); stopVoice(); this.kendali?.stop(); this.background.stop(); this.links.close(); hush(); }
+    close() { if (this._toys) GLib.source_remove(this._toys); this._toys = 0; this.work.background.close(); this.telegram.stop(); this.calls?.stop(); stopAll(); hush(); stopVoice(); this.kendali?.stop(); this.background.stop(); this.links.close(); hush(); }
     quit() { this.agent.stopAll(); this.close(); this.application.quit(); }
     help() { if (this._aid) return this._aid; this._aid = help(this); this._aid.dialog.connect('closed', () => { this._aid = null; }); return this._aid; }
     checkup() { return checkup(this); }
@@ -166,6 +166,7 @@ export class VenoWindow {
         box.append(new Gtk.Image({icon_name: 'applications-engineering-symbolic'})); box.append(count);
         this.mend = new Gtk.Button({child: box, tooltip_text: 'Perbaikan Veno'}); this.mend.connect('clicked', () => this.care.showMends());
         bar.pack_end(this.mend);
+        this.calls = new Calls(this); bar.pack_end(this.calls.mark);
         // n: banyaknya masalah berulang. state: '', 'jalan', atau 'siap' bila ada perbaikan yang menunggu keputusan.
         this.mendable = (n, state) => {
             count.label = state === 'siap' ? 'Siap' : state ? '…' : `${n}`; count.visible = !!state || n > 0;
@@ -345,7 +346,8 @@ export class VenoWindow {
     finished(mode, state, text, of = {}) {
         const ok = state !== 'terhenti'; this.care._trouble();
         if (mode === 'chat' && (state === 'selesai' || state === 'bertanya')) this.tank.feel('senang', 2);
-        if (mode === 'chat' && ok && text && this.settings.get_boolean('speak')) say(this, text).catch(e => logError(e, 'Veno'));
+        if (mode === 'chat' && ok && text && (this.settings.get_boolean('speak') || this.calls?.waiting)) say(this, text).catch(e => logError(e, 'Veno'));
+        if (mode === 'chat' && this.calls) this.calls.waiting = false;
         if (this.win.is_active) return;
         if (mode === 'work') this._notify({selesai: 'Tugasnya selesai', sebagian: 'Tugasnya belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Tugasnya berhenti', `${of.title ? `${of.title}. ` : ''}${text.slice(0, 200) || 'Buka Veno untuk melihatnya.'}`, of.title ? `tugas-${of.id}` : 'veno');
         else if (ok && text) { if (this.desktop.alive) this.desktop.say(text); else this._notify('Veno', text.slice(0, 200)); }

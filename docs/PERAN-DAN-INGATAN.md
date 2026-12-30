@@ -767,3 +767,11 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **`spec` di `agent/loop.js`, `named()` di `agent/agent.js`:** dokumen `.md`, `.txt`, atau `.rst` di folder kerja yang disebut di permintaan (paling banyak dua, masing-masing 6000 huruf) disertakan sekali sebelum selesai, untuk dicocokkan butir demi butir.
 - **Yang tidak berhasil:** menyuruh memanggil "rencana" bersama alat lain lewat prompt. Teguran di jawaban alatnya sedikit lebih berpengaruh.
 - **Cara mengukur:** `RINCI=1 gjs -m tests/tugas.js 9router:good-ai <tugas> <ulangan>`. Selisih di bawah 15% untuk delapan tugas belum berarti apa-apa.
+
+## 45. Panggilan "hi Veno" (2026-12-31)
+
+- **Keputusan pengguna:** rekaman mikrofon harus tetap di laptop.
+- **Mesin:** faster-whisper. `base` memeriksa 2,5 detik pertama setiap kali ada orang bicara (0,4 detik), `small` menulis perintahnya (1,2 sampai 1,7 detik) dan dilepas setelah 5 menit. Kuncinya memberi mel sepanjang ucapan saja; `transcribe` bawaannya selalu mengolah 30 detik. Menunggu: 0,6% satu inti, 230 MB.
+- **Privasi:** mati sejak awal, tandanya di bilah atas, tidak ada rekaman yang ditulis ke disk, dan tidak mendengarkan selama Veno berbicara.
+- **Izin:** pesan lisan ditandai `lisan` dan tidak ikut `ctx.asks` maupun `ctx.asked`, jadi "saya izinkan semua" dari mikrofon tidak berlaku.
+- **Batas:** bila Veno masih menjawab, ucapan baru ditolak. Jawaban atas ucapan selalu dibacakan, walau "Membacakan jawaban" mati.

@@ -232,7 +232,7 @@ export class Agent {
     // ui: {text(teks), note(teks, {ok, undo}), approve(permintaan), round()}, dan bila ada: plan(langkah), wait(detik), saved(), left(pesan yang belum terbaca).
     // Setelah selesai chat.state berisi 'selesai', 'sebagian', 'bertanya', atau 'terhenti'. Riwayat di chat.messages selalu ditinggalkan dalam keadaan utuh.
     // quiet: tugas terjadwal, tanpa ada yang menonton. images: gambar yang dilampirkan ke pesan ini. show: yang ditampilkan di riwayat bila berbeda dari yang dikirim. ui.changes(beda): berkas yang berubah selama pesan ini.
-    async send(chat, text, ui, cancel = new Gio.Cancellable(), {quiet = false, images = [], show = null, pick = null} = {}) {
+    async send(chat, text, ui, cancel = new Gio.Cancellable(), {quiet = false, images = [], show = null, pick = null, spoken = false} = {}) {
         const {app} = this, p = app.provider(pick?.id ?? app.settings.get_string('brain'));
         if (!p) throw new Error('Otaknya tidak ditemukan.');
         chat.pick = pick;
@@ -242,7 +242,7 @@ export class Agent {
         const work = {plan: chat.plan ?? null, before: chat.jejak?.length, touched: false, strict: false, nudged: false, rounds: 0, use: {}, guard: new Guard(), queue: []}, name = `${p.id} ${this._model(p, chat.mode, pick)}`, t0 = GLib.get_monotonic_time();
         const broken = this._broken(chat), {activity} = app;
         mend(chat.messages);
-        const turn = [{role: 'user', text, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
+        const turn = [{role: 'user', text, ...spoken ? {lisan: true} : {}, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
         this.runs.add(cancel); this.live.set(chat.id, Object.assign(work.queue, {folder: chat.mode === 'work' ? chat.folder : null})); // meringkas bisa lama, jadi tombol berhenti dan arahan sudah berlaku sejak sini
         let before;
         try { before = await this._before(p, chat, cancel, work); } catch (e) { this.runs.delete(cancel); this.live.delete(chat.id); throw e; }
@@ -251,8 +251,9 @@ export class Agent {
         chat.messages.push(turn[0]);
         Object.assign(chat, {state: 'berjalan', run: GLib.uuid_string_random().slice(0, 8)});
         const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
-            get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => m.text).join('\n'); },
-            get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
+            // Yang diucapkan bisa salah dengar atau datang dari orang lain, jadi tidak pernah dihitung sebagai izin.
+            get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => m.text).join('\n'); },
+            get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const system = systemPrompt(ctx, text), tools = shown(ctx);
         work.guard.looks = tools.some(t => t.name === 'lihat_halaman');
         if (chat.mode === 'work') work.guard.specs = named(text, chat.folder);

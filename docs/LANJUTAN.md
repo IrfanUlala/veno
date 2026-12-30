@@ -21,19 +21,13 @@ Diperbarui 2026-12-30, 23.45. Centang setiap yang selesai. Rinciannya di `PERAN-
 - [x] Token naik 16%: ternyata sebagian besar naik-turun biasa (uji ulang memakai 353 ribu, rata-rata versi awal 362 ribu). Jawaban alat `rencana` sekarang melarang memperbarui rencana sendirian; pengaruhnya belum konsisten (`ganti` 13 dan 18 putaran, dulu 21 dan 25)
 - [x] Tes buatan Veno: harus terbukti bisa gagal, 4 dari 4 benar, sekitar 97 ribu token per tugas (dulu 55 ribu)
 - [x] Tugas sulit: dokumen yang disebut di permintaan dicocokkan butir demi butir. Hasil 4 dari 6 (`rumus` 2/2, `migrasi` 1/2, `jadwal` 1/2), tanpa laporan palsu. Sebagian kenaikannya karena soal `rumus` diperbaiki
+- [x] Panggilan "hi Veno" (`agent/telinga.py`, `agent/telinga.js`, `Calls` di `suara.js`, `pasang-telinga.sh`). Diuji dengan suara buatan dan rekaman Common Voice, belum dengan suara pengguna
 
 ## Belum dikerjakan
 
-Sedang dikerjakan: "hi Veno" (sejak 2026-12-31).
-
-- Mesinnya faster-whisper (CTranslate2, int8, 3 benang). Panggil `model.generate` langsung dengan mel sepanjang ucapan + 3 detik hening, bukan `transcribe` yang selalu mengolah 30 detik: `small` 1,2 sampai 1,7 detik per ucapan 5 detik (dulu 5,5), `base` 0,4 detik. `base` kadang mengulang kalimat, jadi batasi `max_length`
-- Rancangan: `base` mendengarkan "hi Veno" hanya saat ada suara orang, `small` menulis perintahnya. Mati sampai dinyalakan, ada tanda mendengar, rekaman hanya di memori, tidak mendengarkan saat Veno berbicara, ucapan tidak boleh dianggap persetujuan izin
-- Yang lebih lambat: whisper.cpp dari pywhispercpp (3,6 detik). Model khusus Indonesia yang ringan tidak ditemukan
-
-
+- [ ] Pengguna mencoba "hi Veno" dengan suaranya sendiri; bila sering tidak terpanggil, longgarkan `WAKE` atau batas keras suara di `Voice`
 - [ ] Pengguna menilai suaranya langsung di Veno
 - [ ] Celetukan di desktop baru mengikuti pilihan bahasa setelah `install-symbiote.sh` dan masuk ulang, karena ekstensi punya salinan skema sendiri
-- [ ] Panggilan "hi Veno" dan bicara lewat mikrofon: semuanya lokal, mati sampai dinyalakan, ada tanda sedang mendengar, rekaman tidak disimpan, izin berisiko tetap diklik. Whisper small butuh sekitar 7 detik per ucapan; cari yang lebih ringan
 - [ ] Gerak saat berbicara (permintaan pengguna 2026-12-30): selama membacakan jawaban, Veno keluar dari sarang dan berada di sekitar tengah layar. Setelah selesai atau dihentikan ia **tidak** langsung pulang: geraknya benar-benar bebas, apa pun yang ia bisa. Jangan dibatasi pada daftar gerak tertentu. Mengubah tubuh di `gnome-extension/`, jadi perlu `install-symbiote.sh` dan masuk ulang ke GNOME; kerjakan di branch tampilan terpisah. Pasang sekalian dengan pilihan bahasa untuk celetukan
 - [ ] Kepala saat berbicara (lanjutan dari gerak di atas): selama berbicara, Veno mengeluarkan kepala yang berbicara ke arah layar. **Tunggu contoh tampilan dari pengguna; jangan dirancang sebelum contohnya ada.** Ini mengubah aturan "Tubuh Veno tidak punya wajah" di `AGENTS.md` dan "tanpa wajah" di petunjuk `apps/gnome/agent/agent.js`; perbarui keduanya saat dikerjakan
 - [ ] Suara tiruan bahasa Inggris: menunggu pengguna menyetujui syarat model resmi Kyutai di Hugging Face

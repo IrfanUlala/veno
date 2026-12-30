@@ -21,6 +21,7 @@ export function argvFor(text, lang, have = has) {
 // Pemutar yang menerima MP3 dari masukannya, supaya suaranya mulai sebelum unduhannya selesai.
 export const player = (have = has) => have('gst-launch-1.0') ? ['gst-launch-1.0', '-q', 'fdsrc', '!', 'decodebin', '!', 'audioconvert', '!', 'audioresample', '!', 'autoaudiosink'] : have('ffplay') ? ['ffplay', '-nodisp', '-autoexit', '-loglevel', 'error', '-i', '-'] : null;
 
+export const talking = () => !!now;
 export function hush() { const n = now; now = null; n?.(); }
 async function local(text, lang, more = {}) {
     if (pocket.ready(lang, more.dir)) {

@@ -376,7 +376,8 @@ export class ChatPage {
     }
 
     // said: teks dari tombol, tanpa menyentuh yang sedang diketik. pick: model lain untuk pesan ini saja.
-    send({said = null, pick = null} = {}) {
+    // spoken: diucapkan lewat mikrofon.
+    send({said = null, pick = null, spoken = false} = {}) {
         let text = (said ?? this.text.buffer.text).trim();
         const wipe = () => { if (said === null) this.text.buffer.text = ''; };
         if (!text && (this.cancel || !this.items.length)) return;
@@ -401,7 +402,7 @@ export class ChatPage {
         if (bad) { app.toast(bad, 'Pilih proyek', () => this.folder.popup()); return; }
         wipe();
         this.toBottom(); hush();
-        const items = said === null ? this.items : [], load = pack(text, items);
+        const items = said === null ? this.items : [], load = {...pack(text, items), spoken};
         if (said === null) { this.items = []; this._shelf(); }
         this.say('anda', load.show ?? text);
         app.tank.feed();
@@ -482,7 +483,7 @@ export class ChatPage {
                 this._strip();
                 cancel.set_error_if_cancelled(); doing('pikir');
             }
-            answer = await app.agent.send(chat, load.text, ui, cancel, {images: load.images, show: load.show, pick});
+            answer = await app.agent.send(chat, load.text, ui, cancel, {images: load.images, show: load.show, pick, spoken: load.spoken});
             ok = true;
         } catch (e) {
             flush();

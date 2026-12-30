@@ -327,6 +327,9 @@ async function pages({w, settings, keyring, activity, shot}) {
     ok(!v.test.visible && !v.paid.visible, 'belum ada suara'); v.row.emit('activated'); v.sheet.ok.emit('clicked'); await v.sheet.done; ok(v.sheet.why.visible && !settings.get_string('voice-id'), 'alamat kosong ditolak');
     v.sheet.voice.text = `https://fish.audio/m/${vid}`; v.sheet.ok.emit('clicked'); await v.sheet.done; ok(v.sheet.why.label.includes('Kunci'), 'kuncinya wajib'); await shot('17-suara-pasang', 400); v.sheet.close();
     await keyring.save('fish-audio', 'rahasia'); settings.set_string('voice-id', vid); ok(v.test.visible && v.paid.visible && !v.paid.active, 'terpasang, dengan model gratis'); await shot('17-suara-terpasang', 400); settings.reset('voice-id'); await keyring.forget('fish-audio');
+    // Panggilan suara: tandanya, perintahnya, dan tidak menumpuk
+    const calls = w.calls; ok(!calls.mark.visible && !settings.get_boolean('listen'), 'mikrofon mati sejak awal'); calls.ears.on.siap(); ok(calls.mark.visible, 'tanda mikrofon terbuka'); calls.ears.on.bangun(); ok(calls.state === 'dengar' && calls.mark.has_css_class('error'), 'tanda sedang mendengar'); await shot('17-dengar', 300);
+    const was = w.chat.send; let got = null; w.chat.send = a => { got = a; }; calls.ears.on.teks('buka peramban'); w.chat.send = was; ok(got?.said === 'buka peramban' && got.spoken && !calls.waiting && calls.state === 'siap', 'ucapan dikirim sebagai ucapan'); calls.stop(); ok(!calls.mark.visible, 'tandanya hilang');
 }
 // Setiap sesi jelas milik proyek mana, dan yang sedang ditulis tidak hilang saat pindah.
 async function projects({w, settings, store, keyring, chats, desktop, activity, shot}) {

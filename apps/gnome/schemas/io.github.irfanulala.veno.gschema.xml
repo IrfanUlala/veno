@@ -24,6 +24,7 @@
     <key name="remote-control" type="b"><default>false</default><summary>Let other programs of this user control Veno over a private MCP socket, including answering approvals</summary></key>
     <key name="task-tokens" type="i"><range min="0" max="100000"/><default>0</default><summary>Thousands of uncached tokens allowed per message; 0 means no limit</summary></key>
     <key name="speak" type="b"><default>false</default><summary>Read chat answers aloud with the local speech engine</summary></key>
+    <key name="listen" type="b"><default>false</default><summary>Keep the microphone open for the words "hi Veno". Speech is recognised on this computer and never stored</summary></key>
     <key name="voice-id" type="s"><default>''</default><summary>fish.audio voice used to read answers aloud; empty means the local speech engine. The key lives in the keyring</summary></key>
     <key name="voice-paid" type="b"><default>false</default><summary>Use the paid fish.audio model instead of the free one</summary></key>
     <key name="background" type="b"><default>false</default><summary>Start hidden at login and keep running so schedules work</summary></key>
