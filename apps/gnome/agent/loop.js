@@ -81,9 +81,12 @@ const MADE = /\b(saved?|wrote|written|rendered|created|generated|tersimpan|disim
 const NONE = /\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|\bno tests? (were )?found\b|No module named ['\"]?(pytest|ruff|mypy|tox|nose)\b|\b(pytest|ruff|mypy|tox|eslint|vitest|jest|tsc|phpunit|rspec): (command )?not found/i; // proyeknya memang tidak punya tes: bukan gagal, dan bukan bukti
 
 const PAGE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss)$/i, LARGE = 1500; // perubahan tampilan sebesar ini harus dilihat dulu
-export const prove = ({files, failed, unseen, page}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
+// Berkas tes, menurut namanya. Tes yang hanya terbukti lolos bisa saja tidak menguji apa-apa.
+const SUITE = /(^|\/)(tests?|__tests__|spec)\/|(^|\/)test_[^/]*$|[._-](test|tests|spec)\.\w+$/i;
+export const prove = ({files, failed, unseen, page, weak}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
     : unseen ? `Gambar ini kamu buat tetapi belum kamu lihat: ${unseen.join(', ')}. Buka dengan "baca_berkas", lalu cocokkan dengan yang diminta: apakah benda yang disebut memang terlihat, dan tidak ada yang terpotong atau bertumpuk. Perbaiki yang tidak cocok, buat lagi, dan lihat lagi. Bila tidak bisa dilihat, katakan terus terang.`
     : page ? `Tampilan ini kamu ubah tetapi belum kamu lihat: ${page.join(', ')}. Jalankan servernya dengan "jalankan_latar" tanpa "buka", potret sekali dengan "lihat_halaman", lalu cocokkan satu per satu dengan permintaannya. Bila permintaannya menyebut contoh yang harus ditiru, bandingkan dengan contohnya; jangan mengaku sama bila contohnya belum kamu lihat. Perbaiki yang tidak cocok. Hentikan lagi servernya bila pengguna tidak memintanya berjalan. Bila tidak bisa dilihat, katakan terus terang.`
+    : weak ? `Tes ini baru terbukti lolos, belum terbukti bisa gagal: ${weak.join(', ')}. Buktikan dengan satu perintah "jalankan" berisi skrip pendek: salin foldernya ke folder sementara, lalu di salinan itu rusak kode yang diuji satu hal setiap kali. Setiap batas digeser satu ke atas dan satu ke bawah, dan setiap syarat dibuang satu per satu. Jalankan tesnya untuk tiap kerusakan, kembalikan, dan cetak kerusakan yang tesnya masih lolos. Tambahkan tes untuk yang masih lolos itu. Berkas aslinya jangan dirusak.`
     : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan sekarang tes yang terkait dengan berkas itu saja; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
 
 const READING = 'Tidak dijalankan: kamu sudah terlalu lama membaca, padahal belum ada yang dikerjakan. Yang kamu tahu sudah cukup untuk mulai. Tulis berkasnya sekarang dengan "tulis_berkas" atau "ubah_berkas"; bagian yang belum pasti dirapikan sesudahnya. Setelah ada yang ditulis, kamu bisa membaca lagi. Bila memang tidak bisa, tutup dengan laporan jujur.';
@@ -92,7 +95,7 @@ export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu be
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.looks = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.known = new Set(); this.building = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.looks = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.known = new Set(); this.building = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this.idle = 0; this.told = 0; this._fresh(); }
     _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
@@ -163,8 +166,9 @@ export class Guard {
     _track(name, args, r) {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && PAGE.test(args.letak ?? '')) this.painted.set(args.letak, (this.painted.get(args.letak) ?? 0) + (args.isi ?? args.baru ?? '').length);
+        if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.touched.add(args.letak);
         if (name === 'lihat_halaman') this.painted.clear(); // sekali cukup; yang gagal dipotret juga tidak ditagih lagi
-        if (r.ok && name === 'buang_berkas') { this.dirty.delete(args.letak); this.painted.delete(args.letak); }
+        if (r.ok && name === 'buang_berkas') { this.dirty.delete(args.letak); this.painted.delete(args.letak); this.touched.delete(args.letak); }
         if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
         if (name === 'jalankan' && r.code === 0 && !looking(args.perintah ?? '')) for (const l of (r.text ?? '').split('\n')) { const m = MADE.exec(l); if (m) this.unseen.add(m[2]); }
         if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
@@ -178,6 +182,7 @@ export class Guard {
         if (this.check && !this.check.ok && !FAILED.test(answer) && !ADMITS.test(answer) && !asks(answer)) return {failed: this.check.cmd.replace(/\s+/g, ' ').slice(0, 200)};
         if (this.dirty.size && ![...this.refused].some(k => k.startsWith('jalankan '))) return {files: [...this.dirty].slice(0, 8)};
         if (this.unseen.size) return {unseen: [...this.unseen].slice(-6)};
+        if (this.touched.size && this.check?.ok && [...this.touched].every(f => SUITE.test(f))) return {weak: [...this.touched].slice(0, 6)}; // hanya menulis tes
         // looks: alat untuk memotret halaman memang tersedia
         return this.looks && [...this.painted.values()].reduce((n, x) => n + x, 0) >= LARGE ? {page: [...this.painted.keys()].slice(0, 6)} : null;
     }

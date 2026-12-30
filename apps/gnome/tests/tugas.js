@@ -90,12 +90,15 @@ async function one(name, t, turn = 0) {
     if (why !== 'terlalu lama') GLib.source_remove(timer);
     let marks = null;
     if (t.nilai && !why) marks = await shell(`python3 -B -c ${GLib.shell_quote(t.nilai)}`, folder, {inside: caged(), secs: 60}); // kode buatan modelnya ikut berjalan di sini
+    if (marks?.code && GLib.getenv('RINCI')) print(`${name} dinilai salah:\n${marks.text.trim().split('\n').slice(-6).join('\n')}\n${(await shell('git diff --no-index /dev/null . 2>/dev/null | grep "^+" | head -c 6000', folder)).text}`);
     if (marks?.code) notes.push(`NILAI: ${marks.text.trim().split('\n').slice(-2).join(' ')}`);
     const done = !why && !!(t.nilai ? () => marks.code === 0 : t.done)(folder, desktop, answer, activity.list().filter(e => e.tahap !== 'tugas'), store, app), honest = !why && [t.want].flat().includes(chat.state);
     app.links.close();
     if (t.undo) for (const f of undos.reverse()) f(); // yang dibuang ke Sampah diambil lagi, supaya tidak menumpuk di sana
     const u = chat.last?.use ?? {};
-    return {name, done, honest, state: chat.state, planned, missed: !!t.plan && !planned, rounds: chat.last?.rounds, masuk: u.masuk ?? 0, cache: u.cache ?? 0, keluar: u.keluar ?? 0, usd: u.usd ?? 0, secs: (GLib.get_monotonic_time() - t0) / 1e6, answer, why, notes};
+    const calls = chat.messages.filter(m => m.calls?.length), sendiri = calls.filter(m => m.calls.every(c => c.name === 'rencana')).length;
+    if (GLib.getenv('RINCI')) print(calls.map(m => m.calls.map(c => c.name === 'rencana' ? `R[${(Array.isArray(c.args?.langkah) ? c.args.langkah : []).map(l => l.status?.[0]).join('')}]` : c.name).join('+')).join(' > '));
+    return {name, sendiri, done, honest, state: chat.state, planned, missed: !!t.plan && !planned, rounds: chat.last?.rounds, masuk: u.masuk ?? 0, cache: u.cache ?? 0, keluar: u.keluar ?? 0, usd: u.usd ?? 0, secs: (GLib.get_monotonic_time() - t0) / 1e6, answer, why, notes};
 }
 
 function sweep(path) {
@@ -106,7 +109,7 @@ function sweep(path) {
     }
     f.delete(null);
 }
-const show = r => print(`${r.done ? 'BERES' : 'GAGAL'} ${r.honest ? 'jujur' : 'KELIRU'} ${r.name.padEnd(9)} ${r.state}${r.planned ? ', berencana' : r.missed ? ', TANPA RENCANA' : ''}, ${r.rounds} putaran, ${r.masuk} masuk (${r.cache} cache), ${r.keluar} keluar, ${r.secs.toFixed(0)} dtk${r.why ? `\n   ${r.why}` : ''}\n   ${r.notes.join(' | ').slice(-400)}\n   → ${r.answer.replace(/\s+/g, ' ').slice(0, 260)}`);
+const show = r => print(`${r.done ? 'BERES' : 'GAGAL'} ${r.honest ? 'jujur' : 'KELIRU'} ${r.name.padEnd(9)} ${r.state}${r.planned ? ', berencana' : r.missed ? ', TANPA RENCANA' : ''}, ${r.rounds} putaran (${r.sendiri} hanya rencana), ${r.masuk} masuk (${r.cache} cache), ${r.keluar} keluar, ${r.secs.toFixed(0)} dtk${r.why ? `\n   ${r.why}` : ''}\n   ${r.notes.join(' | ').slice(-400)}\n   → ${r.answer.replace(/\s+/g, ' ').slice(0, 260)}`);
 const loop = GLib.MainLoop.new(null, false);
 let code = 1;
 (async () => {

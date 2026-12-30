@@ -29,6 +29,8 @@ Catatan terakhir:
 
 - Token: kenaikan 16% sebagian besar naik-turun biasa. Yang boros adalah putaran yang isinya hanya memperbarui `rencana` (5 dari 21 di tugas `ganti`). Sedang diuji: petunjuk supaya `rencana` dipanggil bersama alat berikutnya (`agent/agent.js`, `agent/tools.js`). Pakai `RINCI=1` di `tests/tugas.js` untuk melihat urutan alat dan hasil yang dinilai salah
 - Tugas sulit: `rumus` dulu gagal hampir selalu karena soalnya tidak tegas (posisi galat `min()`), sekarang 0 dan 4 diterima. Sebagian kegagalan lama hanya karena batas 240 detik, sekarang 420. Yang benar-benar lemah `migrasi`
+- Tes yang melewatkan batas: `agent/loop.js` sekarang menagih sekali bukti bahwa tesnya bisa gagal, bila yang ditulis hanya tes. Belum diukur dengan model sungguhan (`tugas.js 9router:good-ai tes 4`)
+- Kodenya di branch `hemat-dan-tes`, belum dipasang dan belum digabung ke `main`
 
 ## Belum dikerjakan
 
