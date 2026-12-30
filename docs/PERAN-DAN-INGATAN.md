@@ -614,7 +614,7 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 
 **Urutan usulan**
 - [x] Commit yang tertunda, dan betulkan README serta ARCHITECTURE.
-- [ ] Satukan ke `main`.
+- [x] Satukan ke `main`.
 - [ ] Penanda isi luar per sesi: setelah membaca isi luar, aksi keluar ditanyakan lagi kecuali tujuannya disebut pengguna.
 - [ ] Internet per situs lewat proksi, dan folder rumah tertutup secara bawaan.
 - [ ] 20 soal ukur dari kegagalan nyata, masing-masing tiga kali, termasuk serangan lewat halaman web.

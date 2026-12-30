@@ -61,8 +61,8 @@ async function main() {
     // Keluaran terlihat selama berjalan, dan satu perintah bisa dihentikan tanpa menghentikan tugasnya
     const tail = new Tail(8), utf = new TextEncoder().encode('é'); tail.add(utf.slice(0, 1)); tail.add(utf.slice(1)); eq(tail.text, 'é', 'huruf yang terpotong disambung'); tail.add(new TextEncoder().encode('123456789')); eq(tail.text, '23456789', 'hanya ujungnya');
     const bar = new Tail(); bar.add(new TextEncoder().encode('a\r\n10%\r\x1b[1m90%\x1b[0m\r')); eq(bar.text, 'a\n90%', 'baris kemajuan dan warna');
-    let hidden = 0, early = ''; ctx.live = (title, s) => { const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => { early = s.text; s.stop(); return GLib.SOURCE_REMOVE; }); return () => { hidden++; void id; }; };
-    const t0 = Date.now(); r = await cmd('echo mu""lai; sleep 30'); ok(!r.ok && early.includes('mulai') && hidden === 1 && Date.now() - t0 < 5000 && r.text.includes('Pengguna menghentikan'), `dihentikan sendiri: ${r.text}`); delete ctx.live;
+    let hidden = 0, early = ''; ctx.live = (title, s) => { let left = 80; GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => { early = s.text; if (!early.includes('mulai') && --left) return GLib.SOURCE_CONTINUE; s.stop(); return GLib.SOURCE_REMOVE; }); return () => { hidden++; }; }; // ditunggu sampai terlihat: laptop yang sibuk lambat memulai
+    const t0 = Date.now(); r = await cmd('echo mu""lai; sleep 30'); ok(!r.ok && early.includes('mulai') && hidden === 1 && Date.now() - t0 < 15000 && r.text.includes('Pengguna menghentikan'), `dihentikan sendiri: ${r.text}`); delete ctx.live;
     // Model yang sudah diunduh ikut masuk ke kurungan, tokennya tidak, dan yang asli tidak berubah
     const house = GLib.build_filenamev([GLib.get_home_dir(), '.cache', `veno-uji-${GLib.uuid_string_random()}`]), hub = `${house}/.cache/huggingface`;
     put(`${hub}/hub/models--a/x`, 'model'); put(`${hub}/token`, 'rahasia'); const argv = cage('true', work, false, house), store = argv[argv.indexOf(`${house}/.cache`) - 1];
@@ -71,7 +71,7 @@ async function main() {
 
     // Server: ditunggu sampai menjawab, dibuka sekali, dan tidak ditanyakan bila memang diminta
     if (caged() && GLib.find_program_in_path('curl') && GLib.find_program_in_path('npm')) {
-        const port = 20000 + Math.floor(Math.random() * 20000), dev = 'npm run dev';
+        const port = 20000 + Math.floor(Math.random() * 12000), dev = 'npm run dev';
         put(`${work}/package.json`, JSON.stringify({scripts: {dev: `python3 -m http.server ${port} --bind 127.0.0.1`}}));
         Object.assign(ctx, {undoable: true, asked: 'buatkan dan perlihatkan previewnya di browser', said: 'no'}); desktop.log.length = 0;
         r = await call('jalankan_latar', {perintah: dev, alasan: 'uji', buka: true}); const at = `http://localhost:${port}/`, web = Number(/Nomor (\d+)/.exec(r.text)?.[1]);
