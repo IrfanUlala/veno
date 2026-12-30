@@ -649,3 +649,12 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Kapan dibuat:** sesudah tugas selesai yang membaca empat berkas atau lebih, diperbarui bila tiga sumbernya berubah, atau lewat tombol. Satu permintaan ke model (yang hemat bila dipilih). Bisa dimatikan. Tugas yang dihentikan pengguna tidak memicunya, tetapi berkas yang dibaca tetap dicatat sebagai bahan.
 - **Halaman proyek (`detail.js`):** klik nama proyek membuka daftar sesinya dan halaman berisi rangkuman, catatan, petunjuk, ingatan, pelajaran, dan sesi. Klik lagi melipatnya. Di dalam sesi: `/rangkuman`.
 - **Belum diukur:** penghematan waktu dan mutu rangkuman dengan model sungguhan.
+
+## 33. Konteks tiap sesi (2026-12-30, branch `tampilan-konteks`)
+
+**Permintaan pengguna:** setiap sesi di proyek menunjukkan berapa konteks yang sudah ada, dan isinya bisa dibuka.
+
+- **Angkanya:** di kotak tulis, misalnya `14 rb · 8%`: perkiraan token yang dibawa ke model, dan seberapa penuh percakapannya sebelum diringkas otomatis. Persennya juga ada di tiap sesi di daftar kiri dan di halaman proyek.
+- **Isinya (`context.js`):** klik angkanya, persen di daftar kiri, atau tulis `/context`. Tampil per bagian (rangkuman dan catatan, petunjuk, ingatan, pelajaran, ringkasan, petunjuk dasar, alat), lalu pesan yang masih dibawa. Ada tombol untuk meringkas.
+- **Sumbernya sama dengan yang dikirim:** `systemPrompt` disusun dari `sections()`, dan halaman ini membaca bagian yang sama.
+- **Batasnya:** empat huruf dihitung satu token. Claude Code menyimpan sesinya sendiri, jadi angka sebenarnya bisa berbeda.

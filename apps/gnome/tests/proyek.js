@@ -8,7 +8,7 @@ import {Store} from '../store.js';
 import {NONE, group, homeOf, nameOf, robot, rootOf} from '../projects.js';
 import {Activity} from '../agent/activity.js';
 import {Briefs} from '../agent/brief.js';
-import {Chats, newChat} from '../agent/chats.js';
+import {ROOM, Chats, carried, fullness, newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {bring, relabel} from '../agent/import.js';
 import {Skills} from '../agent/skills.js';
@@ -40,6 +40,11 @@ async function main() {
     eq([chats.heads().length, read, told], [2, 2, 2], 'dibaca sekali'); chats.heads(); eq(read, 2, 'yang tidak berubah tidak dibaca lagi');
     b.messages.push({role: 'assistant', text: 'baik'}); chats.save(b); const h = chats.heads(); eq(read, 3, 'yang berubah dibaca lagi'); ok(h.every(x => x.messages === undefined) && h.find(x => x.id === a.id).title === 'halo', 'tanpa isi percakapan');
     chats.remove(b.id); eq([chats.heads().map(x => x.id), told], [[a.id], 4], 'yang dihapus hilang'); put(`${dir}/riwayat/rusak.json`, '{'); eq(chats.heads().length, 1, 'berkas rusak dilewati');
+
+    // Penuhnya percakapan
+    const long_ = {role: 'tool', id: '1', name: 'baca_berkas', text: 'x'.repeat(9000), image: {data: 'g'.repeat(9000)}}, full = {...newChat('work', one), messages: [{role: 'user', text: 'lama'}, {role: 'assistant', text: 'ya'}, long_], ringkas: {upto: 2, text: 'inti'}};
+    eq(carried(full).length, 1, 'yang sudah diringkas tidak dihitung'); ok(JSON.stringify(carried(full)).length < 3200 && long_.text.length === 9000, 'keluaran alat dipotong, gambar tidak dihitung, aslinya utuh');
+    eq([fullness([]), fullness([{role: 'user', text: 'a'}]), fullness([{text: 'a'.repeat(ROOM / 2 - 100)}]), fullness([{text: 'a'.repeat(ROOM * 2)}])], [0, 1, 50, 100], 'persennya'); ok(h.every(x => x.isi === 1), 'ikut di daftar');
 
     // Rangkuman proyek
     put(`${one}/AGENTS.md`, 'Baca README dulu.'); put(`${one}/inti/a.js`, 'export const A = 1;'); put(`${one}/b.js`, 'b'); put(`${one}/.env`, 'RAHASIA=1'); put(`${dir}/luar.js`, 'LUAR');

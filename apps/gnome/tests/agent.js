@@ -248,6 +248,8 @@ async function main() {
     replies.push(says('satu')); await t.agent.send(c, 'kata pertama', t.ui); c.claude = {session: 'x', count: 2}; replies.push(says('Inti obrolan.'));
     eq([await t.agent.compact(c, 'fokus angka'), c.ringkas.upto, c.claude, c.messages.length], ['Inti obrolan.', 2, undefined, 2], 'diringkas, riwayatnya utuh'); ok(asked.at(-1).body.messages[1].content.includes('fokus angka'), 'catatan pengguna ikut');
     replies.push(says('dua')); await t.agent.send(c, 'lanjut', t.ui); const sent = asked.at(-1).body.messages; ok(sent.length === 2 && sent[0].content.includes('Inti obrolan.'), 'yang dibawa hanya ringkasannya'); ok(t.agent.context(c).includes('2 pesan sebelumnya sudah diringkas'), 'konteks');
+    const isi = t.agent.load(c), part = k => isi.bagian.find(b => b.jenis === k); ok(part('ringkasan').teks.includes('Inti obrolan.') && part('dasar') && part('ingatan') && part('alat').token > 0 && !part('proyek'), 'isi konteks per bagian');
+    eq([isi.ringkas, isi.pesan.map(m => m.text), isi.token], [2, ['lanjut', 'dua'], [...isi.bagian, ...isi.pesan].reduce((n, x) => n + x.token, 0)], 'hanya pesan yang masih dibawa');
 
     // Claude Code tiruan yang memanggil alat lewat jembatan MCP sungguhan
     put(`${dir}/claude`, `#!/usr/bin/env python3

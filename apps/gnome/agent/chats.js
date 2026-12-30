@@ -3,8 +3,15 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 export const newChat = (mode, folder = '') => ({id: GLib.uuid_string_random(), mode, folder, title: '', at: Date.now(), messages: []});
+export const ROOM = 120000; // huruf percakapan yang dibawa sebelum bagian awalnya diringkas otomatis
+// Keluaran alat yang lama hanya dibawa bagian awalnya.
+export const trim = m => m.role === 'tool' && m.text?.length > 3000 ? {...m, text: `${m.text.slice(0, 3000)}\n… (dipotong)`} : m;
+// Pesan yang masih dibawa ke model, tanpa yang sudah diringkas.
+export const carried = c => c.messages.slice(c.ringkas?.upto ?? 0).filter(Boolean).map(({raw: _r, image: _i, images: _j, ...m}) => trim(m));
+// Seberapa penuh percakapannya, 0 sampai 100.
+export const fullness = list => list.length ? Math.min(100, Math.ceil(JSON.stringify(list).length / ROOM * 100)) : 0;
 // Yang perlu diketahui tentang sebuah percakapan tanpa membuka isinya.
-const head = ({id, mode, folder, title, at, state, salinan, proyek, asal}) => ({id, mode, folder, title, at, state, salinan, proyek, asal});
+const head = c => { const {id, mode, folder, title, at, state, salinan, proyek, asal} = c; return {id, mode, folder, title, at, state, salinan, proyek, asal, isi: fullness(carried(c))}; };
 const good = c => typeof c?.id === 'string' && /^[\w-]+$/.test(c.id) && Array.isArray(c.messages);
 
 export class Chats {

@@ -75,11 +75,11 @@ export class ProjectList {
             if (p.root === mine && at < 0) rows.push({kind: 'sesi', c: {id: here.id, title: here.title || 'Sesi baru'}, on: !seen, sub: LIVE[threads.get(here.id)?.state] ?? 'Belum ada pesan'});
             for (const c of p.chats.slice(0, n)) {
                 const t = threads.get(c.id), state = t?.cancel ? LIVE[t.state] ?? LIVE.jalan : ENDED[t?.state || c.state], home = homeOf(c), deep = p.root && home !== p.root ? home.slice(p.root.length + 1) : '';
-                rows.push({kind: 'sesi', c, on: !seen && c.id === here.id, live: !!t?.cancel, ask: t?.state === 'izin', sub: [state, deep, when(c.at)].filter(Boolean).join(' · ')});
+                rows.push({kind: 'sesi', c, on: !seen && c.id === here.id, live: !!t?.cancel, isi: p.root ? c.isi : 0, ask: t?.state === 'izin', sub: [state, deep, when(c.at)].filter(Boolean).join(' · ')});
             }
             if (p.chats.length > n) rows.push({kind: 'lagi', p, n: p.chats.length - n});
         }
-        const sign = JSON.stringify(rows.map(r => [r.kind, r.p?.root, r.p?.name, r.p?.gone, r.open, r.live, r.on, r.seen, r.ask, r.sub, r.n, r.c?.id, r.c?.title]));
+        const sign = JSON.stringify(rows.map(r => [r.kind, r.p?.root, r.p?.name, r.p?.gone, r.open, r.live, r.on, r.seen, r.ask, r.sub, r.isi, r.n, r.c?.id, r.c?.title]));
         if (sign === this.drawn) return;
         this.drawn = sign; this.rows = [];
         for (let c; (c = this.list.get_first_child());) this.list.remove(c);
@@ -108,11 +108,17 @@ export class ProjectList {
         return [box, press, ['induk', ...on ? ['aktif'] : [], ...seen ? ['dibuka'] : []], `Proyek ${p.name}, ${p.chats.length} sesi${open ? ', terbuka' : ''}`];
     }
 
-    _sesi({c, on, live, ask, sub}) {
+    _sesi({c, on, live, ask, sub, isi}) {
         const name = (c.title || 'Tanpa judul').replace(/\s+/g, ' '), box = new Gtk.Box({spacing: 8, tooltip_text: name}), text = new Gtk.Box({orientation: V, hexpand: true});
         text.append(new Gtk.Label({label: name, xalign: 0, ellipsize: 3}));
         text.append(new Gtk.Label({label: sub, xalign: 0, ellipsize: 3, css_classes: ['caption', 'dimmed']}));
         box.append(text);
+        if (isi) {
+            const b = new Gtk.Button({label: `${isi}%`, tooltip_text: 'Lihat konteks sesi ini', css_classes: ['flat', 'caption', 'konteks'], valign: Gtk.Align.CENTER});
+            b.update_property([Gtk.AccessibleProperty.LABEL], [`Konteks ${name}, ${isi} persen penuh`]);
+            b.connect('clicked', () => { this.app.openChat(c.id); if (this.app.talk.shown.chat.id === c.id) this.app.talk.showContext(); });
+            box.append(b);
+        }
         if (ask) box.append(new Gtk.Image({icon_name: 'dialog-question-symbolic'})); else if (live) box.append(new Adw.Spinner());
         return [box, () => this.app.openChat(c.id), ['sesi', ...on ? ['aktif'] : [], ...ask ? ['menunggu'] : []], `Sesi ${name}, ${sub}${on ? ', sedang dibuka' : ''}`];
     }

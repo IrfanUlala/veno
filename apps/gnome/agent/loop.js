@@ -144,5 +144,5 @@ export async function again(work, {can, waits, tell, cancel}) {
 }
 
 export const addUse = (sum, u) => { if (u) for (const k of ['masuk', 'cache', 'keluar', 'usd']) if (u[k]) sum[k] = (sum[k] ?? 0) + u[k]; return sum; };
-const short = n => n < 1000 ? `${n}` : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0).replace('.', ',')} rb` : `${(n / 1e6).toFixed(1).replace('.', ',')} jt`;
+export const short = n => n < 1000 ? `${n}` : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0).replace('.', ',')} rb` : `${(n / 1e6).toFixed(1).replace('.', ',')} jt`;
 export const useText = u => u?.masuk || u?.keluar ? `${short(u.masuk ?? 0)} token masuk${u.cache ? ` (${short(u.cache)} dari cache)` : ''}, ${short(u.keluar ?? 0)} keluar` : '';

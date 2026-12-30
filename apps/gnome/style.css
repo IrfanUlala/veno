@@ -59,6 +59,7 @@
 .terminal { padding: 8px 10px; border-radius: 14px; background: #1d2330; }
 .terminal button { padding: 2px 8px; min-height: 24px; }
 .isi { padding: 8px 10px; border-radius: 8px; background: #0b0c12; color: #dfe5f3; }
+.konteks { font-weight: normal; color: #b4bed4; border-radius: 12px; min-height: 0; padding: 3px 7px; }
 .folder { font-weight: normal; color: #b4bed4; border-radius: 12px; }
 
 /* Saran perintah garis miring di atas kotak tulis. */

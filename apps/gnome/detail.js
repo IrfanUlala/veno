@@ -78,7 +78,7 @@ export class DetailPage {
         // Sesi
         const all = app.chats.heads().filter(c => !robot(c) && mine(homeOf(c))).sort((a, c) => c.at - a.at);
         put(`Sesi (${all.length})`, all.length > MANY ? `${MANY} yang terakhir. Selebihnya ada di daftar kiri.` : '', ...all.length ? all.slice(0, MANY).map(c => {
-            const row = textRow(Adw.ActionRow, {title: (c.title || 'Tanpa judul').replace(/\s+/g, ' '), subtitle: [c.state, day(c.at)].filter(Boolean).join(' · '), title_lines: 1, activatable: true});
+            const row = textRow(Adw.ActionRow, {title: (c.title || 'Tanpa judul').replace(/\s+/g, ' '), subtitle: [c.state, day(c.at), c.isi ? `konteks ${c.isi}%` : ''].filter(Boolean).join(' · '), title_lines: 1, activatable: true});
             row.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'})); row.connect('activated', () => app.openChat(c.id)); return row;
         }) : [new Adw.ActionRow({title: 'Belum ada sesi', css_classes: ['dimmed']})]);
         this.groups.at(-1).add(small(tilde(root)));

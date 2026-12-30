@@ -5,13 +5,14 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import {card as changed, clash, reach} from './changes.js';
+import {contextSheet} from './context.js';
 import {find, parse, skillOf, suggest} from './commands.js';
 import {NONE, chooser, homeOf, nameOf, tilde} from './projects.js';
 import {EFFORTS, modelOf} from './providers.js';
 import {MOST, pack, picture, read} from './agent/attach.js';
-import {newChat} from './agent/chats.js';
+import {carried, fullness, newChat} from './agent/chats.js';
 import {cancelled} from './agent/http.js';
-import {useText} from './agent/loop.js';
+import {short, useText} from './agent/loop.js';
 import {describe, folderProblem} from './agent/tools.js';
 import {plain, toMarkup} from './markup.js';
 import {Background, terminal} from './terminal.js';
@@ -67,7 +68,26 @@ export class ChatPage {
         if (home && home !== this.home && !folderProblem(home)) { this.home = home; this.app.settings.set_string('work-folder', home); } // sesi baru mengikuti proyek yang dibuka
         this.refresh(); this._button(); this._strip();
     }
-    _strip() { this.threads.draw(this.shown); this.app.title?.(); }
+    _strip() { this.threads.draw(this.shown); this.app.title?.(); this._weigh(); }
+    // Angka konteks di kotak tulis. Petunjuk dan ingatannya dihitung sekali sesudah semua kabar yang datang bersamaan.
+    _weigh() {
+        if (this.mode !== 'work') return;
+        this.due ||= GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this.due = 0;
+            try { this.shown.base = this.app.agent.load(this.shown.chat).bagian.reduce((n, b) => n + b.token, 0); } catch (e) { logError(e, 'Veno'); this.shown.base = 0; }
+            this._meter();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+    _meter() {
+        if (this.mode !== 'work') return;
+        const {chat, base = 0} = this.shown, list = carried(chat), full = fullness(list), sum = short(base + list.reduce((n, m) => n + Math.ceil(JSON.stringify(m).length / 4), 0));
+        this.meter.visible = !!homeOf(chat); this.meter.label = `${sum} · ${full}%`;
+        this.meter.tooltip_text = `Konteks: sekitar ${sum} token dibawa ke model. Percakapannya ${full}% dari batas sebelum diringkas otomatis. Klik untuk melihat isinya.`;
+        this.meter.update_property([Gtk.AccessibleProperty.LABEL], [`Konteks sekitar ${sum} token, percakapan ${full} persen penuh`]);
+    }
+    // Isi konteks percakapan yang sedang dibuka.
+    showContext() { this.sheet = contextSheet(this); }
     _state(t, state) { t.state = state; this._strip(); }
     // Dihapus dari riwayat: pekerjaannya ikut berhenti.
     forget(id) {
@@ -127,15 +147,17 @@ export class ChatPage {
         });
         this.text.add_controller(keys);
 
-        this.brain = new Gtk.MenuButton({css_classes: ['flat', 'otak'], tooltip_text: 'Pilih otak', always_show_arrow: true, direction: Gtk.ArrowType.UP});
+        this.brain = new Gtk.MenuButton({css_classes: ['flat', 'otak'], tooltip_text: 'Pilih otak', always_show_arrow: true, can_shrink: true, direction: Gtk.ArrowType.UP});
         const row = new Gtk.Box({margin_start: 6, margin_end: 6, margin_bottom: 6, spacing: 2});
         const at = new Gtk.Box({spacing: 6});
         at.append(new Gtk.Image({icon_name: 'folder-symbolic'})); at.append(this.where = new Gtk.Label({ellipsize: 1, max_width_chars: 22}));
         this.folder = new Gtk.MenuButton({child: at, css_classes: ['flat', 'otak'], direction: Gtk.ArrowType.UP, popover: chooser(this.app)});
         row.append(this.folder);
+        this.meter = new Gtk.Button({css_classes: ['flat', 'caption', 'konteks'], valign: Gtk.Align.CENTER, visible: false});
+        this.meter.connect('clicked', () => this.showContext());
         const clip = new Gtk.Button({icon_name: 'mail-attachment-symbolic', tooltip_text: 'Lampirkan gambar atau dokumen', css_classes: ['flat', 'circular']});
         clip.connect('clicked', () => this.pickFiles());
-        row.append(this.brain); row.append(new Gtk.Box({hexpand: true})); row.append(clip); row.append(this.go);
+        row.append(this.brain); row.append(new Gtk.Box({hexpand: true})); row.append(this.meter); row.append(clip); row.append(this.go);
         const box = new Gtk.Box({orientation: V, css_classes: ['tulis'], margin_start: 18, margin_end: 18, margin_bottom: 18});
         this.tipList = new Gtk.ListBox({css_classes: ['navigation-sidebar'], can_focus: false});
         this.tipList.connect('row-activated', (_l, r) => this._useTip(r.get_index(), true));
@@ -408,7 +430,7 @@ export class ChatPage {
             }),
             wait: secs => doing(`Penyedianya terganggu. Mencoba lagi dalam ${secs} detik…`),
             waiting: s => doing(s, 'layar'),
-            saved: save,
+            saved: () => { save(); if (!away()) this._meter(); },
             move: this.mode === 'chat' ? root => { to = root; } : null, // dipindahkan setelah jawabannya selesai
             changes: at(d => { flush(); live = null; const step = chat.jejak?.at(-1); this._add(changed(d, this._back(t, step))); }),
             learned: at(l => { this.note(`Dipelajari untuk proyek ini: ${l.teks}`, 'Buang', () => { app.lessons.remove(l.id); app.toast('Pelajarannya dibuang.'); }); save(); }),

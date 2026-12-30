@@ -38,7 +38,7 @@ export const COMMANDS = [
         out.push('Veno hari ini', ...all.length ? all : ['Belum ada pemakaian'], `Pesan terkirim: ${used}${max ? ` dari batas ${max}` : ', tanpa batas'}`, '', 'Obrolan ini', useText(chat.use) || 'Belum ada pemakaian');
         return out.join('\n');
     }},
-    {name: 'context', alias: ['konteks'], about: 'Seberapa penuh percakapan ini', run: ({app, chat}) => app.agent.context(chat)},
+    {name: 'context', alias: ['konteks'], about: 'Seberapa penuh percakapan ini, dan apa saja isinya', run: page => page.mode === 'work' ? page.showContext() : page.app.agent.context(page.chat)},
     {name: 'model', about: 'Ganti model; di dalam proyek hanya untuk proyek', free: true, options: app => (app.active?.models ?? []).map(m => [m, (app._talk?.mode === 'work' && app.heavy?.(app.active.id) || modelOf(app.active, app.models)) === m ? 'Sedang dipakai' : '']).concat(app.active?.models ? [['', 'Pilih atau tulis model lain']] : []),
         run: ({app, mode}, name) => { const p = need(app), work = mode === 'work'; if (!name) { app.brain.pickModel(p, work ? 'heavy' : ''); return null; } if (work) app.setHeavy(p.id, name); else app.setModel(p.id, name); return `Model ${p.name}${work ? ' untuk proyek' : ''}: ${name}`; }},
     {name: 'effort', alias: ['upaya'], about: 'Seberapa dalam modelnya berpikir', options: levels, run: ({app}, text) => {
