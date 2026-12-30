@@ -13,29 +13,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y gjs libglib2.0-dev-bin gir1.2-soup-3.0 gir1.2-secret-1 gir1.2-gdkpixbuf-2.0 bubblewrap poppler-utils rsync
+      - run: sudo apt-get update && sudo apt-get install -y gjs libglib2.0-dev-bin gir1.2-soup-3.0 gir1.2-secret-1 gir1.2-gdkpixbuf-2.0 gir1.2-gtk-4.0 gir1.2-adw-1 bubblewrap poppler-utils rsync
       - run: glib-compile-schemas --strict --dry-run gnome-extension/veno@venoslime/schemas
-      - run: gjs -m gnome-extension/tests/test.js
-      - run: gjs -m gnome-extension/tests/physics.js
-      - run: gjs -m gnome-extension/tests/path.js
-      - run: gjs -m gnome-extension/tests/bond.js
-      - run: gjs -m gnome-extension/tests/pull.js
-      - run: glib-compile-schemas --strict --dry-run apps/gnome/schemas
-      - run: gjs -m apps/gnome/tests/test.js
-      - run: gjs -m apps/gnome/tests/agent.js
-      - run: gjs -m apps/gnome/tests/proyek.js
-      - run: gjs -m apps/gnome/tests/gate.js
-      - run: gjs -m apps/gnome/tests/loop.js
-      - run: gjs -m apps/gnome/tests/screen.js
-      - run: gjs -m apps/gnome/tests/recall.js
-      - run: gjs -m apps/gnome/tests/habit.js
-      - run: gjs -m apps/gnome/tests/links.js
-      - run: gjs -m apps/gnome/tests/form.js
-      - run: gjs -m apps/gnome/tests/needs.js
-      - run: gjs -m apps/gnome/tests/upload.js
-      - run: gjs -m apps/gnome/tests/koding.js
-      - run: gjs -m apps/gnome/tests/setara.js
-      - run: gjs -m apps/gnome/tests/kerangka.js
+      - run: glib-compile-schemas --strict apps/gnome/schemas
+      # Ubuntu blocks the user namespaces that bubblewrap needs.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      # Every test runs even when one fails, so a single run shows all problems.
+      - run: |
+          failed=
+          for t in \
+            gnome-extension/tests/test.js \
+            gnome-extension/tests/physics.js \
+            gnome-extension/tests/path.js \
+            gnome-extension/tests/bond.js \
+            gnome-extension/tests/pull.js \
+            apps/gnome/tests/test.js \
+            apps/gnome/tests/agent.js \
+            apps/gnome/tests/proyek.js \
+            apps/gnome/tests/gate.js \
+            apps/gnome/tests/loop.js \
+            apps/gnome/tests/screen.js \
+            apps/gnome/tests/recall.js \
+            apps/gnome/tests/habit.js \
+            apps/gnome/tests/links.js \
+            apps/gnome/tests/form.js \
+            apps/gnome/tests/needs.js \
+            apps/gnome/tests/upload.js \
+            apps/gnome/tests/koding.js \
+            apps/gnome/tests/setara.js \
+            apps/gnome/tests/kerangka.js
+          do echo "::group::$t"; gjs -m "$t" || failed="$failed $t"; echo "::endgroup::"; done
+          [ -z "$failed" ] || { echo "::error::Failed:$failed"; exit 1; }
   desktop:
     strategy:
       fail-fast: false
