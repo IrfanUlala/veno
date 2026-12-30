@@ -7,14 +7,17 @@ const WHY = [['tidak tersambung', /tidak bisa menghubungi|tidak aktif|connection
 // Jenis kesalahannya saja; teks aslinya bisa memuat hal pribadi.
 export const reason = text => WHY.find(([, r]) => r.test(text))?.[0] ?? 'lain';
 
+const MEANING = {'tidak tersambung': 'Server atau programnya tidak bisa dihubungi: belum menyala, alamatnya keliru, atau jaringannya putus.', 'waktu habis': 'Pekerjaannya tidak selesai dalam batas waktunya.', 'tidak ditemukan': 'Yang dituju tidak ada, misalnya berkas, program, atau unsur di layar.', 'tidak diizinkan': 'Ditolak karena izinnya kurang atau letaknya di luar folder yang boleh disentuh.', 'isian keliru': 'Otaknya memanggil alat dengan isian yang salah atau kurang.'};
+export const meaning = sebab => MEANING[sebab] ?? 'Jenisnya tidak dikenali.';
+
 // Kegagalan yang sama paling sedikit min kali dalam beberapa hari terakhir.
 export function repeats(entries, {days = 7, min = 3, now = Date.now()} = {}) {
     const since = new Date(now - days * 864e5).toISOString(), all = new Map();
     for (const e of entries) {
         if (e.waktu < since || e.tahap !== 'selesai' && e.tahap !== 'tugas') continue;
         const alat = e.tahap === 'tugas' ? 'menyelesaikan tugas' : e.alat, bad = e.tahap === 'tugas' ? e.hasil === 'terhenti' && e.sebab : e.hasil === 'gagal' && e.kode === undefined;
-        const key = `${alat}|${e.sebab ?? 'lain'}`, a = all.get(key) ?? {key, alat, sebab: e.sebab ?? 'lain', kali: 0, akhir: ''};
-        if (bad) all.set(key, {...a, kali: a.kali + 1, akhir: e.waktu});
+        const key = `${alat}|${e.sebab ?? 'lain'}`, a = all.get(key) ?? {key, alat, sebab: e.sebab ?? 'lain', kali: 0, akhir: '', daftar: []};
+        if (bad) all.set(key, {...a, kali: a.kali + 1, akhir: e.waktu, daftar: [...a.daftar, e]});
     }
     // Yang setelah itu berhasil tiga kali berturut-turut dianggap sudah pulih.
     const well = p => entries.filter(e => e.tahap === 'selesai' && e.alat === p.alat && e.waktu > p.akhir && e.hasil === 'berhasil').length >= 3;

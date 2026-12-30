@@ -288,6 +288,8 @@ async function pages({w, settings, keyring, activity, shot}) {
     for (let i = 1; i < 4; i++) activity.kept.push({waktu: day(i), tahap: 'selesai', alat: 'klik', sasaran: 'tombol di <b>Peta</b>', hasil: 'gagal', sebab: 'waktu habis'});
     w.go('care'); await w.care.ready; await shot('11-aktivitas', 700);
     ok(labels(w.care.widget).includes('klik: waktu habis') && labels(w.care.widget).some(l => l.includes('<b>Peta</b>')) && labels(w.care.widget).includes('Otak'), 'keadaan, masalah, dan log tampil');
+    const fault = [...walk(w.care.trouble)].find(x => x instanceof Adw.ExpanderRow); fault.expanded = true; await wait(400); await shot('11b-masalah', 700);
+    ok(labels(fault).includes('Artinya') && labels(fault).filter(l => l === 'tombol di <b>Peta</b>').length === 3, `rincian masalahnya terbuka: ${labels(fault)}`);
     w.care.search.text = 'tidak-ada-ini'; await wait(400); ok(labels(w.care.widget).includes('Tidak ada yang cocok'), 'log disaring'); w.care.search.text = '';
     [...walk(w.care.trouble)].find(x => x instanceof Gtk.Button && x.label === 'Abaikan').emit('clicked'); await wait(100); ok(!labels(w.care.trouble).includes('klik: waktu habis'), 'diabaikan');
     const pl = w.care.editPlan(); pl.isi.text = 'Cek cuaca'; pl.jam.text = 'nanti'; pl.ok.emit('clicked'); ok(pl.why.visible, 'jam keliru'); pl.jam.text = '06:15'; pl.ulang.selected = 1; pl.ok.emit('clicked'); await wait(300);

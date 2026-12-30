@@ -85,7 +85,7 @@ async function main() {
 
     // Kegagalan berulang dan pemeriksaan diri
     const at = d => new Date(Date.now() - d * 864e5).toISOString(), bad = (alat, d, m = {}) => ({waktu: at(d), tahap: 'selesai', alat, hasil: 'gagal', sebab: 'waktu habis', ...m}), good = (alat, d) => ({waktu: at(d), tahap: 'selesai', alat, hasil: 'berhasil'});
-    eq(repeats([bad('klik', 1), bad('klik', 2), bad('klik', 3), bad('ketik', 1), bad('gulir', 9), bad('gulir', 9), bad('gulir', 9), bad('tekan', 3), bad('tekan', 3), bad('tekan', 3), good('tekan', 1), good('tekan', 1), good('tekan', 1), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1})]).map(p => [p.alat, p.kali, p.sebab]), [['klik', 3, 'waktu habis']], 'hanya yang berulang, baru, dan belum pulih');
+    eq(repeats([bad('klik', 1), bad('klik', 2), bad('klik', 3), bad('ketik', 1), bad('gulir', 9), bad('gulir', 9), bad('gulir', 9), bad('tekan', 3), bad('tekan', 3), bad('tekan', 3), good('tekan', 1), good('tekan', 1), good('tekan', 1), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1})]).map(p => [p.alat, p.kali, p.sebab, p.daftar.length]), [['klik', 3, 'waktu habis', 3]], 'hanya yang berulang, baru, dan belum pulih');
     eq([reason('Tidak bisa menghubungi api.x'), reason('Berkasnya tidak ada.'), reason('hmm')], ['tidak tersambung', 'tidak ditemukan', 'lain'], 'jenis kesalahan');
     activity.kept.length = 0; ctx.mode = 'work'; await call('baca_berkas', {letak: 'rahasia-nama'}); ok(activity.kept.at(-1).sebab, 'jenis kesalahan tercatat');
     app.checkup = () => checkup({desktop: {alive: false}, active: null, brainMissing: () => 'x'});

@@ -4,13 +4,15 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
-import {known, repeats} from './agent/health.js';
+import {known, meaning, repeats} from './agent/health.js';
 import * as repair from './agent/repair.js';
 import {REPEAT, when} from './agent/schedule.js';
 import {textRow} from './row.js';
 import {bin, boxed, padded, pressed, sheet, small} from './sheet.js';
 
-const SHOWN = 60, RESULT = {berhasil: 'object-select-symbolic', gagal: 'dialog-warning-symbolic', ditolak: 'action-unavailable-symbolic', dihentikan: 'media-playback-stop-symbolic'};
+const SHOWN = 60, EACH = 10, RESULT = {berhasil: 'object-select-symbolic', gagal: 'dialog-warning-symbolic', ditolak: 'action-unavailable-symbolic', dihentikan: 'media-playback-stop-symbolic'};
+const clock = iso => GLib.DateTime.new_from_iso8601(iso, null)?.to_local().format('%d/%m %H:%M') ?? '';
+const span = ms => ms < 1000 ? 'kurang dari 1 detik' : ms < 60000 ? `${Math.round(ms / 1000)} detik` : `${Math.round(ms / 60000)} menit`;
 
 export class CarePage {
     // app: VenoWindow
@@ -61,10 +63,13 @@ export class CarePage {
     _trouble() {
         const {app} = this, probs = known(repeats(app.activity?.list() ?? []), app.settings);
         this._fill(this.trouble, probs.length ? probs.map(p => {
-            const row = textRow(Adw.ActionRow, {title: `${p.alat}: ${p.sebab}`, subtitle: `${p.kali} kali, terakhir ${p.akhir.slice(0, 10)}`}), fix = new Gtk.Button({label: 'Perbaiki', valign: Gtk.Align.CENTER}), skip = new Gtk.Button({label: 'Abaikan', valign: Gtk.Align.CENTER, css_classes: ['flat']});
+            const row = textRow(Adw.ExpanderRow, {title: `${p.alat}: ${p.sebab}`, subtitle: `${p.kali} kali, terakhir ${p.akhir.slice(0, 10)}`}), fix = new Gtk.Button({label: 'Perbaiki', valign: Gtk.Align.CENTER}), skip = new Gtk.Button({label: 'Abaikan', valign: Gtk.Align.CENTER, css_classes: ['flat']});
             fix.connect('clicked', () => { this.fixing = this.fix(p); });
             skip.connect('clicked', () => app.settings.set_strv('ignored-problems', [...app.settings.get_strv('ignored-problems').filter(l => !l.startsWith(`${p.key}\t`)), `${p.key}\t${p.kali}`]));
-            row.add_suffix(skip); row.add_suffix(fix);
+            row.add_suffix(fix); row.add_suffix(skip); // ExpanderRow menaruh yang terbaru paling kiri
+            const more = p.kali - EACH, rest = more > 0 ? ` Di bawah ini ${EACH} yang terakhir; ${more} yang lebih lama tidak ditampilkan.` : '';
+            row.add_row(textRow(Adw.ActionRow, {title: 'Artinya', subtitle: `${meaning(p.sebab)} Teks kesalahan aslinya tidak dicatat karena bisa memuat hal pribadi.${rest}`}));
+            for (const e of p.daftar.slice(-EACH).reverse()) row.add_row(textRow(Adw.ActionRow, {title: clock(e.waktu), subtitle: [e.model ?? e.sasaran, e.putaran && `berhenti di putaran ${e.putaran}`, e.ms !== undefined && `setelah ${span(e.ms)}`].filter(Boolean).join(' · ')}));
             return row;
         }) : [new Adw.ActionRow({title: 'Tidak ada', css_classes: ['dimmed']})]);
     }
@@ -136,7 +141,7 @@ export class CarePage {
         const text = e => e.tahap === 'tugas' ? ['Satu pesan', `${e.hasil}, ${e.putaran} putaran, ${e.model}`] : [e.alat, [e.sasaran, e.hasil, e.sebab].filter(Boolean).join(' · ')];
         const hit = all.filter(e => !q || `${text(e).join(' ')} ${e.waktu}`.toLowerCase().includes(q));
         this._fill(this.log, hit.length ? hit.slice(0, SHOWN).map(e => {
-            const [title, sub] = text(e), row = textRow(Adw.ActionRow, {title, subtitle: `${GLib.DateTime.new_from_iso8601(e.waktu, null)?.to_local().format('%d/%m %H:%M') ?? ''} · ${sub}`});
+            const [title, sub] = text(e), row = textRow(Adw.ActionRow, {title, subtitle: `${clock(e.waktu)} · ${sub}`});
             row.add_prefix(new Gtk.Image({icon_name: RESULT[e.hasil] ?? 'content-loading-symbolic', css_classes: ['dimmed']}));
             return row;
         }) : [new Adw.ActionRow({title: q ? 'Tidak ada yang cocok' : 'Belum ada aktivitas', css_classes: ['dimmed']})]);
