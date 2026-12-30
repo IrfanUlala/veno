@@ -311,6 +311,12 @@ async function pages({w, settings, keyring, activity, shot}) {
     const pl = w.care.editPlan(); pl.isi.text = 'Cek cuaca'; pl.jam.text = 'nanti'; pl.ok.emit('clicked'); ok(pl.why.visible, 'jam keliru'); pl.jam.text = '06:15'; pl.ulang.selected = 1; pl.ok.emit('clicked'); await wait(300);
     ok(w.schedule.items.length === 1 && labels(w.care.plans).includes('Cek cuaca'), 'jadwal tampil');
     await w.care.fix({alat: 'klik', kali: 3, sebab: 'lain', akhir: day(1), key: 'klik|lain'}); ok(!w.care.shop, 'tanpa folder kode tidak ada yang dimulai');
+    // Otak yang tidak tersambung: servernya diperiksa dulu, dan perbaikan kode baru dimulai bila pengguna tetap memintanya.
+    const said = [], work0 = settings.get_boolean('allow-work'), cutOff = {alat: 'menyelesaikan tugas', kali: 3, sebab: 'tidak tersambung', akhir: day(1), key: 'x', daftar: [{tahap: 'tugas', model: 'uji m'}]}, door = new Gio.SocketListener(), port = door.add_any_inet_port(null);
+    settings.set_boolean('allow-work', true); w.toast = (...a) => said.push(a); w.provider = () => ({id: 'uji', name: 'Uji', base: `http://localhost:${port}/v1`});
+    await w.care.fix(cutOff); door.close(); await w.care.fix(cutOff);
+    ok(said.length === 2 && said[0][0].includes('sudah menjawab') && said[1][0].includes('tidak menjawab') && !w.care.shop, `server diperiksa dulu: ${said.map(a => a[0]).join(' | ')}`);
+    said[1][2](); await w.care.fixing; ok(said.length === 3 && said[2][1] === 'Pilih folder', 'tetap bisa dilanjutkan'); delete w.toast; delete w.provider; settings.set_boolean('allow-work', work0);
 
     // Telegram
     w.go('link'); ok(w.link.telegram.row.title === 'Sambungkan bot Telegram' && !w.link.telegram.on.visible, 'belum tersambung'); const tg = pair(w); tg.token.text = 'ngawur'; tg.ok.emit('clicked'); await tg.done; ok(tg.why.visible && tg.why.label.includes('BotFather'), 'token keliru ditolak'); await shot('16-telegram'); tg.close(); await wait(300);

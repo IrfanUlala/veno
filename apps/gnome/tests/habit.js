@@ -92,6 +92,7 @@ async function main() {
     put(`${shop.work}/apps/gnome/agent/gate.js`, 'bobol\n'); ok((await check(shop)).bad.includes('dilindungi'), 'pagar tidak boleh diubah'); repair.discard(shop); ok(!there(shop.dir), 'dibuang');
     shop = await fresh(); put(`${shop.work}/apps/gnome/tests/gate.js`, 'print("diakali");\n'); ok((await check(shop)).bad.includes('dilindungi'), 'tes lama tidak boleh diubah'); repair.discard(shop);
     shop = await fresh(); GLib.unlink(`${shop.work}/apps/gnome/tests/gate.js`); ok((await check(shop)).bad.includes('dihapus'), 'berkas tidak boleh dihapus'); repair.discard(shop);
+    shop = await fresh(); put(`${shop.work}/apps/gnome/tests/baru.js`, 'print(1);\n'); ok((await check(shop)).bad?.includes('Hanya berkas tes'), 'tes saja bukan perbaikan'); repair.discard(shop);
     shop = await fresh(); put(`${shop.work}/apps/gnome/agent/agent.js`, 'export const n = 2;\n'); put(`${shop.work}/apps/gnome/tests/baru.js`, "import {n} from '../agent/agent.js'; if (n !== 3) throw new Error('salah');\n");
     r = await check(shop); ok(r.bad === 'Tes tidak lolos: baru' && r.diff.includes('+export const n = 2;'), `tes gagal: ${r.bad}`);
     put(`${shop.work}/apps/gnome/agent/agent.js`, 'export const n = 3;\n'); r = await check(shop); ok(!r.bad && r.changed.length === 2, `lolos: ${r.bad}`);

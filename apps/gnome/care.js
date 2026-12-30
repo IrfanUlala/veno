@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
-import {known, meaning, repeats} from './agent/health.js';
+import {answers, known, meaning, repeats} from './agent/health.js';
 import * as repair from './agent/repair.js';
 import {REPEAT, when} from './agent/schedule.js';
 import {order} from './agent/wants.js';
@@ -144,17 +144,28 @@ export class CarePage {
     }
 
     // Perbaikan dikerjakan di salinan sebagai sesi di proyek Veno, jadi setiap langkahnya terlihat dan bisa dihentikan.
-    async fix(p) {
+    // sure: pengguna tetap ingin kodenya diperiksa walau penyebabnya sambungan.
+    async fix(p, sure = false) {
         const {app} = this;
         if (this.shop) { app.toast('Masih ada perbaikan yang belum diputuskan.', 'Lihat', () => this.check()); return; }
         if (!app.settings.get_boolean('allow-work')) { app.toast('Nyalakan dulu mode tugas.', 'Buka', () => app.go('work')); return; }
         if (app.work.threads.running.length >= MOST) { app.toast('Tunggu salah satu tugas yang sedang berjalan selesai.'); return; }
+        if (!sure && await this._offline(p)) return;
         try { this.shop = await repair.open(app.settings.get_string('source-folder')); } catch (e) { app.toast(e.message, 'Pilih folder', () => this._pick()); return; }
         app.go('work'); app.work.start(this.shop.work, repair.prompt(p), {edits: true, runs: true}, this.shop.source);
         const t = app.work.now, {shop} = this; // pengguna bisa membuka tugas lain sementara ini berjalan
         Object.assign(shop, {ingin: p.ingin, title: p.keluhan ?? `${p.alat}: ${p.sebab}`, chat: t.chat.id}); this._mends();
         try { await t.done; } finally { shop.done = true; this._mends(); }
         app.work.on(t, () => app.work.note('Perbaikannya baru ada di salinan. Periksa dan jalankan semua tesnya sebelum memasangnya.', 'Periksa', () => this.check()));
+    }
+
+    // Otak yang tidak tersambung hampir selalu soal servernya, bukan kode Veno. Hasil: true bila pengguna sudah diberi tahu dan perbaikannya tidak dimulai.
+    async _offline(p) {
+        const {app} = this, id = p.sebab === 'tidak tersambung' && p.daftar?.at(-1)?.tahap === 'tugas' && p.daftar.at(-1).model?.split(' ')[0], brain = id && app.provider(id), url = brain && app.urlOf(brain);
+        if (!url) return false;
+        const up = await answers(url);
+        app.toast(up ? `${brain.name} sekarang sudah menjawab. Kegagalannya terjadi saat servernya mati, jadi kemungkinan bukan kode Veno.` : `${brain.name} tidak menjawab. Nyalakan dulu servernya; ini kemungkinan bukan kode Veno.`, 'Tetap periksa', () => { this.fixing = this.fix(p, true); });
+        return true;
     }
 
     check() {

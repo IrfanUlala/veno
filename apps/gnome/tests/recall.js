@@ -9,7 +9,7 @@ import {Activity} from '../agent/activity.js';
 import {Agent, systemPrompt} from '../agent/agent.js';
 import {Chats, newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
-import {checkup, reason, repeats, report} from '../agent/health.js';
+import {answers, checkup, reason, repeats, report} from '../agent/health.js';
 import {Recall} from '../agent/recall.js';
 import {Skills} from '../agent/skills.js';
 import {prepare, toolsFor, use} from '../agent/tools.js';
@@ -100,6 +100,16 @@ async function main() {
     const at = d => new Date(Date.now() - d * 864e5).toISOString(), bad = (alat, d, m = {}) => ({waktu: at(d), tahap: 'selesai', alat, hasil: 'gagal', sebab: 'waktu habis', ...m}), good = (alat, d) => ({waktu: at(d), tahap: 'selesai', alat, hasil: 'berhasil'});
     eq(repeats([{waktu: new Date().toISOString(), tahap: 'tugas', hasil: 'terhenti', sebab: 'berputar'}]).map(p => p.kali), [1], 'berputar cukup sekali');
     eq(repeats([bad('klik', 1), bad('klik', 2), bad('klik', 3), bad('ketik', 1), bad('gulir', 9), bad('gulir', 9), bad('gulir', 9), bad('tekan', 3), bad('tekan', 3), bad('tekan', 3), good('tekan', 1), good('tekan', 1), good('tekan', 1), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1}), bad('jalankan', 1, {kode: 1})]).map(p => [p.alat, p.kali, p.sebab, p.daftar.length]), [['klik', 3, 'waktu habis', 3]], 'hanya yang berulang, baru, dan belum pulih');
+    // Tugas pulih bila otak yang sama sudah menjawab lagi. Berputar bukan soal sambungan, jadi tetap dilaporkan.
+    const task = (d, hasil, model = 'a x', sebab) => ({waktu: at(d), tahap: 'tugas', hasil, model, ...sebab ? {sebab} : {}}), cut = (model = 'a x') => [3, 3, 3].map(d => task(d, 'terhenti', model, 'tidak tersambung')), kinds = l => repeats(l).map(p => [p.sebab, p.kali]);
+    eq(kinds([...cut(), task(1, 'selesai'), task(1, 'bertanya')]), [['tidak tersambung', 3]], 'dua kali berhasil belum cukup');
+    eq(kinds([...cut(), task(1, 'selesai'), task(1, 'bertanya'), task(1, 'selesai')]), [], 'tersambung lagi berarti pulih');
+    eq(kinds([task(4, 'selesai'), task(4, 'selesai'), task(4, 'selesai'), ...cut()]), [['tidak tersambung', 3]], 'berhasil sebelum gagal tidak dihitung');
+    eq(kinds([...cut(), ...cut('b y'), ...[1, 1, 1].map(d => task(d, 'selesai', 'b y'))]), [['tidak tersambung', 6]], 'otak lain yang berhasil bukan bukti');
+    eq(kinds([task(3, 'terhenti', 'a x', 'berputar'), ...[1, 1, 1].map(d => task(d, 'selesai'))]), [['berputar', 1]], 'berputar tidak dianggap pulih');
+    const door = new Gio.SocketListener(), port = door.add_any_inet_port(null);
+    ok(await answers(`http://localhost:${port}/v1`), 'server yang menyala'); door.close();
+    ok(!await answers(`http://localhost:${port}/v1`), 'server yang mati'); ok(!await answers('bukan alamat'), 'alamat rusak');
     eq([reason('Tidak bisa menghubungi api.x'), reason('Berkasnya tidak ada.'), reason('hmm')], ['tidak tersambung', 'tidak ditemukan', 'lain'], 'jenis kesalahan');
     activity.kept.length = 0; ctx.mode = 'work'; await call('baca_berkas', {letak: 'rahasia-nama'}); ok(activity.kept.at(-1).sebab, 'jenis kesalahan tercatat');
     app.checkup = () => checkup({desktop: {alive: false}, active: null, brainMissing: () => 'x'});

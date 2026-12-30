@@ -413,7 +413,7 @@ async function perform(name, args, ctx) {
     case 'rencana': {
         const {work} = ctx;
         if (!work) return no('Rencana tidak bisa dipakai di sini.');
-        const r = checkPlan(args.langkah, work.plan, {worked: work.guard.worked, strict: work.strict, ...ctx.mode === 'work' ? {wrote: work.guard.wrote || !!work.before, there: files.present(ctx.folder)} : {}});
+        const r = checkPlan(args.langkah, work.plan, {worked: work.guard.worked, strict: work.strict, ...ctx.mode === 'work' ? {wrote: work.guard.wrote || !!work.before, suites: work.guard.suites, there: files.present(ctx.folder)} : {}});
         if (r.why) return no(r.why);
         Object.assign(work, {plan: r.plan, touched: true, strict: true});
         return yes(`Tercatat.\n${planText(r.plan)}${r.plan.some(s => s.status === 'belum' || s.status === 'jalan') ? '\nKerjakan sekarang. Jangan memanggil "rencana" sendirian lagi: tandai kemajuannya bersama alat lain di giliran yang sama, atau semuanya sekaligus di akhir.' : ''}`);

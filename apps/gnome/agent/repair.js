@@ -29,7 +29,7 @@ export const prompt = p => `Perbaiki satu masalah pada kode Veno di folder ini. 
 ${p.keluhan ? `Masalah menurut pengguna: ${p.keluhan}${p.jejak?.length ? `\n\nKegagalan terakhir di log, mungkin berkaitan mungkin tidak:\n${p.jejak.map(l => `- ${l}`).join('\n')}` : ''}` : `Masalah dari log: alat "${p.alat}" gagal ${p.kali} kali dalam seminggu terakhir. Jenis: ${p.sebab}. Terakhir: ${p.akhir}.`}
 
 1. Cari penyebabnya di apps/gnome (agentnya di apps/gnome/agent). Bila ternyata bukan bug, misalnya karena programnya memang tidak terpasang, berhenti dan jelaskan saja.
-2. Buat berkas tes baru yang mereproduksinya di apps/gnome/tests. Tes yang sudah ada tidak boleh diubah.
+2. Buat berkas tes baru yang mereproduksinya di apps/gnome/tests: jenis kegagalannya harus sama dengan yang disebut di atas, dan tesnya harus gagal sebelum kodenya diperbaiki. Tes yang sudah ada tidak boleh diubah.
 3. Perbaiki sekecil mungkin, lalu jalankan tes barumu dan "gjs -m apps/gnome/tests/agent.js".
 Berkas berikut tidak boleh diubah: ${FENCE.join(', ')}. Paling banyak dua percobaan perbaikan, lalu laporkan.`;
 
@@ -50,7 +50,8 @@ export async function review(shop, cancel = null, tests = TESTS) {
     const diff = await run(['env', 'LC_ALL=C', 'diff', '-ruN', '-x', '__pycache__', '-x', '*.compiled', 'asal', 'kerja'], {cwd: shop.dir, ok: [0, 1]});
     const broken = kept.filter(p => FENCE.includes(p) || p.startsWith('apps/gnome/tests/') && hash(`${shop.before}/${p}`));
     const bad = !kept.length && !gone.length ? 'Tidak ada yang diubah.' : gone.length ? `Ada berkas yang dihapus atau berganti jenis: ${gone.join(', ')}` : broken.length ? `Berkas yang dilindungi ikut diubah: ${broken.join(', ')}` : null;
-    if (bad) return {diff, changed: kept, bad, tests: []};
+    const idle = !bad && kept.every(p => p.startsWith('apps/gnome/tests/')) ? 'Hanya berkas tes yang ditambahkan. Kode Veno tidak berubah, jadi masalahnya belum diperbaiki.' : null;
+    if (bad || idle) return {diff, changed: kept, bad: bad ?? idle, tests: []};
     const fresh = kept.filter(p => /^apps\/gnome\/tests\/[\w-]+\.js$/.test(p)).map(p => GLib.path_get_basename(p).slice(0, -3));
     await shell('glib-compile-schemas apps/gnome/schemas', shop.work, {inside: true, cancel});
     // Masing-masing di pengurungnya sendiri, jadi aman berjalan bersamaan.

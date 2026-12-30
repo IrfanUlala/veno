@@ -24,6 +24,7 @@ Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-ING
 - [x] Tes buatan Veno: harus terbukti bisa gagal, 4 dari 4 benar, sekitar 97 ribu token per tugas (dulu 55 ribu)
 - [x] Tugas sulit: dokumen yang disebut di permintaan dicocokkan butir demi butir. Hasil 4 dari 6 (`rumus` 2/2, `migrasi` 1/2, `jadwal` 1/2), tanpa laporan palsu. Sebagian kenaikannya karena soal `rumus` diperbaiki
 - [x] Panggilan "hi Veno" (`agent/telinga.py`, `agent/telinga.js`, `Calls` di `suara.js`, `pasang-telinga.sh`). Diuji dengan suara buatan dan rekaman Common Voice, belum dengan suara pengguna
+- [x] Perbaikan diri salah arah (chat Veno 2026-12-31 06.40: "tidak tersambung" dikerjakan sebagai "berputar", hanya menambah tes, lalu dilaporkan beres). Sekarang: tugas dihitung pulih setelah otak yang sama berhasil tiga kali; tombol Perbaiki memeriksa servernya dulu; langkah "Perbaiki" dan hasil bengkel ditolak bila yang berubah hanya tes. Belum dicoba dengan model sungguhan
 
 ## Belum dikerjakan
 
@@ -42,7 +43,7 @@ Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-ING
   - Urutan yang disarankan: (1) popup lampiran dan tombol dengan dua switch, (2) percakapan tanpa mengulang "hi Veno" dan ucapan yang diterima selama Veno bekerja, (3) persetujuan lewat suara
   - Saran, belum diputuskan pengguna: izin biasa cukup dijawab "ya"; menghapus, mengirim, dan membayar tetap lewat tombol di layar
   - Kerjakan bersama popup lampiran di branch tampilan terpisah
-- [ ] Perbaikan diri salah arah (chat Veno 2026-12-31 06.40): masalah "tidak tersambung" dikerjakan sebagai "berputar", hanya menambah tes, lalu dilaporkan beres. Kerjakan: (1) tugas yang sudah berhasil lagi dihitung pulih di `repeats`, (2) periksa servernya sebelum menawarkan perbaikan kode, (3) tolak "sudah diperbaiki" bila yang berubah hanya tes, (4) hapus pelajaran yang menunjuk ke `task_failure.js`
 - [ ] Suara tiruan bahasa Inggris: menunggu pengguna menyetujui syarat model resmi Kyutai di Hugging Face
 - [ ] Gambar Veno di landing page masih kasar. Kodenya di branch `veno-interaktif` di veno-website, hanya ada di laptop pengguna; jangan di-push tanpa diminta
 - [ ] Sisa kelemahan tugas sulit: perilaku lama yang ikut hilang saat kode diubah (`cari` di `migrasi`), dan aturan yang tertulis di dalam berkas kodenya sendiri (`jadwal`)
+- [ ] Pembuktian tes masih bisa diakali: saat diminta merusak kode yang diuji, model merusak berkas tesnya sendiri dan tetap diterima (`weak` di `apps/gnome/agent/loop.js`)

@@ -63,6 +63,11 @@ async function main() {
     ok(checkPlan([step('a', 'selesai')], null, {worked: true}).why.includes('bukti'), 'selesai tanpa bukti');
     ok(checkPlan([step('a', 'selesai', 'ada')], null).why.includes('belum ada alat'), 'selesai tanpa bekerja');
     ok(checkPlan([step('a', 'batal')], null).why.includes('alasan'), 'batal tanpa alasan');
+    const mended = (isi, more) => checkPlan([step(isi, 'selesai', 'tes lolos')], null, {worked: true, ...more}).why ?? '';
+    ok(mended('Perbaiki kodenya sekecil mungkin dan jalankan tes', {suites: true}).includes('hanya berkas tes'), 'tes saja bukan perbaikan');
+    eq([mended('Perbaiki kodenya'), mended('Perbaiki tes yang gagal', {suites: true}), mended('Buat berkas tes baru', {suites: true})], ['', '', ''], 'yang memang boleh selesai');
+    const edits = (...l) => { const g = new Guard(); for (const [n, a] of l) g.after(n, a, {ok: true, text: '', code: 0}); return g.suites; }, file = p => ['tulis_berkas', {letak: p}], shell = c => ['jalankan', {perintah: c}];
+    eq([edits(), edits(file('tests/a.js')), edits(file('tests/a.js'), shell('gjs -m tests/a.js 2>&1')), edits(file('tests/a.js'), file('src/a.js')), edits(file('tests/a.js'), file('style.css')), edits(file('tests/a.js'), shell("sed -i 's/a/b/' src/a.js"))], [false, true, true, false, false, false], 'hanya tes yang berubah');
     const old = checkPlan([step('a', 'jalan'), step('b', 'belum')], null).plan;
     ok(checkPlan([step('a', 'jalan')], old, {strict: true}).why.includes('"b"') && checkPlan([step('a', 'jalan')], old).plan, 'langkah yang hilang');
 

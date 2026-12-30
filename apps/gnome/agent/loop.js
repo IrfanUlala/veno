@@ -15,6 +15,8 @@ export const planText = plan => plan.map((s, i) => `${i + 1}. [${s.status}] ${s.
 // Langkah yang hasilnya berkas, bukan bacaan atau laporan.
 const BUILD = /^(buat|bikin|tambah(kan)?|ubah|perbaiki|pasang|tulis|ganti|hapus|implementasi(kan)?|terapkan|rapikan|pindah(kan)?|sambungkan|create|add|implement|fix|write|update)\b/i, WORDS = /\b(laporan|ringkasan|rangkuman|daftar|rencana|usulan|penjelasan|analisis|report|summary|plan)\b/i;
 const makes = s => BUILD.test(s.isi) && !WORDS.test(s.isi);
+// Memperbaiki kode, bukan memperbaiki tesnya.
+const mends = s => /^(perbaiki|fix)\b(?!\s+(\S+\s+)?(tes|test|uji)\w*\b)/i.test(s.isi) && makes(s);
 export const building = plan => open(plan).some(makes);
 // Berkas yang disebut sebagai bukti, hanya yang ditulis beserta foldernya. Alamat web dan /tmp (selalu dikosongkan) tidak dihitung.
 const GONE = /\b(hapus|dihapus|buang|dibuang|pindah\w*|dipindah\w*|ganti nama|tidak ada|belum ada|removed?|deleted?|renamed?)\b/i;
@@ -25,8 +27,9 @@ export const doubt = (plan, there) => plan?.map(s => s.status === 'selesai' && m
 
 // Pemeriksaan daftar langkah dari model. worked: sudah ada alat yang berhasil di giliran ini. Hasil: {plan} atau {why}.
 // wrote: sudah ada yang diubah. there(letak): berkasnya ada atau tidak.
+// suites: yang berubah hanya berkas tes.
 // strict: rencananya dibuat di giliran ini, jadi langkahnya tidak boleh hilang diam-diam.
-export function checkPlan(raw, old, {worked = false, strict = false, wrote = true, there = () => true} = {}) {
+export function checkPlan(raw, old, {worked = false, strict = false, wrote = true, suites = false, there = () => true} = {}) {
     let list = raw;
     if (typeof list === 'string') try { list = JSON.parse(list); } catch { /* ditolak di bawah */ }
     if (!Array.isArray(list) || !list.length || list.length > 7) return {why: '"langkah" harus daftar berisi 1 sampai 7 langkah.'};
@@ -41,6 +44,7 @@ export function checkPlan(raw, old, {worked = false, strict = false, wrote = tru
         const lack = missing(s, there);
         if (lack.length) return {why: `Langkah ${i + 1} belum selesai: ${lack.join(', ')} tidak ada. Buat dulu berkasnya dengan "tulis_berkas", atau tulis letaknya lengkap dari folder kerja bila salah sebut.`};
         if (!wrote && makes(s)) return {why: `Langkah ${i + 1} belum selesai: belum ada satu berkas pun yang kamu ubah. Kerjakan dulu, baru tandai selesai.`};
+        if (suites && mends(s)) return {why: `Langkah ${i + 1} belum selesai: yang berubah hanya berkas tes, kodenya belum diperbaiki. Perbaiki kodenya, atau bila ternyata bukan bug, tandai "batal" dan jelaskan penyebabnya kepada pengguna.`};
     }
     const lost = strict ? open(old).filter(s => !plan.some(q => q.isi === s.isi)) : [];
     if (lost.length) return {why: `Langkah ini hilang dari daftar: ${lost.map(s => `"${s.isi}"`).join(', ')}. Cantumkan lagi dengan kalimat yang sama, atau tandai "batal" beserta alasannya.`};
@@ -69,7 +73,8 @@ const looking = cmd => cmd.split(/&&|\|\||;|\n/).every(p => !p.trim() || LOOKS.t
 
 // Sama, tetapi perintah yang menulis berkas tidak dianggap melihat-lihat.
 const WRITES = />|\btee\b|\b(sed|perl)\s+(-\w+\s+)*-\w*i|\b(cp|mv|touch|mkdir|rm)\s|\bgit\s+(add|commit|checkout|switch|restore|merge|rebase|apply|stash|rm|mv|reset|revert|cherry-pick|init|clone|pull)\b/;
-const browsing = cmd => { const q = cmd.replace(/\\["']/g, '').replace(/"[^"]*"|'[^']*'/g, 'x').replace(/\d?>{1,2}\s*(&\d|\/dev\/null)/g, ''); return looking(q) && !WRITES.test(q); };
+const plain = cmd => cmd.replace(/\\["']/g, '').replace(/"[^"]*"|'[^']*'/g, 'x').replace(/\d?>{1,2}\s*(&\d|\/dev\/null)/g, '');
+const browsing = cmd => { const q = plain(cmd); return looking(q) && !WRITES.test(q); };
 const IDLE = 8, FULL = 15; // putaran membaca berturut-turut tanpa mengubah atau menjalankan apa pun: diperingatkan, lalu ditahan
 const STILL = /_latar$|^(buka|lihat|fokus|pindah_workspace|tubuh)/; // berbuat sesuatu, tetapi tidak menghasilkan berkas
 const FREE = /^(rencana|alat_lain|ingat|lupakan|lapor_kurang)$/;
@@ -96,7 +101,7 @@ export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu be
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.looks = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.known = new Set(); this.building = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.looks = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.edits = new Set(); this.shelled = false; this.known = new Set(); this.building = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this.idle = 0; this.told = 0; this._fresh(); }
     _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
@@ -163,13 +168,18 @@ export class Guard {
         return `\n(Sudah ${this.idle} putaran kamu hanya membaca, dan setiap putaran mengirim ulang semua yang sudah dibaca. Bila tugasnya membuat atau mengubah sesuatu, mulai menulis sekarang dengan yang sudah kamu tahu. Bila tugasnya memang hanya memeriksa, tutup dengan laporannya.)`;
     }
 
+    // Semua yang ditulis di giliran ini berkas tes, dan tidak ada perintah yang mungkin mengubah berkas lain.
+    get suites() { return !!this.edits.size && !this.shelled && [...this.edits].every(f => SUITE.test(f)); }
+
     // Kode yang berubah, dan pemeriksaan terakhir yang memang dijalankan. refused: pengguna menolak menjalankannya, jadi tidak ditagih lagi.
     _track(name, args, r) {
+        if (r.ok && /^(tulis|ubah)_berkas$/.test(name)) this.edits.add(args.letak ?? '');
+        if (r.ok && name === 'jalankan' && WRITES.test(plain(args.perintah ?? ''))) this.shelled = true;
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && PAGE.test(args.letak ?? '')) this.painted.set(args.letak, (this.painted.get(args.letak) ?? 0) + (args.isi ?? args.baru ?? '').length);
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.touched.add(args.letak);
         if (name === 'lihat_halaman') this.painted.clear(); // sekali cukup; yang gagal dipotret juga tidak ditagih lagi
-        if (r.ok && name === 'buang_berkas') { this.dirty.delete(args.letak); this.painted.delete(args.letak); this.touched.delete(args.letak); }
+        if (r.ok && name === 'buang_berkas') { this.dirty.delete(args.letak); this.painted.delete(args.letak); this.edits.delete(args.letak); this.touched.delete(args.letak); }
         if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
         if (name === 'jalankan' && r.code === 0 && !looking(args.perintah ?? '')) for (const l of (r.text ?? '').split('\n')) { const m = MADE.exec(l); if (m) this.unseen.add(m[2]); }
         if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
