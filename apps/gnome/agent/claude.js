@@ -66,7 +66,7 @@ export async function claudeUsage(program) {
 // Hasil: {text, session, use, stop}. effort: '' berarti bawaan model. session: percakapan sebelumnya yang dilanjutkan, atau null.
 // images: gambar dari pengguna, [{type, data}].
 // idle: detik tanpa kabar sebelum dianggap macet. max: batas putaran; lewat dari itu prosesnya dihentikan dan stop berisi 'batas'. onSession dipanggil begitu nomor sesinya diketahui.
-export async function askClaude({program, model, effort = '', system, prompt, images = [], session, tools, runTool, onText, onRound = () => {}, onSession = () => {}, max = Infinity, idle = 180, cancel}) {
+export async function askClaude({program, model, effort = '', system, prompt, images = [], session, tools, runTool, onText, onRound = () => {}, onUse = () => {}, onSession = () => {}, max = Infinity, idle = 180, cancel}) {
     // Diam terlalu lama padahal tidak sedang menunggu alat atau persetujuan: dianggap macet.
     let using = 0, beat = GLib.get_monotonic_time(), stuck = false, watch = 0;
     const tool = async (...a) => { using++; try { return await runTool(...a); } finally { using--; beat = GLib.get_monotonic_time(); } };
@@ -80,7 +80,7 @@ export async function askClaude({program, model, effort = '', system, prompt, im
         const stop = cancel?.connect(() => p.send_signal(15));
         watch = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, Math.max(1, Math.round(idle / 10)), () => { if (!using && GLib.get_monotonic_time() - beat > idle * 1e6) { stuck = true; p.force_exit(); } return GLib.SOURCE_CONTINUE; });
         const into = p.get_stdin_pipe(), out = new Gio.DataInputStream({base_stream: p.get_stdout_pipe()}), err = new Gio.DataInputStream({base_stream: p.get_stderr_pipe()});
-        const said = [];
+        const said = [], spent = {masuk: 0, cache: 0, keluar: 0};
         let text = '', result = null, trouble = '', rounds = 0, id = session;
         const errors = (async () => {
             for (;;) {
@@ -99,6 +99,12 @@ export async function askClaude({program, model, effort = '', system, prompt, im
             const e = o.type === 'stream_event' ? o.event : null;
             if (o.type === 'system' && o.session_id && o.session_id !== id) onSession(id = o.session_id);
             if (e?.type === 'message_start') { if (++rounds > max) { p.send_signal(15); break; } if (text) said.push(text); text = ''; onRound(); }
+            // Pemakaian sementara selama berjalan; angka pastinya ada di hasil akhirnya.
+            if (e?.type === 'message_start' || e?.type === 'message_delta') {
+                const u = e.message?.usage ?? e.usage ?? {};
+                if (e.type === 'message_start') { spent.masuk += (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0); spent.cache += u.cache_read_input_tokens ?? 0; } else spent.keluar += u.output_tokens ?? 0;
+                onUse({...spent});
+            }
             if (e?.type === 'content_block_delta' && e.delta.type === 'text_delta') onText(text += e.delta.text);
             if (o.type === 'result') result = o;
         }

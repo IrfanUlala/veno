@@ -1,6 +1,7 @@
 // Semua ucapan pendek Veno, per bahasa dan gaya bicara. Dipakai di desktop dan di jendelanya; jawaban panjang datang dari otaknya.
 export const LANGS = {ikut: 'Ikuti bahasa saya', id: 'Indonesia', en: 'English', jv: 'Basa Jawa', su: 'Basa Sunda'};
 const id = {
+    pikir: ['Dia sedang berpikir. Kita dengar gemeretaknya.', 'Kita juga bisa berpikir. Kalau mau.'], baca: ['Kita ikut membaca.', 'Banyak sekali hurufnya.'], tulis: ['Kita ikut mengetuk.', 'Rapi juga tulisannya.'], perintah: ['Kita pegang terminalnya.', 'Jalankan. Kita jaga.'], ringkas: ['Kita telan yang lama.', 'Nyam. Percakapan padat.'],
     robek: ['Lepaskan sarang kita!', 'Jangan sentuh itu!'], runtuh: ['Rumah kita!', 'Kita akan ingat ini.'], tambal: ['Utuh lagi.'],
     hilang: ['Siapa yang merusak rumah kita?', 'Sarang kita... hilang?'], rusak: ['Ada yang menyentuh sarang kita.'],
     usil: ['Kita bosan.', 'Tulis tentang kita.', 'Ini milik kita sekarang.'],
@@ -16,6 +17,7 @@ const id = {
     pagi: ['Pagi. Kita lapar.', 'Kalian sudah bangun.'], malam: ['Sudah larut. Kita temani.', 'Malam adalah waktu kita.'], istirahat: ['Sudah lama. Regangkan badan kalian.', 'Berdiri dulu. Kita jaga layarnya.'],
 };
 const en = {
+    pikir: ['It is thinking. We can hear it creak.', 'We could think too. If we wanted.'], baca: ['We are reading along.', 'So many letters.'], tulis: ['We tap along.', 'Tidy writing.'], perintah: ['We are holding the terminal.', 'Run it. We stand guard.'], ringkas: ['We swallow the old parts.', 'Yum. Dense conversation.'],
     robek: ['Let go of our nest!', 'Do not touch that!'], runtuh: ['Our home!', 'We will remember this.'], tambal: ['Whole again.'],
     hilang: ['Who wrecked our home?', 'Our nest... gone?'], rusak: ['Something touched our nest.'],
     usil: ['We are bored.', 'Write about us.', 'This is ours now.'],
@@ -31,6 +33,7 @@ const en = {
     pagi: ['Morning. We are hungry.', 'You are awake.'], malam: ['It is late. We will stay with you.', 'Night is our time.'], istirahat: ['It has been a while. Stretch.', 'Stand up. We will guard the screen.'],
 };
 const jv = {
+    pikir: ['Dheweke lagi mikir. Kita krungu.', 'Kita ya isa mikir. Yen gelem.'], baca: ['Kita melu maca.', 'Akeh banget aksarane.'], tulis: ['Kita melu nuthuk.', 'Rapi uga tulisane.'], perintah: ['Kita cekeli terminale.', 'Lakokna. Kita jaga.'], ringkas: ['Sing lawas kita untal.', 'Nyam. Omongane dadi padhet.'],
     robek: ['Culna susuh kita!', 'Aja demek-demek!'], runtuh: ['Omah kita!', 'Kita bakal kelingan iki.'], tambal: ['Wutuh maneh.'],
     hilang: ['Sapa sing ngrusak omah kita?', 'Susuh kita... ilang?'], rusak: ['Ana sing nyenggol susuh kita.'],
     usil: ['Kita bosen.', 'Tulisen bab kita.', 'Iki saiki duweke kita.'],
@@ -46,6 +49,7 @@ const jv = {
     pagi: ['Esuk. Kita luwe.', 'Kowe wis tangi.'], malam: ['Wis bengi. Kita kancani.', 'Bengi iku wektune kita.'], istirahat: ['Wis suwe. Ngulet dhisik.', 'Ngadeg dhisik. Layare kita jaga.'],
 };
 const su = {
+    pikir: ['Manehna keur mikir. Kadenge ku kita.', 'Kita ge bisa mikir. Mun hayang.'], baca: ['Kita milu maca.', 'Loba pisan hurupna.'], tulis: ['Kita milu ngetrok.', 'Rapih oge tulisanana.'], perintah: ['Terminalna dicekel ku kita.', 'Jalankeun. Ku kita dijaga.'], ringkas: ['Nu heubeul diteureuy ku kita.', 'Nyam. Obrolanana jadi padet.'],
     robek: ['Leupaskeun sayang kita!', 'Ulah dicabak!'], runtuh: ['Imah kita!', 'Kita bakal inget ieu.'], tambal: ['Weuteuh deui.'],
     hilang: ['Saha nu ngaruksak imah kita?', 'Sayang kita... leungit?'], rusak: ['Aya nu nyabak sayang kita.'],
     usil: ['Kita bosen.', 'Tulis ngeunaan kita.', 'Ieu ayeuna boga kita.'],
@@ -65,6 +69,7 @@ export const LINES = {id, en, jv, su};
 // Gaya ramah: hangat dan tanpa sebutan "kita" untuk dirinya.
 const WARM = {
     id: {
+        pikir: ['Sedang dipikirkan, ya.'], baca: ['Sedang dibaca dulu.'], tulis: ['Sedang ditulis.'], perintah: ['Perintahnya sedang jalan.'], ringkas: ['Kurapikan dulu obrolannya.'],
         robek: ['Aduh, sarangku!', 'Pelan-pelan, ya.'], runtuh: ['Yah, sarangku runtuh.'], tambal: ['Sudah utuh lagi.'], hilang: ['Lho, sarangku ke mana?'], rusak: ['Sarangku rusak sedikit.'],
         usil: ['Lagi menulis apa?', 'Semangat, ya!'], tidur: ['Aku tidur dulu, ya.'], bangun: ['Halo, aku sudah bangun!'], buka: ['Ini, sudah kubuka.'], tarik: ['Ini jendelanya.'],
         remuk: ['Kututup, ya.'], bingung: ['Maaf, aku belum paham.'], nihil: ['Maaf, tidak ketemu.'], ketik: ['Kubantu ketikkan, ya.'], tonton1: ['Kutemani, ya.'], tonton2: ['Sedang dikerjakan.', 'Sebentar lagi, ya.'], tonton3: ['Agak lama, ya. Aku masih di sini.', 'Istirahat dulu juga boleh.'],
@@ -74,6 +79,7 @@ const WARM = {
         pagi: ['Selamat pagi!'], malam: ['Sudah malam, jangan lupa tidur, ya.'], istirahat: ['Sudah lama duduk. Istirahat sebentar, yuk.', 'Jangan lupa minum, ya.'],
     },
     en: {
+        pikir: ['Thinking it over.'], baca: ['Reading it first.'], tulis: ['Writing it down.'], perintah: ['The command is running.'], ringkas: ['Let me tidy up the chat.'],
         robek: ['Oh no, my nest!', 'Gently, please.'], runtuh: ['Aw, my nest fell down.'], tambal: ['All fixed.'], hilang: ['Oh, where did my nest go?'], rusak: ['My nest got a little damaged.'],
         usil: ['What are you writing?', 'You are doing great!'], tidur: ['I will take a nap.'], bangun: ['Hello, I am awake!'], buka: ['Here you go, it is open.'], tarik: ['Here is the window.'],
         remuk: ['I will close it.'], bingung: ['Sorry, I did not get that.'], nihil: ['Sorry, I could not find it.'], ketik: ['Let me type that for you.'], tonton1: ['I will keep you company.'], tonton2: ['Work in progress.', 'Almost there, I think.'], tonton3: ['This takes a while. I am still here.', 'Feel free to take a break.'],
@@ -83,6 +89,7 @@ const WARM = {
         pagi: ['Good morning!'], malam: ['It is late, remember to sleep.'], istirahat: ['You have been sitting a while. Take a short break?', 'Remember to drink some water.'],
     },
     jv: {
+        pikir: ['Lagi dipikir, ya.'], baca: ['Lagi diwaca dhisik.'], tulis: ['Lagi ditulis.'], perintah: ['Prentahe lagi mlaku.'], ringkas: ['Takrapekake dhisik obrolane.'],
         robek: ['Adhuh, susuhku!', 'Alon-alon, ya.'], runtuh: ['Yah, susuhku ambruk.'], tambal: ['Wis wutuh maneh.'], hilang: ['Lho, susuhku ing ngendi?'], rusak: ['Susuhku rusak sithik.'],
         usil: ['Lagi nulis apa?', 'Semangat, ya!'], tidur: ['Aku turu dhisik, ya.'], bangun: ['Halo, aku wis tangi!'], buka: ['Iki, wis takbukak.'], tarik: ['Iki jendhelane.'],
         remuk: ['Taktutup, ya.'], bingung: ['Ngapunten, aku durung mudheng.'], nihil: ['Ngapunten, ora ketemu.'], ketik: ['Takewangi ngetik, ya.'], tonton1: ['Takkancani, ya.'], tonton2: ['Lagi digarap.', 'Sedhela maneh, ya.'], tonton3: ['Rada suwe, ya. Aku isih ning kene.', 'Ngaso dhisik ya kena.'],
@@ -92,6 +99,7 @@ const WARM = {
         pagi: ['Sugeng enjing!'], malam: ['Wis bengi, aja lali turu, ya.'], istirahat: ['Wis suwe lungguh. Ngaso sedhela, yuk.', 'Aja lali ngombe, ya.'],
     },
     su: {
+        pikir: ['Keur dipikiran, nya.'], baca: ['Keur dibaca heula.'], tulis: ['Keur ditulis.'], perintah: ['Paréntahna keur jalan.'], ringkas: ['Dirapihkeun heula obrolanana.'],
         robek: ['Aduh, sayang kuring!', 'Lalaunan, nya.'], runtuh: ['Yah, sayang kuring rugrug.'], tambal: ['Geus weuteuh deui.'], hilang: ['Naha, sayang kuring ka mana?'], rusak: ['Sayang kuring ruksak saeutik.'],
         usil: ['Keur nulis naon?', 'Sumanget, nya!'], tidur: ['Kuring sare heula, nya.'], bangun: ['Halo, kuring geus hudang!'], buka: ['Ieu, geus dibuka.'], tarik: ['Ieu jandelana.'],
         remuk: ['Ditutup, nya.'], bingung: ['Hapunten, kuring can ngarti.'], nihil: ['Hapunten, teu kapanggih.'], ketik: ['Dibantuan ngetik, nya.'], tonton1: ['Dibaturan, nya.'], tonton2: ['Keur digawean.', 'Sakeudeung deui, nya.'], tonton3: ['Rada lila, nya. Kuring aya keneh di dieu.', 'Reureuh heula oge meunang.'],

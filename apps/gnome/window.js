@@ -300,6 +300,8 @@ export class VenoWindow {
 
     // Kabar dari halaman percakapan ke tubuh Veno, di jendela dan di desktop.
     watching(on, ok = true) { this.tank.watch(on, ok); this.desktop.watch(on, ok); }
+    // Tahap pekerjaannya, nama dari STAGES di status.js. Tubuhnya bergerak mengikutinya.
+    staging(name) { this.tank.stage(name); this.desktop.stage?.(name); }
     asked(title) { this.desktop.asked(); if (!this.win.is_active) this._notify('Veno menunggu jawaban Anda', title); }
     // state: 'selesai', 'sebagian', 'bertanya', atau 'terhenti'
     // of: {id, title}, title diisi bila ada beberapa pekerjaan.

@@ -238,6 +238,7 @@ export class Agent {
                 if (photo && !stuck && !READ.test(name)) { ctx.undoable = !quiet && !!await photo; touched = true; }
                 if (!stuck && LOUD.has(name)) await this._hold(chat, cancel, () => ui.waiting?.('Menunggu tugas lain selesai memakai layar…'));
                 ctx.tetap = final(name, args);
+                if (!stuck && name !== 'rencana') ui.begin?.(name, describe(name, args));
                 r = stuck ? {ok: false, text: stuck} : await use(name, args, ctx);
             } catch (e) { r = {ok: false, text: cancel.is_cancelled() || cancelled(e) ? 'Dihentikan pengguna.' : e.message}; }
             if (!stuck) r = {...r, text: work.guard.after(name, args, r)};
@@ -532,7 +533,7 @@ export class Agent {
             const want = this._effort(p, chat.mode, pick);
             if (cfg.effort !== want) { this.tame.set(`${p.id} ${cfg.model} ${this.app.effort(p.id)}`, cfg.effort); ui.note(`Model ini tidak mengenal effort "${want}", jadi dipakai ${cfg.effort ? `"${cfg.effort}"` : 'bawaannya'}.`, {ok: false}); }
             cancel.set_error_if_cancelled();
-            addUse(work.use, r.use);
+            addUse(work.use, r.use); ui.usage?.(work.use);
             push({role: 'assistant', text: r.text, calls: r.calls, ...r.raw ? {raw: r.raw} : {}});
             if (r.blind) this.blind.add(`${p.id} ${cfg.model}`);
             if (r.toolless) ui.note('Model ini tidak bisa memakai alat, jadi Veno hanya bisa mengobrol. Pilih model lain untuk menjalankan aksi.', {ok: false});
@@ -570,7 +571,7 @@ export class Agent {
         };
         for (;;) {
             let r;
-            const go = () => askClaude({program: this.app.programs.claude, model: this._model(p, chat.mode, pick), effort: this._effort(p, chat.mode, pick), system, prompt, images, session, tools, runTool: tool, onText: t => ui.text(seen = t), onRound: round, onSession: keep, max: Math.max(1, limit + 5 - work.rounds), cancel});
+            const go = () => askClaude({program: this.app.programs.claude, model: this._model(p, chat.mode, pick), effort: this._effort(p, chat.mode, pick), system, prompt, images, session, tools, runTool: tool, onText: t => ui.text(seen = t), onUse: u => ui.usage?.(addUse({...work.use}, u)), onRound: round, onSession: keep, max: Math.max(1, limit + 5 - work.rounds), cancel});
             try {
                 try { r = await go(); } catch (e) {
                     if (!session || did.length || cancel.is_cancelled() || !/No conversation found/i.test(e.message)) throw e;
@@ -582,7 +583,7 @@ export class Agent {
                 if (did.length) { push({role: 'assistant', text: `${seen}\n\n(Terhenti sebelum selesai. Yang sudah dijalankan: ${did.slice(-20).join('; ')}.)`.trim(), calls: []}); if (session) keep(session); }
                 throw e;
             }
-            addUse(work.use, r.use);
+            addUse(work.use, r.use); ui.usage?.(work.use);
             push({role: 'assistant', text: r.text, calls: []}); keep(r.session);
             if (r.stop) ui.note('Berhenti dulu karena langkahnya sudah terlalu banyak. Tulis "lanjut" untuk meneruskan.', {ok: false});
             const more = r.stop ? null : next(null, r.text);

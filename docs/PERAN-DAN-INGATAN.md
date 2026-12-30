@@ -658,3 +658,12 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Isinya (`context.js`):** klik angkanya, persen di daftar kiri, atau tulis `/context`. Tampil per bagian (rangkuman dan catatan, petunjuk, ingatan, pelajaran, ringkasan, petunjuk dasar, alat), lalu pesan yang masih dibawa. Ada tombol untuk meringkas.
 - **Sumbernya sama dengan yang dikirim:** `systemPrompt` disusun dari `sections()`, dan halaman ini membaca bagian yang sama.
 - **Batasnya:** empat huruf dihitung satu token. Claude Code menyimpan sesinya sendiri, jadi angka sebenarnya bisa berbeda.
+
+## 34. Baris status dan tubuh yang menirukan pekerjaan (2026-12-30, branch `tampilan-status-kerja`)
+
+**Permintaan pengguna:** status bekerja seperti Claude Code di atas kotak tulis, dengan waktu serta token masuk dan keluar, dan tubuh Veno ikut bergerak tanpa memakai token.
+
+- **`status.js`:** dua belas tahap: pikir, jawab, baca, cari, tulis, perintah, layar, ringkas, izin, antre, tunggu, salin. Alat dipetakan ke tahapnya di sini. Kata selingannya dari daftar, bukan dari model; gaya bicara singkat hanya memakai kata pertama.
+- **Angkanya:** token pasti diperbarui tiap putaran; selama jawaban mengalir, yang keluar ditambah perkiraan dari panjang teksnya.
+- **Tubuh (`watcher.js`):** tiap tahap punya suasana dan gerakan, misalnya menelusuri baris saat membaca dan meraup dari dua sisi saat meringkas. Setelah sembilan detik di tahap yang sama ia mulai bosan. Di desktop gerakannya lebih jarang dan berhenti saat memakai baterai.
+- **D-Bus:** metode baru `Stage`; ekstensi lama mengabaikannya sampai pengguna masuk lagi ke sesi.

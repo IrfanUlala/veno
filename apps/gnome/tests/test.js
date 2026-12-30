@@ -2,6 +2,7 @@
 import GLib from 'gi://GLib';
 import {PROVIDERS, cleanUrl, missing, modelOf, validUrl} from '../providers.js';
 import {TINT} from '../../../gnome-extension/preview/tint.js';
+import {detail, stageOf} from '../status.js';
 import {Store, looksSecret} from '../store.js';
 const find = id => PROVIDERS.find(p => p.id === id);
 let n = 0;
@@ -51,4 +52,7 @@ c; GLib.spawn_command_line_sync(`rm -r ${dir}`);
     eq(names(read('agent/tools.js').match(/'body-color': \[(.*?)\]/)[1], /'(\w+)'/g), want, 'warna di tools.js');
     eq(names(read('schemas/io.github.irfanulala.veno.gschema.xml').match(/name="body-color".*/)[0], /choice value="(\w+)"/g), want, 'warna di skema');
 }
+// Tahap pekerjaan di baris status
+eq(['baca_berkas', 'cari_teks', 'baca_web', 'ubah_berkas', 'jalankan', 'klik', 'rencana', 'entah'].map(stageOf), ['baca', 'cari', 'cari', 'tulis', 'perintah', 'layar', 'pikir', 'pikir'], 'tahap tiap alat');
+eq([detail(44, {keluar: 4000}, 'medium'), detail(125, {masuk: 12000, keluar: 340}), detail(0)], ['44 dtk · ↓ 4,0 rb token · effort medium · Esc untuk berhenti', '2 mnt 5 dtk · ↑ 12 rb ↓ 340 token · Esc untuk berhenti', '0 dtk · Esc untuk berhenti'], 'keterangannya');
 print(`${n} pemeriksaan lolos`);

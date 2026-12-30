@@ -143,7 +143,7 @@ async function run() {
     w.agent.send = async (c, text, ui, cancel) => {
         c.messages.push({role: 'user', text});
         ui.round(); ui.text('Kita lihat ', ''); ui.text('Kita lihat `isinya` dulu.');
-        ui.note('Membaca a.txt', {ok: true, text: '', name: 'baca_berkas'});
+        ui.usage({masuk: 12000, keluar: 340}); ui.begin('baca_berkas', 'Membaca a.txt'); ui.note('Membaca a.txt', {ok: true, text: '', name: 'baca_berkas'});
         said.push(await ui.approve({title: 'Jalankan perintah ini?', detail: 'npm test \u202e# aman', note: 'Memeriksa hasilnya. Di /tmp.', always: 'Selalu izinkan'}));
         ui.note('Menjalankan npm test', {ok: false, text: 'Kode keluar 1\ngagal', name: 'jalankan'});
         said.push(await ui.approve({title: 'Buat b.txt?', detail: 'isi'}));
@@ -154,7 +154,8 @@ async function run() {
     ok(w.work.card && w.work.busy.visible && w.tank._watcher.on && desktop.log.some(l => l.watch === true), 'menunggu persetujuan, Veno menonton');
     ok(labels(w.work.list).some(l => l === 'npm test \\u202e# aman'), 'karakter penyamar diperlihatkan');
     await shot('7-tugas', 5200);
-    ok(['bosan', 'penasaran', 'menguap', 'gatal'].includes(w.tank.mood), `Veno menonton: ${w.tank.mood}`);
+    const line = labels(w.work.under); ok(line.includes('Menunggu jawaban Anda…') && line.some(l => /^\(\d+ dtk · ↑ 12 rb ↓ 340 token · Esc/.test(l)), `baris status: ${line}`); ok(['pikir', 'jawab', 'baca', 'izin'].every(s => desktop.log.some(l => l.stage === s)), 'tubuhnya diberi tahu tahapnya');
+    ok(['bosan', 'penasaran', 'menguap', 'gatal', 'waspada'].includes(w.tank.mood), `Veno menonton: ${w.tank.mood}`);
     w.work.card.yes.emit('clicked'); await wait(200);
     w.work.go.emit('clicked'); await w.work.done;
     ok(said.join() === 'yes,no' && !w.work.cancel && !w.work.busy.visible && !w.tank._watcher.on && labels(w.work.list).includes('Dihentikan.'), `tombol berhenti: ${said}`);

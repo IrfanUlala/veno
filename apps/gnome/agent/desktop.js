@@ -60,6 +60,8 @@ export class Desktop {
     _tell(method, args) { if (this.alive) this._call(method, args).catch(e => logError(e, 'Veno')); }
     say(text) { this._tell('Say', new GLib.Variant('(s)', [text])); }
     watch(on, ok = true) { this._tell('Watch', new GLib.Variant('(bb)', [on, ok])); }
+    // Ekstensi versi lama belum mengenalnya sampai pengguna masuk lagi ke sesi; itu bukan kesalahan.
+    stage(name) { if (this.alive) this._call('Stage', new GLib.Variant('(s)', [name])).catch(() => {}); }
     asked() { this._tell('Asked', null); }
     done() { this._tell('Done', null); } // mouse pengguna dikembalikan
 }
@@ -80,6 +82,7 @@ export class FakeDesktop {
     async form(_w, ask) { this.log.push({form: ask}); return {ada: true, situs: 'contoh.id', kolom: [], tombol: [], sisa: false, hasil: [], ...this.onForm?.(ask)}; }
     say(t) { this.log.push({say: t}); }
     watch(on) { this.log.push({watch: on}); }
+    stage(name) { this.log.push({stage: name}); }
     asked() {}
     done() { this.log.push({done: true}); }
 }

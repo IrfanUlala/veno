@@ -4,6 +4,7 @@ import {Mass} from '../preview/mass.js';
 import {Reach} from '../preview/reach.js';
 import {draw} from '../preview/mass-draw.js';
 import {BODY} from '../preview/mood.js';
+import {Watcher} from '../preview/watcher.js';
 import {lines, LANGS} from '../preview/lines.js';
 const DT = .04, bounds = {x: 0, y: 32, width: 1366, height: 736};
 let seed = 11, count = 0;
@@ -29,6 +30,15 @@ const make = (x = 683, y = 400) => {
     w.go(2);
     return w;
 };
+
+// Menirukan tahap pekerjaan: ada gerakannya, tidak menumpuk, tetap di layar, dan berhenti bersama tugasnya.
+for (const [stage, arms] of [['pikir', false], ['jawab', true], ['baca', true], ['cari', true], ['tulis', true], ['perintah', true], ['ringkas', true], ['izin', false], ['entah', false]]) for (const x of [60, 683, 1300]) {
+    const w = make(x, 400), k = new Watcher(rand); let seen = 0;
+    k.start(); k.stage = stage;
+    w.go(12, () => { k.step(DT); w.v.watching = true; w.v.mood.feel(k.mood, 1); k.act(w.v, bounds, DT); for (const q of w.r.arms) if (q.tag === 'tiru') { seen++; const [ax, ay] = q.at(); if (!(ax >= 8 && ax <= 1358 && ay >= 40 && ay <= 760)) throw new Error(`${stage} keluar layar`); } });
+    ok(seen > 0 === arms, `gerakan ${stage}: ${seen}`); ok(lines('id', stage === 'jawab' ? 'tulis' : 'pikir').length > 0, 'ucapannya ada');
+    k.stop(); w.go(4); seen = 0; w.go(4, () => { k.act(w.v, bounds, DT); seen += w.r.arms.filter(q => q.tag === 'tiru').length; }); ok(!seen, `${stage} berhenti`);
+}
 
 // Bepergian: menghimpun badan dulu, sampai di tujuan, tanpa hentakan, dan perjalanan jauh kadang memakai belalai.
 {

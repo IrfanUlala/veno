@@ -75,6 +75,8 @@ export const Tank = GObject.registerClass({
         this.feel(ok ? 'gembira' : 'sedih', 3);
         this._speak(last);
     }
+    get watched() { return this._watcher.on; }
+    stage(name) { this._watcher.stage = name; if (!this._watcher.on) this.feel(this._watcher.mood, 2.5); }
     _speak(text) { if (text && this._settings.get_boolean('watch-comments')) this.said(text); }
     // Ucapan pendek saat diajak bermain; mengikuti pilihan seberapa sering Veno berceletuk.
     _tell(key) {
@@ -105,7 +107,7 @@ export const Tank = GObject.registerClass({
         const {_veno: v} = this, bounds = this._view;
         if (dt) {
             v.left = 60; // di sini ia tidak membuat sarang
-            if (this._watcher.on) { this._speak(this._watcher.step(dt)); if (!v.bond.busy) this.feel(this._watcher.mood, 1); }
+            if (this._watcher.on) { this._speak(this._watcher.step(dt)); if (!v.bond.busy) { this.feel(this._watcher.mood, 1); this._watcher.act(v, bounds, dt); } }
             const t = dt * this._settings.get_double('body-speed');
             v.watching = this._watcher.on;
             v.step(t, {pointer: this._pointer, rects: [], bounds, startle: this._settings.get_boolean('startle'), social: this._settings.get_boolean('social')});

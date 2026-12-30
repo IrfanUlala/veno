@@ -17,6 +17,7 @@ const XML = `<node><interface name="${APP}.Body">
   <method name="Windows"><arg type="s" direction="out"/></method>
   <method name="Say"><arg type="s" direction="in"/></method>
   <method name="Watch"><arg type="b" direction="in"/><arg type="b" direction="in"/></method>
+  <method name="Stage"><arg type="s" direction="in"/></method>
   <method name="Asked"/>
   <method name="Done"/>
   <property name="Running" type="b" access="read"/>
@@ -82,6 +83,7 @@ export class Bridge {
     }
     SayAsync([text], inv) { if (!this._own(inv)) return; if (!this.ext._stopped) this.ext._say(text.replace(/\s+/g, ' ').trim(), true); inv.return_value(null); }
     WatchAsync([on, ok], inv) { if (!this._own(inv)) return; this._watching(on, ok); inv.return_value(null); }
+    StageAsync([name], inv) { if (!this._own(inv)) return; if (/^[a-z]{1,12}$/.test(name) && this.ext._watching) this.ext._do('stage', name); inv.return_value(null); }
     AskedAsync(_p, inv) { if (!this._own(inv)) return; this._unhand(); this.ext._do('asked'); inv.return_value(null); }
 
     DoneAsync(_p, inv) { if (!this._own(inv)) return; this._unhand(); inv.return_value(null); } // tugasnya beres, gagal, atau dibatalkan

@@ -72,6 +72,7 @@ const DO = {
     },
     // Agent sedang bekerja: Veno pulang ke sarangnya dan menonton.
     watch: (on, ok = true) => { if (on) { watcher.start(); return; } const last = watcher.stop(ok); if (last) veno.mood.feel(ok ? 'bangga' : 'sedih', 3.5); says = last ?? says; },
+    stage: name => { watcher.stage = name; },
     asked: () => { says = watcher.ask(); veno.mood.feel('penasaran', 3); },
     // Ctrl ditekan di layar: merobek bila di atas sarang, selain itu tentakel menyambar titik itu.
     down: (x, y) => { if (veno.nest && veno.nest.near(x, y, bounds) < 14) tearing = {x, y, moved: 0, from: [x, y]}; else if (!veno.sleeping) strike(0, x, y); },
@@ -96,6 +97,7 @@ function watch(dt) {
     if (veno.mode === 'roam') veno.goHome();
     else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8); // tidak keluyuran
     veno.mood.feel(watcher.mood, .3);
+    if (!battery) watcher.act(veno, bounds, dt, 2.5); // di desktop lebih jarang, supaya laptopnya tetap ringan
 }
 
 function step(q) {
