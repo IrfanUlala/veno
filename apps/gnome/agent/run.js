@@ -14,7 +14,8 @@ const RISKY = /(^|[\s;&|(`/])(rm|rmdir|shred|dd|mkfs\S*|truncate|kill|pkill|kill
 const HISTORY = /\bgit\b[^;&|\n]*\s(commit|merge|stash|pull|config|tag|rm|mv|cherry-pick|am|apply|switch|worktree|branch|update-ref|gc|remote|init)\b/;
 export const history = c => HISTORY.test(c);
 export const needsRoot = c => ROOT.test(c);
-export const risky = c => RISKY.test(c);
+// sealed: terkurung tanpa jaringan. Mengunduh dan mematikan proses di sana tidak bisa berakibat apa-apa ke luar kurungannya.
+export const risky = (c, sealed = false) => RISKY.test(sealed ? c.replace(/(^|[\s;&|(`/])(npx|curl|wget|kill|pkill|killall)(?=\s)/g, '$1') : c);
 // Menyebut berkas rahasia: isinya bisa ikut terkirim ke otak lewat keluarannya.
 const PEEK = /(^|[\s'"=:/(<])(\.env\b|\.netrc|\.npmrc|id_(rsa|ed25519|ecdsa)|\.?credentials|secrets?\.)|\.(pem|key|p12|kdbx)\b/i;
 export const peeks = c => PEEK.test(c);

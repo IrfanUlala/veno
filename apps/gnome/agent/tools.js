@@ -260,7 +260,7 @@ async function hands(name, args, ctx, {no, refused, act}) {
         if (point && !asked && !await agree(item ? pressing(item, view.title) : pointing(view, point))) return refused;
         if (point) { r = await act({type: 'click', query: view.id, x: point[0], y: point[1]}); if (!r.ok) return r; }
         // Ekstensinya tidak memperlihatkan ulang perintah terminal yang ditulis pengguna sendiri, kecuali yang berisiko.
-        const wanted = told(args.teks, ctx.asked ?? '') && ![risky, peeks, needsRoot, history].some(f => f(args.teks));
+        const wanted = told(args.teks, ctx.asked ?? '') && !risky(args.teks) && ![peeks, needsRoot, history].some(f => f(args.teks));
         r = await act({type: 'type', query, text: args.teks, enter: args.enter === true, ...args.ganti ? {replace: true} : {}, ...wanted ? {wanted} : {}});
         if (r.ok && !args.enter) return r;
     }
@@ -414,7 +414,7 @@ async function perform(name, args, ctx) {
         const cmd = args.perintah.trim();
         if (!cmd || cmd.includes('\0')) return no('Perintahnya kosong.');
         if (needsRoot(cmd)) return no('Perintah administrator (sudo dan sejenisnya) tidak pernah dijalankan. Minta pengguna menjalankannya sendiri.');
-        const closed = settings.get_boolean('sandbox') && caged(), net = !closed || args.internet === true, entry = `${root}\t${cmd}`, hot = risky(cmd) || peeks(cmd) || closed && net;
+        const closed = settings.get_boolean('sandbox') && caged(), net = !closed || args.internet === true, entry = `${root}\t${cmd}`, hot = risky(cmd, closed && !net) || peeks(cmd) || closed && net;
         const walls = closed ? ` Terkurung: hanya folder itu yang bisa diubah, ${net ? 'dengan internet' : 'tanpa internet'}.` : ' Tanpa pengurung: perintahnya berjalan dengan semua hak Anda.';
         // Izin seluruh tugas hanya untuk perintah yang terkurung, tanpa internet, dan tidak berisiko.
         if (hot || !(closed && (grant.runs || free && !history(cmd))) && !settings.get_strv('always-run').includes(entry)) {
@@ -427,7 +427,8 @@ async function perform(name, args, ctx) {
         ctx.begin();
         const r = await shell(cmd, root, {cancel, inside: closed, net, hide: desk ? secrets(root) : [], secs: Math.max(1, Math.min(600, args.detik ?? 120))});
         const hint = /\bgit\s+(-\S+\s+)*push\b|(^|[\s;&|(])gh\s/.test(cmd) && r.code && closed ? '\n(Kunci GitHub sengaja tidak terlihat dari sini. Pakai "kirim_git", "buat_pr", atau "lihat_github".)' : r.code && closed && /read-only file system|could not resolve|network is unreachable|temporary failure in name resolution|ENOTFOUND|EAI_AGAIN/i.test(r.text) ? `\n(Perintahnya terkurung: hanya folder kerja yang bisa diubah${net ? '' : ', dan tanpa internet. Bila memang perlu, ulangi dengan "internet": true'}.)` : '';
-        return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}`};
+        const deaf = closed && !net && /localhost|127\.0\.0\.1|\b(ss|netstat|lsof)\s+-/.test(cmd) && jobs.running() ? '\n(Perintah ini terkurung tanpa jaringan, jadi server di latar tidak terlihat dari sini walau sedang berjalan. Periksa dengan "lihat_latar".)' : '';
+        return {ok: r.code === 0, code: r.code, text: `Kode keluar ${r.code}\n${clip(r.text) || '(tanpa keluaran)'}${hint}${deaf}`};
     }
     if (name === 'cari_teks') {
         const dir = await at(args.folder || '.');

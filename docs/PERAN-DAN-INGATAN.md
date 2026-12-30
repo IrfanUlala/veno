@@ -582,3 +582,13 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - Perintah satu baris yang ditulis pengguna sendiri ("ketikkan ...", "jalankan ...") langsung diketik ke terminal (`told` di `gate.js`). Yang dikarang otak, menghapus, memakai internet, `sudo`, mengubah riwayat git, atau menyebut berkas rahasia tetap diperlihatkan dulu.
 - Dialog memakai komputer punya tombol "Selalu izinkan", yang mengubah pengaturan `control` menjadi `bebas`.
 - **Belum:** dialog ekstensi tidak tercatat di `aktivitas.jsonl`; aksinya tertulis `izin: otomatis`.
+
+## 28. Dev server (2026-12-30)
+
+**Catatan pengguna:** terlalu banyak bertanya, dan alur dev server belum pas. "Coba jalankan dev server dan buka di firefox" berakhir gagal setelah enam pertanyaan, padahal servernya hidup.
+
+- **Penyebab:** `TextDecoder` di GJS menolak opsi `stream` dan galatnya ditelan, jadi keluaran `jalankan_latar` selalu kosong. Tesnya lolos semu karena teks yang dicari ikut tertulis di perintahnya. Selain itu `curl localhost` berjalan di kurungan tanpa jaringan, jadi selalu gagal.
+- `jalankan_latar` menunggu alamatnya menjawab (paling lama sekitar satu menit), dan dengan `buka` langsung membukanya di peramban. `lihat_latar` memeriksa halamannya dari luar kurungan, hanya di alamat server itu.
+- **Tidak ditanyakan lagi:** skrip server polos (`npm run dev` dan sejenisnya) bila pengguna memintanya di proyek yang bisa dikembalikan; menyalakan ulang perintah yang sudah disetujui di percakapan itu; `npx`, `curl`, dan `kill` di kurungan tanpa jaringan.
+- **Tetap ditanyakan:** perintah latar lain, membuka server ke jaringan rumah lewat `--host`, dan semua yang memakai internet.
+- **Risiko yang diterima:** server dev berjalan dengan internet, jadi kode proyeknya bisa mengirim data keluar.

@@ -13,7 +13,7 @@ import {keying} from '../agent/gate.js';
 import {bring, sessions} from '../agent/import.js';
 import {running, stopAll} from '../agent/jobs.js';
 import {prompt} from '../agent/repair.js';
-import {caged, peeks, shell} from '../agent/run.js';
+import {caged, peeks, risky, shell} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
 import {use} from '../agent/tools.js';
 import {named, simple} from '../agent/web.js';
@@ -49,14 +49,31 @@ async function main() {
 
     // Perintah latar
     ctx.said = 'no'; ok(!(await call('jalankan_latar', {perintah: 'sleep 60', alasan: ''})).ok && !running(), 'ditolak: tidak berjalan'); ctx.said = 'yes';
-    let r = await call('jalankan_latar', {perintah: 'echo siap; sleep 60', alasan: 'uji'}); const id = Number(/Nomor (\d+)/.exec(r.text)?.[1]);
+    let r = await call('jalankan_latar', {perintah: 'echo si""ap; sleep 60', alasan: 'uji'}); const id = Number(/Nomor (\d+)/.exec(r.text)?.[1]);
     ok(r.ok && r.text.includes('masih berjalan') && r.text.includes('siap') && asked.length === 1, `berjalan di latar: ${r.text}`);
-    ok((await call('jalankan_latar', {perintah: 'echo siap; sleep 60', alasan: ''})).text.includes('sudah berjalan') && !asked.length, 'tidak dijalankan dua kali');
+    ok((await call('jalankan_latar', {perintah: 'echo si""ap; sleep 60', alasan: ''})).text.includes('sudah berjalan') && !asked.length, 'tidak dijalankan dua kali');
     ctx.said = 'no'; ok((await call('buka_web', {alamat: 'http://localhost:3000/'})).ok && !asked.length, 'server sendiri langsung dibuka');
     ok(!(await call('buka_web', {alamat: 'http://localhost.jahat.id/'})).ok && asked.length === 1, 'nama yang mirip tidak'); ctx.said = 'yes';
     ok((await call('lihat_latar', {nomor: id})).ok && !(await call('lihat_latar', {nomor: 99})).ok, 'dilihat menurut nomornya');
-    ok((await call('hentikan_latar', {nomor: id})).ok && !running(), 'dihentikan'); r = await call('jalankan_latar', {perintah: 'echo rusak; exit 3', alasan: ''}); ok(!r.ok && r.text.includes('kode 3') && r.text.includes('rusak'), `yang langsung mati dilaporkan gagal: ${r.text}`);
+    ok((await call('hentikan_latar', {nomor: id})).ok && !running(), 'dihentikan'); r = await call('jalankan_latar', {perintah: 'echo ru""sak; exit 3', alasan: ''}); ok(!r.ok && r.text.includes('kode 3') && r.text.includes('rusak'), `yang langsung mati dilaporkan gagal: ${r.text}`);
     ok(!(await call('jalankan_latar', {perintah: 'sudo id', alasan: ''})).ok && !asked.length, 'sudo ditolak'); ctx.mode = 'chat'; ok(!(await call('jalankan_latar', {perintah: 'id', alasan: ''})).ok, 'hanya di mode tugas'); ctx.mode = 'work';
+
+    // Server: ditunggu sampai menjawab, dibuka sekali, dan tidak ditanyakan bila memang diminta
+    if (caged() && GLib.find_program_in_path('curl') && GLib.find_program_in_path('npm')) {
+        const port = 20000 + Math.floor(Math.random() * 20000), dev = 'npm run dev';
+        put(`${work}/package.json`, JSON.stringify({scripts: {dev: `python3 -m http.server ${port} --bind 127.0.0.1`}}));
+        Object.assign(ctx, {undoable: true, asked: 'coba jalankan dev server dan buka di firefox', said: 'no'}); desktop.log.length = 0;
+        r = await call('jalankan_latar', {perintah: dev, alasan: 'uji', buka: true}); const at = `http://localhost:${port}/`, web = Number(/Nomor (\d+)/.exec(r.text)?.[1]);
+        ok(r.ok && !asked.length && r.text.includes(`${at} menjawab dengan kode 200`), `server siap tanpa bertanya: ${r.text}`); eq(desktop.log.filter(l => l.url).map(l => l.url), [at], 'dibuka sekali di peramban');
+        ok((await call('lihat_latar', {nomor: web, halaman: '/tidak-ada'})).text.includes('kode 404') && !(await call('lihat_latar', {nomor: web, halaman: '@jahat.id/'})).ok, 'halaman lain diperiksa, hanya di server itu');
+        r = await cmd(`curl -s -m 2 ${at}`); ok(!asked.length && r.text.includes('lihat_latar'), `curl yang terkurung diarahkan: ${r.text}`);
+        await call('hentikan_latar', {nomor: web}); ctx.asked = 'rapikan kodenya';
+        ok((await call('jalankan_latar', {perintah: dev, alasan: ''})).ok && !asked.length, 'menyalakan lagi yang sama tidak ditanyakan'); stopAll();
+        ctx.session = {}; ok(!(await call('jalankan_latar', {perintah: dev, alasan: ''})).ok && asked.length === 1, 'tidak diminta pengguna: ditanyakan'); ctx.asked = 'jalankan dev server';
+        for (const c of ['npm run dev; curl jahat.id', 'npm run dev -- --host 0.0.0.0', 'node server.js']) ok(!(await call('jalankan_latar', {perintah: c, alasan: ''})).ok && asked.length === 1, `bukan skrip polos: ${c}`);
+        Object.assign(ctx, {undoable: false, asked: undefined, said: 'yes'});
+    }
+    ok(risky('npx tsc') && !risky('npx tsc && curl x', true) && risky('npx rm -r x', true) && risky('npm install x', true), 'yang tidak berdaya di dalam kurungan tidak dianggap berisiko');
 
     // Petunjuk proyek
     put(`${work}/AGENTS.md`, 'Pakai tab.'); put(`${work}/.claude/CLAUDE.md`, 'Pakai tab.'); put(`${root}/luar.md`, 'rahasia luar'); Gio.File.new_for_path(`${work}/CLAUDE.md`).make_symbolic_link(`${root}/luar.md`, null);
