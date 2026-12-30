@@ -1,6 +1,8 @@
 # Lanjutan pekerjaan Veno
 
-Diperbarui 2026-12-30, 23.45. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-INGATAN.md` bagian 41 sampai 43.
+Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-INGATAN.md` bagian 41 sampai 45.
+
+**Bila pengguna menulis "lanjutkan":** tidak ada pekerjaan yang tertinggal setengah jalan. Tanyakan contoh tampilan kepala Veno bila belum dikirim. Bila sudah ada, kerjakan gerak ke tengah layar, kepalanya, dan bahasa celetukan sekaligus, supaya pengguna cukup sekali keluar dan masuk ke GNOME. Bila belum ada, kerjakan gerak ke tengah layar dulu.
 
 ## Sudah beres (terpasang dan di `main`)
 
@@ -31,5 +33,5 @@ Diperbarui 2026-12-30, 23.45. Centang setiap yang selesai. Rinciannya di `PERAN-
 - [ ] Gerak saat berbicara (permintaan pengguna 2026-12-30): selama membacakan jawaban, Veno keluar dari sarang dan berada di sekitar tengah layar. Setelah selesai atau dihentikan ia **tidak** langsung pulang: geraknya benar-benar bebas, apa pun yang ia bisa. Jangan dibatasi pada daftar gerak tertentu. Mengubah tubuh di `gnome-extension/`, jadi perlu `install-symbiote.sh` dan masuk ulang ke GNOME; kerjakan di branch tampilan terpisah. Pasang sekalian dengan pilihan bahasa untuk celetukan
 - [ ] Kepala saat berbicara (lanjutan dari gerak di atas): selama berbicara, Veno mengeluarkan kepala yang berbicara ke arah layar. **Tunggu contoh tampilan dari pengguna; jangan dirancang sebelum contohnya ada.** Ini mengubah aturan "Tubuh Veno tidak punya wajah" di `AGENTS.md` dan "tanpa wajah" di petunjuk `apps/gnome/agent/agent.js`; perbarui keduanya saat dikerjakan
 - [ ] Suara tiruan bahasa Inggris: menunggu pengguna menyetujui syarat model resmi Kyutai di Hugging Face
-- [ ] Gambar Veno di landing page masih kasar
+- [ ] Gambar Veno di landing page masih kasar. Kodenya di branch `veno-interaktif` di veno-website, hanya ada di laptop pengguna; jangan di-push tanpa diminta
 - [ ] Sisa kelemahan tugas sulit: perilaku lama yang ikut hilang saat kode diubah (`cari` di `migrasi`), dan aturan yang tertulis di dalam berkas kodenya sendiri (`jadwal`)
