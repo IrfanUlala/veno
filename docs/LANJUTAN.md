@@ -24,7 +24,11 @@ Diperbarui 2026-12-30, 23.45. Centang setiap yang selesai. Rinciannya di `PERAN-
 
 ## Belum dikerjakan
 
-Berikutnya: "hi Veno".
+Sedang dikerjakan: "hi Veno" (sejak 2026-12-31).
+
+- Mesinnya faster-whisper (CTranslate2, int8, 3 benang). Panggil `model.generate` langsung dengan mel sepanjang ucapan + 3 detik hening, bukan `transcribe` yang selalu mengolah 30 detik: `small` 1,2 sampai 1,7 detik per ucapan 5 detik (dulu 5,5), `base` 0,4 detik. `base` kadang mengulang kalimat, jadi batasi `max_length`
+- Rancangan: `base` mendengarkan "hi Veno" hanya saat ada suara orang, `small` menulis perintahnya. Mati sampai dinyalakan, ada tanda mendengar, rekaman hanya di memori, tidak mendengarkan saat Veno berbicara, ucapan tidak boleh dianggap persetujuan izin
+- Yang lebih lambat: whisper.cpp dari pywhispercpp (3,6 detik). Model khusus Indonesia yang ringan tidak ditemukan
 
 
 - [ ] Pengguna menilai suaranya langsung di Veno
