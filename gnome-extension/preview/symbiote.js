@@ -57,6 +57,12 @@ export class Symbiote {
     get lively() { const m = this.mood.now; return !this.sleeping && (this.bond.busy || m.sway + m.bounce + m.beat + m.shake > .12 || Math.abs(this.gait.pull) > .25 || Math.hypot(...this.gaze) > 3); }
     lash() { this.rage = 1.3; this.sleeping = false; }
     goHome() { this.mode = 'home'; this.sleeping = false; this.food = null; }
+    // Selama agent bekerja ia berada di luar, supaya geraknya terlihat. Sarang yang belum jadi, robek, atau sedang ditelan dibereskan dulu.
+    attend() {
+        const {nest} = this;
+        if (this.mode === 'roam') this.left = Math.max(this.left, 4);
+        else if ((this.mode === 'nest' || this.mode === 'home') && !this.quiet && this.ghost === null && nest?.grow >= 1 && !nest.eaten && !nest.torn) { this.mode = 'roam'; this.left = 4; this.next = .4; this.rect = null; }
+    }
     // Menelan sarangnya sendiri; massanya dibawa untuk menganyam sarang baru di pojok lain.
     eat() { if (this.nest && this.nest.grow >= 1) { this.mode = 'eat'; this.sleeping = false; } }
     // Sarangnya digesek dari satu titik ke titik lain. Hasil: berapa urat yang putus.

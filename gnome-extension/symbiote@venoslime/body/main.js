@@ -70,7 +70,7 @@ const DO = {
         if (reach.line && reach.t - reach.lastKey < 1.2 && reach.arms.some(q => q.tag === 'under')) reach.tap();
         else if (!reach.line || reach.t - reach.lastKey >= 1.2) reach.typed({x: area.x + area.width / 2 - 60, y: area.y + area.height * .8, w: 60, h: 16});
     },
-    // Agent sedang bekerja: Veno pulang ke sarangnya dan menonton.
+    // Agent sedang bekerja: Veno keluar dari sarangnya dan menirukan pekerjaannya.
     watch: (on, ok = true) => { if (on) { watcher.start(); return; } const last = watcher.stop(ok); if (last) veno.mood.feel(ok ? 'bangga' : 'sedih', 3.5); says = last ?? says; },
     stage: name => { watcher.stage = name; },
     asked: () => { says = watcher.ask(); veno.mood.feel('penasaran', 3); },
@@ -94,8 +94,9 @@ function watch(dt) {
     says = watcher.step(dt) ?? says;
     veno.watching = watcher.on;
     if (!watcher.on || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
-    if (veno.mode === 'roam') veno.goHome();
-    else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8); // tidak keluyuran
+    if (!battery) veno.attend();
+    else if (veno.mode === 'roam') veno.goHome(); // dengan baterai ia menonton dari sarangnya, supaya ringan
+    else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8);
     veno.mood.feel(watcher.mood, .3);
     if (!battery) watcher.act(veno, bounds, dt, 2.5); // di desktop lebih jarang, supaya laptopnya tetap ringan
 }

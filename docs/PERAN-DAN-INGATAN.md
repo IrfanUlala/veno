@@ -667,3 +667,12 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Angkanya:** token pasti diperbarui tiap putaran; selama jawaban mengalir, yang keluar ditambah perkiraan dari panjang teksnya.
 - **Tubuh (`watcher.js`):** tiap tahap punya suasana dan gerakan, misalnya menelusuri baris saat membaca dan meraup dari dua sisi saat meringkas. Setelah sembilan detik di tahap yang sama ia mulai bosan. Di desktop gerakannya lebih jarang dan berhenti saat memakai baterai.
 - **D-Bus:** metode baru `Stage`; ekstensi lama mengabaikannya sampai pengguna masuk lagi ke sesi.
+
+## 35. Tubuh keluar dari sarang selama bekerja (2026-12-30)
+
+**Temuan pengguna:** saat Veno menjawab di sebuah proyek, tubuhnya diam di sarang dan gerakannya tidak terlihat.
+
+- **Penyebabnya dua.** Tubuh di desktop memang disuruh pulang setiap kali tugas mulai. Tahap alat yang cepat (87 dan 139 milidetik) juga sudah berganti sebelum jeda setengah detik sampai gerakannya habis.
+- **Sekarang:** `attend()` di `symbiote.js` membawanya keluar selama tugas berjalan; ia pulang sendiri sesudahnya. Sarang yang belum jadi atau robek dibereskan dulu, dan ia tidak keluar selagi pengguna mengetik. Dengan baterai ia tetap menonton dari sarangnya.
+- **Tahap yang sekejap** tetap ditirukan sekali, paling lambat lima detik sesudahnya (`owed` di `watcher.js`).
+- **Belum ada:** permintaan mentah ke model tidak dicatat di mana pun. Halaman konteks hanya memperlihatkan perkiraan untuk pesan berikutnya.

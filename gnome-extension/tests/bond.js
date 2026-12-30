@@ -123,4 +123,23 @@ const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w
 }
 for (const lang of Object.keys(LANGS)) if (lang !== 'ikut') for (const voice of ['kita', 'ramah'])
     for (const key of ['geli', 'merajuk', 'main', 'kena', 'colek', 'kembali', 'pagi', 'malam', 'istirahat']) ok(lines(lang, key, voice).length, `ucapan ${key} (${lang}, ${voice}) kosong`);
+// Alat yang selesai dalam sekejap tetap ditirukan sekali, lalu berhenti.
+for (const [stage, arms] of [['baca', true], ['cari', true], ['perintah', true], ['layar', false]]) {
+    const w = make(), k = new Watcher(rand); let seen = 0, late = 0;
+    k.start(); k.step(DT); k.stage = stage; k.step(DT); k.stage = 'pikir';
+    w.go(14, t => { k.step(DT); k.act(w.v, bounds, DT, 2.5); const n = w.r.arms.filter(q => q.tag === 'tiru').length; seen += n; if (t > 9) late += n; });
+    ok(seen > 0 === arms, `${stage} sekejap: ${seen}`); ok(!late, `${stage} sekejap berhenti`);
+}
+
+// Selama agent bekerja ia keluar dari sarangnya dan tetap di luar; sesudahnya ia pulang.
+{
+    const w = make(), {v} = w; w.stay = false;
+    v.goHome(); for (let i = 0; i < 60 && v.mode !== 'nest'; i++) w.go(1);
+    ok(v.mode === 'nest', 'sarangnya jadi');
+    let out = 0, all = 0; w.go(40, () => { v.attend(); all++; if (v.mode === 'roam') out++; });
+    ok(out === all, `di luar selama bekerja: ${out}/${all}`);
+    let home = false; w.go(60, () => { home ||= v.mode === 'nest'; });
+    ok(home, 'pulang sesudahnya');
+}
+
 print(`Gerak dan hubungan: ${count} lulus`);
