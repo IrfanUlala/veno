@@ -271,6 +271,21 @@ function slime(mass) {
     goo(balls, 4, .58, 0);
 }
 
+// Daging lidahnya: satu selaput basah yang lebar di pangkal dan terurai menjadi jari di ujungnya. Serat-seratnya menjadi urat di atasnya.
+function flesh(mass) {
+    const balls = [];
+    for (const c of mass.clumps) {
+        const film = c.lobe ? 1 : c.fringe ? 0 : c.aft; if (!(film > .05) || c.tow || c.grow < .06 || !c.fibres[0].set) continue;
+        const [ax, ay] = mass.at(c.s, c.w * .8), lead = c.lead === c; let mx = 0, my = 0; for (const f of c.fibres) { mx += f.mx / c.fibres.length; my += f.my / c.fibres.length; }
+        const d = Math.hypot(c.x - ax, c.y - ay), thin = clamp((64 / (d + 14)) ** .75, .34, 1.15) * Math.min(1, c.grow * 1.6) * film, wide = Math.min(lead ? 14 : 10, mass.half(c.s) * .6, 2 + .34 * d); // yang sedang memendek tidak menjadi bola
+        for (let k = 0, step = 0; k <= d; k += step) { // butirnya renggang di pangkal yang tebal, rapat di jari yang tipis
+            const u = k / (d || 1), v = 1 - u, r = Math.max(1.1, (wide * v ** .8 + 1.8) * thin); step = Math.max(1.6, r * .7);
+            balls.push([v * v * ax + 2 * v * u * mx + u * u * c.x, v * v * ay + 2 * v * u * my + u * u * c.y, r, Math.min(.9, step / (r / BLOB) * .85)]);
+        }
+    }
+    if (balls.length) goo(balls, 7, 1, 3, .8);
+}
+
 function body(mass) {
     const {veno} = mass, t = veno.t, now = veno.mood.now, buzz = now.shake;
     // Isi yang gelap di bawah serat, supaya tidak ada lubang di tengah tubuh.
@@ -311,13 +326,14 @@ function body(mass) {
             lg = g; lx = x + jx; ly = y; lz = z; lr = r; has = true;
         }
     }
+    flesh(mass);
     for (const c of mass.clumps) for (const f of c.fibres) {
         if (c.grow < .02 || !f.set) continue;
-        const thick = f.r * f.thin * Math.min(1, .15 + c.grow * 1.7); // menebal saat keluar, menipis saat terserap
+        const thick = f.r * f.thin * Math.min(1, .15 + c.grow * 1.7) * (!c.fringe && !c.tow && f !== c.fibres[0] ? 1 - c.aft : 1); if (thick < .3) continue; // lidah yang tertinggal menyatu: tinggal selaputnya dengan satu urat
         let lx = f.x0, ly = f.y0, lz = f.z0, lr = thick * 1.3, lg = 0;
         const ex = f.x1 - f.x0, ey = f.y1 - f.y0, el = Math.hypot(ex, ey) || 1;
         const j = buzz ? buzz * 2.2 * Math.sin(t * 47 + f.seed) : 0;
-        const n = clamp(Math.ceil(el / 6), 4, 9); // serat pendek cukup beberapa ruas
+        const n = clamp(Math.ceil(el / 6), 5, 9); // serat pendek cukup beberapa ruas
         for (let i = 1; i <= n; i++) {
             const u = i / n, v = 1 - u, q = Math.min(f.wave * f.bend, el * .085) * Math.sin(u * 5.5 + f.turn) * Math.min(1, u * 2) + j * u; // menggeliat saat bergerak, diam saat menempel
             const x = v * v * f.x0 + 2 * v * u * f.mx + u * u * f.x1 - ey / el * q, y = v * v * f.y0 + 2 * v * u * f.my + u * u * f.y1 + ex / el * q;

@@ -63,6 +63,26 @@ ok(most < TRAIL && reach.at(-1) < 1.45 * TRAIL, `yang tertinggal di belakang mel
     ok(loose > .08 && loose < .4, `iramanya hidup, tidak seperti mesin (${(100 * loose).toFixed(0)}%)`);
 }
 
+// Merayap seperti symbiote tanpa inang: beberapa rumpun menjulur bersama sebagai satu lidah, dan badannya menggembung ke arahnya.
+{
+    const spread = [], uneven = []; let walk = 0, lobed = 0;
+    for (let k = 1; k <= 8; k++) {
+        const rand = seeded(k * 4409), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand);
+        for (let i = 0; i < 800; i++) {
+            v.left = 60; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds}); r.step(DT, v); m.step(DT, r.drawn);
+            if (v.gait.phase !== 'jalan' || m.flow < .6 || m.ball > .1) continue;
+            walk++; uneven.push(Math.max(...m.bulge[0].map((b, n) => Math.abs(b - m.bulge[1][n]))));
+            const held = m.clumps.filter(c => c.lobe && c.state === 'tempel'), leads = held.filter(c => c.lead === c && held.filter(o => o.lobe === c.lobe).length > 2);
+            if (leads.length) lobed++;
+            for (const c of leads) for (const o of held) if (o !== c && o.lobe === c.lobe) spread.push(Math.hypot(o.x - c.x, o.y - c.y));
+        }
+    }
+    const mid = a => a.sort((x, y) => x - y)[a.length >> 1];
+    ok(walk > 500 && lobed > walk * .5, `selalu ada lidah yang memegang (${(100 * lobed / walk).toFixed(0)}% waktu berjalan)`);
+    ok(mid(spread) < 45, `jari satu lidah berkumpul di ujungnya (${mid(spread).toFixed(0)} px)`);
+    ok(mid(uneven) > .05, `badannya menggembung tidak simetris ke arah lidahnya (${(100 * mid(uneven)).toFixed(0)}%)`);
+}
+
 // Menikung: bobotnya bergeser ke sisi dalam, makin cepat makin jauh; tentakel dalam memendek, yang luar menjulur menahan.
 {
     const shift = {pelan: [], cepat: [], lurus: []}, inner = [], outer = [], mean = a => a.reduce((s, x) => s + x, 0) / a.length;

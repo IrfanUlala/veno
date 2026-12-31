@@ -817,4 +817,10 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
   - Pangkalnya tetap di sisi badan dan kelima seratnya berpangkal tersebar, jadi jaring tipis dan bukan satu batang. Yang melintang meluncurkan pangkalnya ke belakang (`_trail`).
   - Serat yang lepas mulai pelan, meluncur, lalu melambat saat menyatu. Sentakan terbesar di tengah serat 11,5 px, versi sebelum revisi 17 px.
   - Tepi badan merembes lebih bebas dan ekornya meruncing. Cakram hitam di pangkal tentakel depan hilang (`trunk` tidak lagi lebih gemuk dari badannya).
+- **Putaran kelima (2026-12-31, "riset di internet gerakan Venom symbiote seperti apa"):**
+  - Temuan: DNEG (Venom 2018) merancang symbiote tanpa inang sebagai makhluk mirip amuba yang terus berubah bentuk. Acuannya jamur lendir, amuba, dan hewan laut; tentakelnya tali otot tebal, dengan jaringan yang bergulir dan untaian yang terus terbentuk dan putus. Sumber: [Art of VFX](https://www.artofvfx.com/venom-paul-franklin-overall-vfx-supervisor-dneg/), [Cartoon Brew](https://www.cartoonbrew.com/feature-film/venom-what-happens-when-the-creature-you-have-to-create-is-so-many-different-things-165024.html), [IndieWire](https://www.indiewire.com/2018/10/venom-tom-hardy-superhero-visual-effects-1202011639/).
+  - Jamur lendir yang merayap: depan lebar, ekor meruncing, isinya mengalir dari belakang ke depan; menjulur, menempel, menarik, lalu melepas bagian belakang ([PMC4424669](https://pmc.ncbi.nlm.nih.gov/articles/PMC4424669)).
+  - Yang diterapkan: 5 lidah (`LOBES`) berisi 4 rumpun (`FINGERS`) menjulur bergantian kiri dan kanan (`_reachOut`), dan badannya menggembung ke arah lidah yang memegang (`_swell`). Sisanya tirai pendek di tepi badan (`fringe`).
+  - `flesh` di `mass-draw.js` menggambar lidah sebagai satu selaput basah yang terurai menjadi jari. Serat yang tertinggal menyatu menjadi selaput dengan satu urat, jadi tidak lagi seperti sapu.
+  - Biayanya: menggambar di pratinjau sekitar 9,9 ms per gambar, versi sebelum putaran ketiga 5,7 ms pada pengukuran yang sama.
 - **Belum:** dipasang ke desktop. Menunggu penilaian pengguna di pratinjau.
