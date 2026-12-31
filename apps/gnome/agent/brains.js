@@ -1,5 +1,5 @@
 // Penerjemah antara riwayat obrolan Veno dan API tiap penyedia.
-// Riwayat: {role: 'user', text, images?: [{type, data}]} | {role: 'assistant', text, calls: [{id, name, args, extra?}], raw?} | {role: 'tool', id, name, text, error?}
+// Riwayat: {role: 'user', text, jam?, images?: [{type, data}]} | {role: 'assistant', text, calls: [{id, name, args, extra?}], raw?} | {role: 'tool', id, name, text, error?}
 import {HttpError, getJson, stream} from './http.js';
 import {loose, spoken} from './mend.js';
 
@@ -10,10 +10,13 @@ const FALLBACK = /^claude-(opus-5|sonnet-5-[56]|fable-5-[12])/;
 export const visible = text => text.replace(/<think(ing)?>[\s\S]*?(<\/think(ing)?>|$)/g, '').replace(/^\s+/, '');
 const parse = loose;
 
+// Pesan pengguna beserta jam pengirimannya. Jamnya tersimpan di pesan itu, jadi pesan lama selalu dikirim persis sama dan cache penyedianya tetap berlaku.
+export const stamped = m => m.jam ? `${m.text}\n\n[Jam pesan ini: ${m.jam}]` : m.text;
+
 export function toOpenAI(system, messages) {
     // Potret jendela dikirim sebagai pesan tersendiri, sesudah semua jawaban alat di giliran itu.
     const out = [], late = [], flush = () => { if (late.length) out.push({role: 'user', content: [{type: 'text', text: 'Potret jendela dari alat barusan.'}, ...late.splice(0)]}); };
-    const one = m => m.role === 'user' ? {role: 'user', content: m.images?.length ? [{type: 'text', text: m.text}, ...m.images.map(i => ({type: 'image_url', image_url: {url: `data:${i.type};base64,${i.data}`}}))] : m.text}
+    const one = m => m.role === 'user' ? {role: 'user', content: m.images?.length ? [{type: 'text', text: stamped(m)}, ...m.images.map(i => ({type: 'image_url', image_url: {url: `data:${i.type};base64,${i.data}`}}))] : stamped(m)}
         : m.role === 'tool' ? {role: 'tool', tool_call_id: m.id, content: m.text}
             : {role: 'assistant', content: m.text || (m.calls?.length ? null : '…'), ...m.calls?.length ? {tool_calls: m.calls.map(c => ({id: c.id, type: 'function', function: {name: c.name, arguments: JSON.stringify(c.args ?? {})}, ...c.extra ?? {}}))} : {}};
     for (const m of messages) { if (m.role !== 'tool') flush(); out.push(one(m)); if (m.image) late.push({type: 'image_url', image_url: {url: `data:${m.image.type};base64,${m.image.data}`}}); }
@@ -24,7 +27,7 @@ export function toOpenAI(system, messages) {
 export function toAnthropic(messages) {
     const out = [];
     for (const m of messages) {
-        const blocks = m.role === 'user' ? [...(m.images ?? []).map(i => ({type: 'image', source: {type: 'base64', media_type: i.type, data: i.data}})), {type: 'text', text: m.text}]
+        const blocks = m.role === 'user' ? [...(m.images ?? []).map(i => ({type: 'image', source: {type: 'base64', media_type: i.type, data: i.data}})), {type: 'text', text: stamped(m)}]
             : m.role === 'tool' ? [{type: 'tool_result', tool_use_id: m.id, content: m.image ? [{type: 'text', text: m.text}, {type: 'image', source: {type: 'base64', media_type: m.image.type, data: m.image.data}}] : m.text || '(kosong)', ...m.error ? {is_error: true} : {}}]
                 : m.raw ?? [...m.text ? [{type: 'text', text: m.text}] : [], ...(m.calls ?? []).map(c => ({type: 'tool_use', id: c.id, name: c.name, input: c.args ?? {}}))];
         if (!blocks.length) blocks.push({type: 'text', text: '…'});
