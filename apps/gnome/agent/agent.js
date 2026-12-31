@@ -182,11 +182,12 @@ export class Agent {
     constructor(app) { this.app = app; this.runs = new Set(); this.blind = new Set(); this.tame = new Map(); this.live = new Map(); this.room = new Map(); this.hand = null; this.waits = [2000, 8000]; }
 
     // Pesan pengguna di tengah tugas; dibaca setelah langkah yang sedang berjalan. Hasil: pesan masalah, atau null.
-    steer(chat, text) {
+    // spoken: diucapkan. sent: dipanggil dengan pesannya begitu masuk ke riwayat.
+    steer(chat, text, {spoken = false, sent = null} = {}) {
         const queue = this.live.get(chat.id);
         if (!queue) return 'Tugasnya sudah berakhir. Kirim lagi pesannya.';
         const full = this._count();
-        if (!full) queue.push(text);
+        if (!full) queue.push({text, sent, more: {giliran: chat.run, ...spoken ? {lisan: true} : {}}});
         return full;
     }
 
@@ -239,7 +240,7 @@ export class Agent {
     // ui: {text(teks), note(teks, {ok, undo}), approve(permintaan), round()}, dan bila ada: plan(langkah), wait(detik), saved(), left(pesan yang belum terbaca).
     // Setelah selesai chat.state berisi 'selesai', 'sebagian', 'bertanya', atau 'terhenti'. Riwayat di chat.messages selalu ditinggalkan dalam keadaan utuh.
     // quiet: tugas terjadwal, tanpa ada yang menonton. images: gambar yang dilampirkan ke pesan ini. show: yang ditampilkan di riwayat bila berbeda dari yang dikirim. ui.changes(beda): berkas yang berubah selama pesan ini.
-    async send(chat, text, ui, cancel = new Gio.Cancellable(), {quiet = false, images = [], show = null, pick = null, spoken = false} = {}) {
+    async send(chat, text, ui, cancel = new Gio.Cancellable(), {quiet = false, images = [], show = null, pick = null, spoken = false, sent = null} = {}) {
         const {app} = this, p = app.provider(pick?.id ?? app.settings.get_string('brain'));
         if (!p) throw new Error('Otaknya tidak ditemukan.');
         chat.pick = pick;
@@ -255,8 +256,8 @@ export class Agent {
         try { before = await this._before(p, chat, cancel, work); } catch (e) { this.runs.delete(cancel); this.live.delete(chat.id); throw e; }
         const {lessons} = app, home = chat.salinan?.asal ?? chat.folder, wrong = corrects(text, chat), taught = chat.mode === 'work' && lessons && app.settings.get_boolean('learn') ? lessons.pick(home, text) : [];
         if (wrong && chat.pelajaran?.length) { lessons?.judge(chat.pelajaran, false); chat.pelajaran = null; } // hasil yang dibetulkan pengguna bukan keberhasilan
-        chat.messages.push(turn[0]);
-        Object.assign(chat, {state: 'berjalan', run: GLib.uuid_string_random().slice(0, 8)});
+        Object.assign(chat, {state: 'berjalan', run: turn[0].giliran = GLib.uuid_string_random().slice(0, 8)}); // giliran: menghubungkan pesan dengan berkas yang diubahnya
+        chat.messages.push(turn[0]); sent?.(turn[0]);
         const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
             // Yang diucapkan bisa salah dengar atau datang dari orang lain, jadi tidak pernah dihitung sebagai izin.
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => m.text).join('\n'); },
@@ -323,7 +324,7 @@ export class Agent {
         } catch (e) { if (!cancel.is_cancelled()) sebab = reason(String(e.message)); throw e; } finally {
             this.runs.delete(cancel); this.live.delete(chat.id);
             if (this.hand === chat.id) this.hand = null;
-            if (work.queue.length) ui.left?.(work.queue.splice(0));
+            if (work.queue.length) ui.left?.(work.queue.splice(0).map(q => q.text));
             this._tidy(chat, turn);
             if (work.guard.circled && state !== 'selesai') sebab ??= 'berputar';
             if (touched) await this._changes(chat, await photo, ui, turn[0], [...fixed]);
@@ -371,7 +372,7 @@ export class Agent {
         if (from) try {
             const d = await snap.diff(this.app.trail, chat.folder, from);
             if (!d.berkas.length) return;
-            chat.jejak = [...chat.jejak ?? [], {dari: d.dari, ke: d.ke, at: Date.now(), teks: (asked?.tampil ?? asked?.text ?? '').replace(/\s+/g, ' ').slice(0, 60)}].slice(-20);
+            chat.jejak = [...chat.jejak ?? [], {dari: d.dari, ke: d.ke, at: Date.now(), ...asked?.giliran ? {giliran: asked.giliran} : {}, teks: (asked?.tampil ?? asked?.text ?? '').replace(/\s+/g, ' ').slice(0, 60)}].slice(-20);
             delete chat.maju;
             ui.changes?.({...d, tetap: fixed});
         } catch (e) { console.warn(`Veno: perubahannya tidak bisa diperlihatkan: ${e.message}`); }
@@ -403,6 +404,15 @@ export class Agent {
             chat.maju = {dari: trail[0].dari, ke: trail.at(-1).ke, jejak: all};
         }
         return r;
+    }
+
+    // Membuang pesan mulai nomor at, untuk diganti. Berkas yang sudah diubah tidak disentuh. Hasil: fungsi yang mengembalikan percakapannya.
+    cut(chat, at) {
+        if (this.live.has(chat.id)) throw new Error('Tunggu sampai tugasnya selesai, atau hentikan dulu.');
+        const list = [...chat.messages], {ringkas, claude, plan} = chat, put = (k, v) => { if (v === undefined) delete chat[k]; else chat[k] = v; };
+        chat.messages.splice(at); delete chat.claude; delete chat.plan; // sesi Claude Code dan rencananya masih memuat yang dibuang
+        if (ringkas?.upto > at) delete chat.ringkas;
+        return () => { chat.messages.splice(0, Infinity, ...list); put('ringkas', ringkas); put('claude', claude); put('plan', plan); };
     }
 
     // Membatalkan pengembalian terakhir.
@@ -542,9 +552,9 @@ export class Agent {
     // Pesan pengguna yang masuk di tengah tugas menjadi pesan biasa di riwayat. Rencana dan larangannya boleh berubah karenanya.
     _take(work, push) {
         const all = work.queue.splice(0);
-        for (const text of all) push({role: 'user', text});
+        for (const q of all) { const m = {role: 'user', text: q.text, ...q.more}; push(m); q.sent?.(m); }
         work.guard.reset(); Object.assign(work, {strict: false, nudged: false});
-        return all.join('\n\n');
+        return all.map(q => q.text).join('\n\n');
     }
 
     async _api(p, chat, {pick, before, system, tools, runTool, ui, cancel, push, work, turn, round, next}) {

@@ -321,12 +321,13 @@ async function perform(name, args, ctx) {
         if (p.type === 'boolean') args[k] = args[k] === true || args[k] === 'true';
         if (p.enum && !p.enum.includes(args[k])) return no(`"${k}" harus salah satu dari: ${p.enum.join(', ')}.`);
     }
-    const may = async (key, title) => settings.get_boolean(key) || await ctx.approve({title}) !== 'no';
+    // lisan: [jenis, sasaran], menandai izin yang boleh dijawab lewat suara. Hanya untuk yang tidak menghapus, mengirim, atau membuka rahasia; tanpa tanda ini harus lewat tombol.
+    const may = async (key, title, lisan = null) => settings.get_boolean(key) || await ctx.approve({title, ...lisan ? {lisan} : {}}) !== 'no';
     const refused = no('Pengguna menolak. Jangan dicoba lagi dengan cara lain; tanyakan maunya apa.');
     const act = async a => { if (['click', 'type', 'key', 'close'].includes(a.type)) ctx.begin(); const r = await desktop.act(a, cancel); return {ok: r.ok, text: r.text}; };
 
     switch (name) {
-    case 'buka_aplikasi': return await may('allow-open', `Buka ${args.nama}?`) ? act({type: 'open', query: args.nama, ...args.baru ? {fresh: true} : {}}) : refused;
+    case 'buka_aplikasi': return await may('allow-open', `Buka ${args.nama}?`, ['buka', args.nama]) ? act({type: 'open', query: args.nama, ...args.baru ? {fresh: true} : {}}) : refused;
     case 'cari_web': {
         if (!args.kata.trim()) return no('Kata pencariannya kosong.');
         if (!await may('allow-web', `Cari "${args.kata}" di internet?`)) return refused;
@@ -385,7 +386,7 @@ async function perform(name, args, ctx) {
     }
     case 'lihat_jendela': return args.tunggu > 0 ? patient(ctx, args) : look(ctx, args.jendela, args.gambar);
     case 'klik': case 'gulir': case 'ketik': case 'tekan': return hands(name, args, ctx, {no, refused, act});
-    case 'fokus_jendela': return await may('allow-focus', `Pindah ke ${args.cari}?`) ? act({type: 'focus', query: args.cari}) : refused;
+    case 'fokus_jendela': return await may('allow-focus', `Pindah ke ${args.cari}?`, ['buka', args.cari]) ? act({type: 'focus', query: args.cari}) : refused;
     case 'tutup_jendela': return act({type: 'close', query: args.cari});
     case 'pindah_workspace': {
         const n = Number(args.ke), dir = {kanan: 'next', kiri: 'prev'}[args.ke.toLowerCase()];
@@ -445,7 +446,7 @@ async function perform(name, args, ctx) {
         // Izin seluruh tugas hanya untuk perintah yang terkurung, tanpa internet, dan tidak berisiko.
         if (!allows(cmd, ctx, {closed, net}) && (hot || !(closed && (grant.runs || free && !history(cmd))) && !settings.get_strv('always-run').includes(entry))) {
             const note = `${args.alasan ? `${args.alasan} ` : ''}Di ${root}.${walls}${hot ? peeks(cmd) ? ' Perintah ini menyebut berkas rahasia, dan keluarannya dikirim ke otak yang aktif.' : ' Perintah ini bisa menghapus, mengirim, atau memasang sesuatu.' : ''}`;
-            const said = await ctx.approve({title: 'Jalankan perintah ini?', detail: cmd, note, always: hot ? null : closed ? 'Izinkan semua yang terkurung di tugas ini' : 'Selalu izinkan'});
+            const said = await ctx.approve({title: 'Jalankan perintah ini?', detail: cmd, note, ...closed && !hot ? {lisan: ['jalankan', cmd]} : {}, always: hot ? null : closed ? 'Izinkan semua yang terkurung di tugas ini' : 'Selalu izinkan'});
             if (said === 'no') return refused;
             if (said === 'always' && !hot && closed) grant.runs = true;
             else if (said === 'always' && !hot) settings.set_strv('always-run', [...settings.get_strv('always-run'), entry]);
@@ -512,7 +513,7 @@ async function perform(name, args, ctx) {
         shown = `${r.count > 1 ? `Di ${r.count} tempat:\n` : ''}${[...r.old.split('\n').map(l => `− ${l}`), ...r.fresh.split('\n').map(l => `+ ${l}`)].join('\n')}`;
     }
     if (!(grant.edits || free) || SECRET.test(path)) {
-        const said = await ctx.approve({title: `${exists ? name === 'ubah_berkas' ? 'Ubah' : 'Ganti seluruh isi' : 'Buat'} ${short(path)}?`, detail: shown, always: 'Izinkan semua perubahan di tugas ini'});
+        const said = await ctx.approve({title: `${exists ? name === 'ubah_berkas' ? 'Ubah' : 'Ganti seluruh isi' : 'Buat'} ${short(path)}?`, detail: shown, ...SECRET.test(path) ? {} : {lisan: [exists ? 'ubah' : 'buat', short(path)]}, always: 'Izinkan semua perubahan di tugas ini'});
         if (said === 'no') return refused;
         if (said === 'always') grant.edits = true;
     }

@@ -5,6 +5,11 @@ import {run} from './run.js';
 
 const WIDE = 1568, TEXT = 60000, LARGEST = 30e6;
 export const MOST = 6;
+// Pilihan di tombol lampiran.
+export const KINDS = {
+    gambar: {name: 'Gambar', about: 'Foto, tangkapan layar, atau ilustrasi', icon: 'image-x-generic-symbolic', ends: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'svg', 'avif', 'heic']},
+    dokumen: {name: 'Dokumen', about: 'PDF, teks, data, atau kode', icon: 'x-office-document-symbolic', ends: ['pdf', 'txt', 'md', 'csv', 'json', 'yaml', 'yml', 'toml', 'xml', 'html', 'css', 'js', 'ts', 'py', 'sh', 'sql', 'log', 'srt']},
+};
 
 // bytes: isi berkas gambarnya. Hasil: {type, data}
 export function picture(bytes) {
@@ -43,3 +48,5 @@ export function pack(text, items) {
     return {images, show: `${text}\n\nLampiran: ${items.map(i => i.name).join(', ')}`.trim(),
         text: [text || 'Lihat lampiran ini.', images.length ? `(${images.length} gambar terlampir: ${items.filter(i => i.image).map(i => i.name).join(', ')})` : '', ...docs.map(d => `<lampiran nama="${d.name.replace(/["<>\n]/g, '')}">\n${d.text}\n</lampiran>`)].filter(Boolean).join('\n\n')};
 }
+// Dokumen di dalam pesan yang sudah terkirim, supaya pesannya bisa diubah. Gambarnya tidak pernah ikut tersimpan.
+export const unpack = text => [...text.matchAll(/\n\n<lampiran nama="([^"\n]*)">\n([\s\S]*?)\n<\/lampiran>(?=\n\n<lampiran nama="|$)/g)].map(([, name, text]) => ({name, text}));

@@ -35,7 +35,7 @@ import {Schedule} from './agent/schedule.js';
 import {Skills} from './agent/skills.js';
 import {hush} from './agent/voice.js';
 import {stop as stopVoice} from './agent/pocket.js';
-import {Calls, say, voiceGroup} from './suara.js';
+import {Calls, voiceGroup} from './suara.js';
 import {folderProblem} from './agent/tools.js';
 import * as laptop from './agent/find.js';
 import {HERE} from './settings.js';
@@ -342,12 +342,11 @@ export class VenoWindow {
     staging(name) { this.tank.stage(name); this.desktop.stage?.(name); }
     asked(title) { this.desktop.asked(); if (!this.win.is_active) this._notify('Veno menunggu jawaban Anda', title); }
     // state: 'selesai', 'sebagian', 'bertanya', atau 'terhenti'
-    // of: {id, title}, title diisi bila ada beberapa pekerjaan.
+    // of: {id, title, name, away, spoken, failed}. title diisi bila ada beberapa pekerjaan; away: yang terbuka percakapan lain.
     finished(mode, state, text, of = {}) {
         const ok = state !== 'terhenti'; this.care._trouble();
         if (mode === 'chat' && (state === 'selesai' || state === 'bertanya')) this.tank.feel('senang', 2);
-        if (mode === 'chat' && ok && text && (this.settings.get_boolean('speak') || this.calls?.waiting)) say(this, text).catch(e => logError(e, 'Veno'));
-        if (mode === 'chat' && this.calls) this.calls.waiting = false;
+        this.calls?.report(state, ok ? text : '', of).catch(e => logError(e, 'Veno'));
         if (this.win.is_active) return;
         if (mode === 'work') this._notify({selesai: 'Tugasnya selesai', sebagian: 'Tugasnya belum tuntas', bertanya: 'Veno bertanya'}[state] ?? 'Tugasnya berhenti', `${of.title ? `${of.title}. ` : ''}${text.slice(0, 200) || 'Buka Veno untuk melihatnya.'}`, of.title ? `tugas-${of.id}` : 'veno');
         else if (ok && text) { if (this.desktop.alive) this.desktop.say(text); else this._notify('Veno', text.slice(0, 200)); }

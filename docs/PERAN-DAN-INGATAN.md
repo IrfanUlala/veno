@@ -774,4 +774,14 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Mesin:** faster-whisper. `base` memeriksa 2,5 detik pertama setiap kali ada orang bicara (0,4 detik), `small` menulis perintahnya (1,2 sampai 1,7 detik) dan dilepas setelah 5 menit. Kuncinya memberi mel sepanjang ucapan saja; `transcribe` bawaannya selalu mengolah 30 detik. Menunggu: 0,6% satu inti, 230 MB.
 - **Privasi:** mati sejak awal, tandanya di bilah atas, tidak ada rekaman yang ditulis ke disk, dan tidak mendengarkan selama Veno berbicara.
 - **Izin:** pesan lisan ditandai `lisan` dan tidak ikut `ctx.asks` maupun `ctx.asked`, jadi "saya izinkan semua" dari mikrofon tidak berlaku.
-- **Batas:** bila Veno masih menjawab, ucapan baru ditolak. Jawaban atas ucapan selalu dibacakan, walau "Membacakan jawaban" mati.
+- **Batas:** diganti oleh bagian 46.
+
+## 46. Tombol di obrolan dan perbincangan lewat suara (2026-12-31)
+
+- **Dua sakelar:** `speak` (Veno berbicara) dan `listen` (berbicara dengan Veno). Hanya `listen`: jawabannya tulisan saja. Hanya `speak`: jawaban dibacakan, juga di proyek. Keduanya: berbincang.
+- **Tanpa mengulang sapaan:** sesudah menjawab ucapan, mikrofon terbuka 12 detik (`lanjut` di `telinga.py`), paling banyak 10 giliran berturut-turut. Tidak dibuka bila komputer ini sedang memutar suara lain, supaya video tidak menjadi lawan bicara.
+- **Dikerjakan tanpa model (`agent/ucapan.js`):** berhenti, sudah sampai mana, sesi baru, obrolan umum, pindah ke proyek, cukup. Ucapan lain selama Veno bekerja menjadi arahan, tetap ditandai `lisan`.
+- **Izin lewat suara, mengubah aturan di bagian 45:** hanya untuk permintaan yang ditandai `lisan` di kodenya: membuka aplikasi, mencari di web, menulis dan memindah berkas biasa, perintah terkurung tanpa internet yang tidak berisiko, dan melanjutkan di proyek. Yang tidak ditandai harus lewat tombol. Syaratnya: pertanyaannya selesai dibacakan, seluruh ucapannya berarti setuju, dan tidak ada suara lain dari komputer ini. Hanya untuk sekali, tidak pernah "seterusnya". Menolak selalu boleh.
+- **Yang tidak bisa dibedakan:** suara orang lain di ruangan yang sama. Karena itu yang menghapus, mengirim, memakai internet, atau menyangkut rahasia tidak pernah bisa disetujui lewat suara.
+- **Dua bahasa:** bahasa ucapan pendek sering salah dikenali ("Iya, boleh" menjadi "Yeah, I'm gonna"), jadi ucapan di bawah 5 detik ditulis dalam keduanya. Penolakan di salah satunya menang.
+- **Ubah dan buat ulang:** pesan itu dan semua sesudahnya diganti. Bila ada pesan sesudahnya atau berkas yang berubah, ditanyakan dulu, dan berkasnya bisa ikut dikembalikan (`giliran` di pesan dan di `jejak`). Bila tidak ada jawaban baru, percakapan lamanya kembali. Gambar tidak pernah disimpan di riwayat, jadi sesudah obrolannya dibuka ulang gambarnya harus dilampirkan lagi.

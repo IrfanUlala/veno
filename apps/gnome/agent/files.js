@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {S, T} from './def.js';
 import {local} from './project.js';
+import {SECRET} from './run.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async', 'communicate_utf8_finish');
 const HERE = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
@@ -48,7 +49,7 @@ export const run = {
         if (!exists(from)) return no('Berkasnya tidak ada.');
         if (exists(to)) return no('Di letak tujuan sudah ada berkas. Pilih nama lain.');
         if (inside(to, from)) return no('Folder tidak bisa dipindah ke dalam dirinya sendiri.');
-        if (!grant.edits && !free && await ctx.approve({title: 'Pindahkan ini?', detail: `${short(from)}\n→ ${short(to)}`}) === 'no') return refused;
+        if (!grant.edits && !free && await ctx.approve({title: 'Pindahkan ini?', detail: `${short(from)}\n→ ${short(to)}`, ...[from, to].some(p => SECRET.test(p)) ? {} : {lisan: ['pindah', short(from)]}}) === 'no') return refused;
         ctx.begin();
         GLib.mkdir_with_parents(GLib.path_get_dirname(to), 0o755);
         file(from).move(file(to), Gio.FileCopyFlags.NOFOLLOW_SYMLINKS, null, null);

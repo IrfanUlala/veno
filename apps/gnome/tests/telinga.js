@@ -3,7 +3,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {exit, programArgs} from 'system';
-import {Ears, canHear} from '../agent/telinga.js';
+import {Ears, canHear, noisy} from '../agent/telinga.js';
+import {answer, either, meant, order} from '../agent/ucapan.js';
 import {freed} from '../agent/consent.js';
 import {sleep} from '../agent/run.js';
 
@@ -17,6 +18,17 @@ async function main() {
     e.start(); e.start(); await sleep(300); ok(log.join('|') === 'siap|bangun|teks:buka peramban' && e.alive, `kejadiannya: ${log.join('|')}`);
     talk = true; await sleep(500); talk = false; await sleep(500); e.stop(); await sleep(200);
     ok(new TextDecoder().decode(GLib.file_get_contents(sent)[1]) === 'diam\ndengar\n', 'mikrofon ditutup selama Veno berbicara'); ok(!e.alive && !log.some(l => l.startsWith('salah')), 'dimatikan sendiri bukan kesalahan');
+    // Perbincangan: mikrofon dibuka tanpa sapaan, dan ditutup lagi
+    const more = new Ears(on, {argv: ['sh', '-c', `cat > ${sent}`], talks: () => false}); more.start(); more.open(12); more.close(); await sleep(200); more.stop(); await sleep(200); ok(new TextDecoder().decode(GLib.file_get_contents(sent)[1]) === 'lanjut 12\ntutup\n', 'dibuka tanpa sapaan'); more.open(5);
+    ok(!await noisy(async () => '[]') && !await noisy(async () => '[{"corked":true,"mute":false}]') && await noisy(async () => '[{"corked":false,"mute":false,"properties":{"application.name":"Firefox"}}]') && await noisy(async () => 'rusak') && await noisy(async () => { throw new Error('x'); }), 'suara lain dari komputer ini');
+    // Jawaban izin: "ya" harus seluruh ucapannya
+    for (const t of ['Ya.', 'Iya, boleh.', 'Oke', 'Ya, saya izinkan.', 'Yes, go ahead.', 'Setuju', 'Ya Veno', 'Lanjutkan aja.']) ok(answer(t) === 'ya', `setuju: ${t}`);
+    for (const t of ['Tidak.', 'Jangan dulu', 'Ya, jangan.', "Don't do it", 'No', 'Nggak usah', 'Batal']) ok(answer(t) === 'tidak', `menolak: ${t}`);
+    for (const t of ['', 'Ya ampun', 'Ya, kemarin saya ke pasar', 'saya', 'do it', 'go', 'Boleh aku pinjam bukunya', 'Terima kasih.', 'You', 'Ya kan sudah kubilang dari tadi']) ok(answer(t) === null, `bukan jawaban: ${t} ${answer(t)}`);
+    ok(either("Yeah, I'm gonna", 'Iya, boleh.') === 'ya' && either('Yes.', 'Tidak.') === 'tidak' && either('Now', 'No.') === 'tidak' && either('halo') === null, 'dua bahasa, penolakan menang');
+    const list1 = [{name: 'veno', root: '/a'}, {name: 'tukang-ngayoutube', root: '/b'}, {name: 'veno-website', root: '/c'}], into = t => { const o = order(t); return o?.apa === 'proyek' ? `${o.nama.map(x => meant(x, list1)?.name).find(Boolean)}|${o.lanjut}` : o?.apa ?? null; };
+    for (const [t, want] of [['Pindah ke proyek Veno.', 'veno|'], ['Buka proyek tukang nga YouTube', 'tukang-ngayoutube|'], ['Switch to the veno website project', 'veno-website|'], ['Pindah ke project Feno, lalu jalankan tesnya.', 'veno|jalankan tesnya.'], ['Buka proyek dapur', 'undefined|'], ['Berhenti!', 'henti'], ['Stop it', 'henti'], ['Hentikan tugasnya', 'henti'], ['Sudah sampai mana?', 'status'], ["How's it going?", 'status'], ['Cukup, terima kasih.', 'cukup'], ['Thank you.', 'cukup'], ['Mulai sesi baru', 'baru'], ['Kembali ke obrolan umum', 'umum'],
+        ['Hentikan server yang jalan di port tiga ribu', null], ['Cukup ubah warnanya saja', null], ['Buka peramban', null], ['Jelaskan proyek ini', null], ['Buat proyek baru', null], ['Berhent', 'henti'], ['Suga sampai mana?', 'status'], ['Bindako pre-feno', 'veno|'], ['Switch to Progerot Vino.', 'veno|'], ['Pindah ke mode gelap', 'undefined|']]) ok(into(t) === want, `perintah: ${t} -> ${into(t)}`);
     const bad = new Ears(on, {argv: ['true']}); bad.start(); await sleep(300); ok(!bad.alive && log.at(-1).startsWith('salah'), 'berhenti sendiri dilaporkan'); GLib.unlink(sent);
     ok(!canHear(dir), 'belum terpasang');
     // Izin hanya dari tulisan: pesan lisan tidak ikut di ctx.asks (agent.js)
