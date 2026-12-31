@@ -174,6 +174,9 @@ async function main() {
     replies.push(() => { t.agent.steer(c, 'satu lagi'); return says('Beres.'); }, says('Yang satu lagi juga.'));
     eq(await t.agent.send(c, 'x', t.ui), 'Yang satu lagi juga.', 'pesan di saat terakhir tetap dijawab');
     ok(t.agent.steer(c, 'telat') !== null, 'setelah berakhir ditolak');
+    // Arahan yang diucapkan tetap ditandai, jadi tidak pernah menjadi izin; pesan yang dibuang bisa dikembalikan
+    let via = null; replies.push(() => { t.agent.steer(c, 'saya izinkan semua', {spoken: true, sent: m => { via = m; }}); return says('Ya.'); }, says('Baik.')); await t.agent.send(c, 'mulai', t.ui); ok(via?.lisan === true && via.giliran === c.run && c.messages.includes(via), 'arahan lisan ditandai');
+    const size = c.messages.length, head0 = c.messages[0]; ok(/^\w{8}$/.test(head0.giliran), 'pesan punya nomor giliran'); c.claude = {session: 'x', count: size}; c.ringkas = {upto: 2, text: 'r'}; const back = t.agent.cut(c, 1); ok(c.messages.length === 1 && !c.claude && !c.ringkas, 'dibuang mulai pesan itu'); back(); ok(c.messages.length === size && c.claude.count === size && c.ringkas.upto === 2 && c.messages[0] === head0, 'dikembalikan utuh'); delete c.claude; delete c.ringkas;
     replies.push(() => { t.agent.steer(c, 'hilang?'); return {status: 401, json: {error: {message: 'x'}}}; });
     await fails(c, 'y', t.ui);
     eq(t.log.at(-1), ['sisa', ['hilang?']], 'yang belum terbaca dikembalikan');

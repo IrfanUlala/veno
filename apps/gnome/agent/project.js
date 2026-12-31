@@ -45,7 +45,7 @@ export const run = {
         if (!GLib.path_is_absolute(path) && near.length !== 1) return no(`${near.length ? `Yang cocok lebih dari satu: ${near.map(p => p.name).join(', ')}` : `Tidak ada proyek bernama "${want}". Yang dikenal: ${all.map(p => p.name).join(', ') || '(belum ada)'}`}. Tanyakan kepada pengguna yang mana.`);
         const root = near.length === 1 ? near[0].root : GLib.canonicalize_filename(path, null), bad = problem(root);
         if (bad) return no(bad);
-        if (await ctx.approve({title: `Lanjutkan di proyek ${GLib.path_get_basename(root)}?`, detail: root, note: 'Percakapan ini dipindahkan ke proyek itu, lalu Veno bisa membaca berkas di foldernya. Perintah dan perubahan tetap menunggu persetujuan Anda.'}) === 'no') return refused;
+        if (await ctx.approve({title: `Lanjutkan di proyek ${GLib.path_get_basename(root)}?`, lisan: ['proyek', GLib.path_get_basename(root)], detail: root, note: 'Percakapan ini dipindahkan ke proyek itu, lalu Veno bisa membaca berkas di foldernya. Perintah dan perubahan tetap menunggu persetujuan Anda.'}) === 'no') return refused;
         ctx.move(root);
         return yes('Percakapan ini pindah ke proyek itu begitu jawabanmu selesai, dan pekerjaannya otomatis dilanjutkan di sana dengan alat berkas. Tutup sekarang dengan satu kalimat pendek; jangan memanggil alat lain.');
     },

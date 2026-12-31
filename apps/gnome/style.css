@@ -24,6 +24,15 @@
 .pesan { padding: 9px 14px; border-radius: 16px; line-height: 1.35; }
 .pesan.veno { background: #0b0c12; color: #eef1f8; border: 1px solid #4a5f92; border-bottom-left-radius: 5px; }
 .pesan.anda { background: #34415f; color: #ffffff; border-bottom-right-radius: 5px; }
+/* Tombol di bawah setiap pesan. */
+.aksi { opacity: .55; }
+.aksi:hover, .aksi:focus-within { opacity: 1; }
+.aksi button { min-width: 26px; min-height: 26px; padding: 0; color: #b4bed4; }
+.aksi image { -gtk-icon-size: 14px; }
+.suara > button, .lampir > button { color: #b4bed4; border-radius: 999px; }
+.suara > button { padding: 0 7px; }
+.suara.nyala > button { color: #a9c0f5; background: alpha(#4f69a8, .35); }
+.suara.error > button { color: #ff8f8f; }
 .kabar { padding: 2px 4px 2px 12px; border-left: 2px solid #4a5f92; color: #b4bed4; }
 .potret { padding: 0; border-radius: 12px; border: 1px solid #4a5f92; background: #0b0c12; }
 .kabar button:not(.potret) { padding: 2px 10px; min-height: 24px; color: #a9c0f5; }

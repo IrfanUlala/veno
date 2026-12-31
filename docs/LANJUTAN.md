@@ -1,8 +1,8 @@
 # Lanjutan pekerjaan Veno
 
-Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-INGATAN.md` bagian 41 sampai 45.
+Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-INGATAN.md` bagian 41 sampai 46.
 
-**Bila pengguna menulis "lanjutkan":** tidak ada pekerjaan yang tertinggal setengah jalan. Tanyakan contoh tampilan kepala Veno bila belum dikirim. Bila sudah ada, kerjakan gerak ke tengah layar, kepalanya, dan bahasa celetukan sekaligus, supaya pengguna cukup sekali keluar dan masuk ke GNOME. Bila belum ada, kerjakan gerak ke tengah layar dulu. Tombol lampiran dan tombol suara di kotak tulis tidak perlu masuk ulang, jadi bisa dikerjakan kapan saja.
+**Bila pengguna menulis "lanjutkan":** tidak ada pekerjaan yang tertinggal setengah jalan. Contoh Veno berbicara akan dikirim pengguna di sesi lain (2026-12-31). Bila sudah ada, kerjakan gerak ke tengah layar, kepalanya, dan bahasa celetukan sekaligus, supaya pengguna cukup sekali keluar dan masuk ke GNOME. Bila belum ada, tanyakan dulu.
 
 ## Sudah beres (terpasang dan di `main`)
 
@@ -26,27 +26,18 @@ Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-ING
 - [x] Panggilan "hi Veno" (`agent/telinga.py`, `agent/telinga.js`, `Calls` di `suara.js`, `pasang-telinga.sh`). Diuji dengan suara buatan dan rekaman Common Voice, belum dengan suara pengguna
 - [x] Perbaikan diri salah arah (chat Veno 2026-12-31 06.40: "tidak tersambung" dikerjakan sebagai "berputar", hanya menambah tes, lalu dilaporkan beres). Sekarang: tugas dihitung pulih setelah otak yang sama berhasil tiga kali; tombol Perbaiki memeriksa servernya dulu; langkah "Perbaiki" dan hasil bengkel ditolak bila yang berubah hanya tes. Belum dicoba dengan model sungguhan
 
+- [x] Tombol lampiran membuka pilihan gambar atau dokumen; tombol suara berisi dua sakelar; tombol speaker, salin, ubah, dan buat ulang di bawah setiap pesan; perbincangan lewat suara bila kedua sakelar menyala (`suara.js`, `agent/ucapan.js`, bagian 46). Diuji dengan suara buatan, belum dengan suara pengguna
+
 ## Belum dikerjakan
+
+- [ ] Pengguna menilai perbincangan lewat suara, terutama: seberapa sering ucapannya salah tertulis, dan apakah 12 detik menunggu lanjutan terlalu pendek atau terlalu panjang (`NEXT`, `ASK` di `apps/gnome/suara.js`)
+- [ ] Veno belum bisa disela dengan suara selagi berbicara, karena mikrofonnya ditutup supaya tidak mendengar dirinya sendiri
 
 - [ ] Pengguna mencoba "hi Veno" dengan suaranya sendiri; bila sering tidak terpanggil, longgarkan `WAKE` atau batas keras suara di `Voice`
 - [ ] Pengguna menilai suaranya langsung di Veno
 - [ ] Celetukan di desktop baru mengikuti pilihan bahasa setelah `install-symbiote.sh` dan masuk ulang, karena ekstensi punya salinan skema sendiri
 - [ ] Gerak saat berbicara (permintaan pengguna 2026-12-30): selama membacakan jawaban, Veno keluar dari sarang dan berada di sekitar tengah layar. Setelah selesai atau dihentikan ia **tidak** langsung pulang: geraknya benar-benar bebas, apa pun yang ia bisa. Jangan dibatasi pada daftar gerak tertentu. Mengubah tubuh di `gnome-extension/`, jadi perlu `install-symbiote.sh` dan masuk ulang ke GNOME; kerjakan di branch tampilan terpisah. Pasang sekalian dengan pilihan bahasa untuk celetukan
 - [ ] Kepala saat berbicara (lanjutan dari gerak di atas): selama berbicara, Veno mengeluarkan kepala yang berbicara ke arah layar. **Tunggu contoh tampilan dari pengguna; jangan dirancang sebelum contohnya ada.** Ini mengubah aturan "Tubuh Veno tidak punya wajah" di `AGENTS.md` dan "tanpa wajah" di petunjuk `apps/gnome/agent/agent.js`; perbarui keduanya saat dikerjakan
-- [ ] Tombol lampiran di kotak tulis (permintaan pengguna 2026-12-31): tombol penjepit harus membuka popup untuk memilih apa yang akan dilampirkan, misalnya gambar atau dokumen. Sekarang tombolnya langsung membuka jendela pilih berkas (`clip` dan `pickFiles()` di `apps/gnome/chat.js`)
-- [ ] Tombol suara di kotak tulis (permintaan pengguna 2026-12-31): di samping kiri tombol penjepit ada tombol bergambar mikrofon dan speaker. Saat diklik muncul popup berisi dua **switch**, masing-masing bisa dinyalakan sendiri:
-  - Veno bisa berbicara: sambungkan ke `speak` (jawaban dibacakan)
-  - Pengguna bisa berbicara dengan Veno: sambungkan ke `listen` (panggilan "hi Veno")
-  - **Bila keduanya menyala, Veno dan pengguna saling berbincang lewat suara** untuk semua hal: berpindah proyek, melaporkan sesuatu, mengerjakan proyek, persetujuan, dan lain-lain. Daftar ini contoh, bukan batas
-  - Persetujuan lewat suara mengubah aturan sekarang, yaitu ucapan tidak pernah dianggap persetujuan (`PERAN-DAN-INGATAN.md` bagian 45). Saat dikerjakan, tentukan dulu cara memastikan yang menyetujui memang pengguna, bukan suara Veno sendiri, video, atau orang lain, terutama untuk aksi yang tidak bisa dibatalkan
-  - Yang belum ada di kode sekarang (`Calls` di `apps/gnome/suara.js`): ucapan ditolak selama Veno bekerja, padahal persetujuan diminta justru saat itu; setiap ucapan harus diawali "hi Veno"; dan ucapan selalu dijawab dengan suara walau `speak` mati
-  - Urutan yang disarankan: (1) popup lampiran dan tombol dengan dua switch, (2) percakapan tanpa mengulang "hi Veno" dan ucapan yang diterima selama Veno bekerja, (3) persetujuan lewat suara
-  - Saran, belum diputuskan pengguna: izin biasa cukup dijawab "ya"; menghapus, mengirim, dan membayar tetap lewat tombol di layar
-  - Kerjakan bersama popup lampiran di branch tampilan terpisah
-- [ ] Tombol di bawah setiap pesan obrolan (permintaan pengguna 2026-12-31). Kerjakan bersama tombol di kotak tulis, di branch tampilan yang sama:
-  - Pesan Veno dan pesan pengguna: gambar speaker (membacakan pesan itu) dan salin
-  - Hanya pesan pengguna: edit
-  - Hanya pesan Veno: regenerate (membuat ulang jawabannya)
 - [ ] Suara tiruan bahasa Inggris: menunggu pengguna menyetujui syarat model resmi Kyutai di Hugging Face
 - [ ] Gambar Veno di landing page masih kasar. Kodenya di branch `veno-interaktif` di veno-website, hanya ada di laptop pengguna; jangan di-push tanpa diminta
 - [ ] Sisa kelemahan tugas sulit: perilaku lama yang ikut hilang saat kode diubah (`cari` di `migrasi`), dan aturan yang tertulis di dalam berkas kodenya sendiri (`jadwal`)

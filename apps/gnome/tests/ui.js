@@ -1,5 +1,5 @@
 // Tes jendela dengan data karangan; keyring dan pengaturan asli tidak disentuh.
-// dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 -- gjs -m apps/gnome/tests/ui.js [utama|sambungan|proyek] [folder gambar]
+// dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1280x800 -- gjs -m apps/gnome/tests/ui.js [utama|sambungan|proyek|suara] [folder gambar]
 // Bagiannya tidak saling bergantung, jadi bisa dijalankan bersamaan. Tanpa nama bagian: utama dan sambungan.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -19,7 +19,7 @@ import {history, list, run as latar} from '../agent/jobs.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {assess, gather} from '../agent/needs.js';
 
-const part = ['utama', 'sambungan', 'proyek'].find(p => programArgs.includes(p)), out = programArgs.find(a => a !== part);
+const part = ['utama', 'sambungan', 'proyek', 'suara'].find(p => programArgs.includes(p)), out = programArgs.find(a => a !== part);
 let n = 0, code = 1;
 const ok = (v, m) => { n++; if (!v) throw new Error(m); };
 const wait = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return GLib.SOURCE_REMOVE; }));
@@ -35,15 +35,15 @@ app.connect('activate', () => {
 async function run() {
     const settings = loadSettings(Gio.memory_settings_backend_new()), store = demoStore(), keyring = demoKeys(), chats = new Chats(), desktop = new FakeDesktop(), activity = new Activity();
     const w = new VenoWindow(app, {settings, store, keyring, chats, desktop, activity, programs: demoPrograms(), demo: false});
-    const shot = async (name, ms = 500) => {
+    const shot = async (name, ms = 500, of = w.win) => {
         await wait(ms);
         if (!out) return;
-        const p = new Gtk.WidgetPaintable({widget: w.win}), W = w.win.get_width(), H = w.win.get_height();
+        const p = new Gtk.WidgetPaintable({widget: of}), W = of.get_width(), H = of.get_height();
         for (let i = 0; i < 20; i++) { // di antara dua bingkai gambarnya bisa kosong
             const s = new Gtk.Snapshot();
             p.snapshot(s, W, H);
             const node = s.to_node();
-            if (node) { w.win.get_renderer().render_texture(node, new Graphene.Rect().init(0, 0, W, H)).save_to_png(`${out}/${name}.png`); return; }
+            if (node) { of.get_native().get_renderer().render_texture(node, new Graphene.Rect().init(0, 0, W, H)).save_to_png(`${out}/${name}.png`); return; }
             await wait(15);
         }
         throw new Error(`gambar ${name} kosong`);
@@ -52,6 +52,7 @@ async function run() {
     w.win.present();
     await w.ready;
     if (part === 'proyek') { await projects({w, settings, store, keyring, chats, desktop, activity, shot}); return; }
+    if (part === 'suara') { await talks({w, settings, chats, desktop, shot}); return; }
     if (part !== 'utama') { await pages({w, settings, keyring, activity, shot}); if (part) return; for (const k of ['brain', 'models', 'apis', 'backup-brain', 'ignored-problems', 'link-trust']) settings.reset(k); w.go('chat'); }
     await shot('1-kosong', 1500);
     ok(w.chat.brain.label === 'Pilih otak', 'awalnya belum ada otak');
@@ -74,7 +75,7 @@ async function run() {
     send('halo'); await wait(200);
     ok(w.chat.text.buffer.text === 'halo', 'pesan yang belum terkirim tidak hilang');
     ok(labels(w.chat.list).includes('halo') && labels(w.chat.list).includes('Belum ada otak yang dipilih.'), 'pesan dan kabarnya tampil');
-    [...walk(w.chat.list)].find(x => x instanceof Gtk.Button).emit('clicked');
+    [...walk(w.chat.list)].find(x => x instanceof Gtk.Button && x.label === 'Pilih otak').emit('clicked');
     ok(w.stack.visible_child_name === 'brain', 'tombol membuka halaman otak');
 
     const {rows} = w.brain;
@@ -174,7 +175,7 @@ async function run() {
         ui.round(); ui.plan([{isi: 'Baca <a>', status: 'jalan', bukti: ''}, {isi: 'Ubah a', status: 'belum', bukti: ''}]);
         await new Promise(r => { let_go = r; });
         ui.plan([{isi: 'Baca <a>', status: 'selesai', bukti: '3 baris'}, {isi: 'Ubah a', status: 'batal', bukti: 'tidak perlu'}]);
-        ui.left(w.agent.live.get(c.id)); w.agent.live.delete(c.id);
+        ui.left(w.agent.live.get(c.id).map(q => q.text)); w.agent.live.delete(c.id);
         Object.assign(c, {state: 'sebagian', last: {rounds: 3, use: {masuk: 1200, keluar: 30}}});
         return 'Sebagian saja.';
     };
@@ -335,7 +336,72 @@ async function pages({w, settings, keyring, activity, shot}) {
     await keyring.save('fish-audio', 'rahasia'); settings.set_string('voice-id', vid); ok(v.test.visible && v.paid.visible && !v.paid.active, 'terpasang, dengan model gratis'); await shot('17-suara-terpasang', 400); settings.reset('voice-id'); await keyring.forget('fish-audio');
     // Panggilan suara: tandanya, perintahnya, dan tidak menumpuk
     const calls = w.calls; ok(!calls.mark.visible && !settings.get_boolean('listen'), 'mikrofon mati sejak awal'); calls.ears.on.siap(); ok(calls.mark.visible, 'tanda mikrofon terbuka'); calls.ears.on.bangun(); ok(calls.state === 'dengar' && calls.mark.has_css_class('error'), 'tanda sedang mendengar'); await shot('17-dengar', 300);
-    const was = w.chat.send; let got = null; w.chat.send = a => { got = a; }; calls.ears.on.teks('buka peramban'); w.chat.send = was; ok(got?.said === 'buka peramban' && got.spoken && !calls.waiting && calls.state === 'siap', 'ucapan dikirim sebagai ucapan'); calls.stop(); ok(!calls.mark.visible, 'tandanya hilang');
+    const was = w.chat.send; let got = null; w.chat.send = a => { got = a; }; calls.ears.on.teks('buka peramban'); w.chat.send = was; ok(got?.said === 'buka peramban' && got.spoken && calls.state === 'siap', 'ucapan dikirim sebagai ucapan'); calls.stop(); ok(!calls.mark.visible, 'tandanya hilang');
+}
+// Tombol lampiran, tombol suara, tombol di bawah pesan, dan perbincangan. Mikrofon, suara, dan otaknya tiruan.
+async function talks({w, settings, chats, desktop, shot}) {
+    const base = GLib.dir_make_tmp('veno-suara-ui-XXXXXX'), one = `${base}/dapur`, page = w.chat; GLib.mkdir(one, 0o755);
+    settings.set_string('brain', 'claude'); w.go('chat'); await wait(200);
+    // A. Lampiran
+    page.clip.popup(); await shot('21-lampiran', 400, page.clip.popover); ok(Object.keys(page.clip.kinds).join() === 'gambar,dokumen' && labels(page.clip.popover).includes('Dokumen'), 'pilihan lampiran');
+    let kind = null; const pick = page.pickFiles; page.pickFiles = k => { kind = k; }; page.clip.kinds.dokumen.emit('clicked'); await wait(200); page.pickFiles = pick; ok(kind === 'dokumen' && !page.clip.popover.visible, 'jenisnya dipilih, popupnya tertutup');
+    // B. Dua sakelar
+    page.voice.popup(); await shot('21-suara', 400, page.voice.popover); const {speaks, hears} = page.voice; ok(!speaks.active && !hears.active && !page.voice.has_css_class('nyala'), 'keduanya mati sejak awal');
+    speaks.active = true; ok(settings.get_boolean('speak') && w.work.voice.speaks.active && page.voice.tooltip_text === 'Suara: Veno berbicara', 'sakelar berbicara');
+    const ears = {alive: true, opened: [], start() {}, stop() { this.alive = false; }, open(s) { this.opened.push(s); }, close() { this.opened.push(0); }, on: w.calls.ears.on}, calls = w.calls, said = []; calls.ears = ears;
+    settings.set_boolean('listen', true); ears.alive = true; ok(calls.talks && page.voice.hint.label.startsWith('Berbincang') && page.voice.tooltip_text === 'Suara: berbincang', 'keduanya menyala: berbincang'); await shot('21-berbincang', 300, page.voice.popover); page.voice.popdown();
+    let loud = false; calls.noisy = async () => loud; calls.voice = async t => { said.push(t); }; settings.set_string('language', 'id');
+    const until = async (f, m) => { for (let i = 0; i < 60 && !f(); i++) await wait(50); ok(f(), `${m}: ${said.join(' / ')} | ${ears.opened}`); };
+    // Otak tiruan yang memakai riwayat seperti aslinya
+    const asked = [], old = w.agent.send; let plan = null, n = 0;
+    w.agent.send = async (c, text, ui, cancel, o) => {
+        const m = {role: 'user', text, giliran: `g${++n}`, ...o.spoken ? {lisan: true} : {}, ...o.show ? {tampil: o.show} : {}}; asked.push({text, images: o.images.length, spoken: o.spoken, c}); c.run = m.giliran; c.messages.push(m); o.sent(m); ui.saved();
+        const r = await plan?.(ui, c, cancel, m);
+        if (r === 'gagal') { c.messages.pop(); throw new Error('Penyedianya mati.'); }
+        const answer = r ?? `Jawaban ${n}`; ui.round(); ui.text(answer); c.messages.push({role: 'assistant', text: answer, calls: []}); c.state = 'selesai'; c.last = {rounds: 1}; return answer;
+    };
+    const boxes = (who, p = page) => [...walk(p.shown.list)].filter(x => x.who === who), texts = () => page.chat.messages.map(m => m.text).join('|'), send = async t => { page.text.buffer.text = t; page.send(); await page.done; };
+    settings.set_boolean('listen', false); settings.set_boolean('speak', false);
+    // C. Tombol di bawah pesan
+    await send('satu'); await send('dua'); await shot('21-pesan', 400); ok(Object.keys(boxes('anda')[0].act).join() === 'baca,salin,ubah' && Object.keys(boxes('veno')[0].act).join() === 'baca,salin,ulang', 'tombol tiap pesan'); ok(!said.length, 'tidak dibacakan bila sakelarnya mati');
+    boxes('veno')[1].act.salin.emit('clicked'); ok(await w.clip(false) === 'Jawaban 2', 'disalin');
+    boxes('veno')[1].act.ulang.emit('clicked'); await page.redone; ok(texts() === 'satu|Jawaban 1|dua|Jawaban 3' && boxes('veno').length === 2 && boxes('anda').length === 2, `jawaban terakhir dibuat ulang: ${texts()}`);
+    plan = () => 'gagal'; boxes('veno')[1].act.ulang.emit('clicked'); ok(await page.redone === false && texts() === 'satu|Jawaban 1|dua|Jawaban 3' && labels(page.list).includes('Jawaban 3') && labels(page.list).some(l => l.includes('Jawaban sebelumnya dikembalikan')) && !page.text.buffer.text, `gagal: yang lama kembali: ${texts()}`); plan = null;
+    page.text.buffer.text = 'draf'; boxes('anda')[0].act.ubah.emit('clicked'); ok(page.text.buffer.text === 'satu' && page.fixing.visible, 'pesannya di kotak tulis'); await shot('21-ubah', 300); page._edit(null); ok(page.text.buffer.text === 'draf' && !page.fixing.visible, 'batal: yang sedang ditulis kembali');
+    boxes('anda')[0].act.ubah.emit('clicked'); page.text.buffer.text = 'satu baru'; page.send(); await wait(300); ok(page.ask.body.startsWith('1 pesan sesudahnya') && !page.ask.body.includes('Berkas'), page.ask.body); await shot('21-ganti', 300); page.ask.force_close(); await wait(300); ok(texts().startsWith('satu|') && page.text.buffer.text === 'satu baru' && page.editing, 'batal di pertanyaannya: ubahannya tidak hilang');
+    page.send(); await wait(300); page.ask.emit('response', 'yes'); page.ask.force_close(); await page.redone; ok(texts() === 'satu baru|Jawaban 5' && page.text.buffer.text === 'draf' && boxes('anda').length === 1, `diganti dari pesan itu: ${texts()} ${page.text.buffer.text}`); page.text.buffer.text = '';
+    // Lampirannya ikut, dan yang gambarnya tidak tersimpan tidak dikirim diam-diam tanpa gambar
+    page.items = [{name: 'a.txt', text: 'isi a'}, {name: 'b.png', image: {type: 'image/png', data: 'x'}}]; await send('lihat'); boxes('veno').at(-1).act.ulang.emit('clicked'); await page.redone; ok(asked.at(-1).images === 1 && asked.at(-1).text.includes('isi a'), 'lampirannya ikut lagi');
+    const last = boxes('anda').at(-1); last.act.ubah.emit('clicked'); ok(page.text.buffer.text === 'lihat' && page.items.length === 2, 'lampirannya ikut diubah'); page._edit(null);
+    last.load = last.items = undefined; const count = asked.length; boxes('veno').at(-1).act.ulang.emit('clicked'); ok(await page.redone === null && asked.length === count, 'gambar yang hilang disebutkan'); last.act.ubah.emit('clicked'); ok(page.items.length === 1 && page.items[0].text === 'isi a', 'dokumennya diambil dari pesannya'); page._edit(null);
+    // Berkas yang diubah sejak pesan itu
+    let undone = null; const rewind = w.agent.rewind; w.agent.rewind = async (c, s, how) => { undone = [s.dari, how.sampai]; c.jejak = []; return {balik: ['x'], sisa: [], bentrok: []}; };
+    page.chat.jejak = [{dari: 'A', ke: 'B', giliran: page.chat.messages.findLast(m => m.role === 'user').giliran}]; last.load = {text: 'lihat', show: null, images: []}; boxes('veno').at(-1).act.ulang.emit('clicked'); await wait(300); ok(page.ask.has_response('back'), 'ditawari mengembalikan berkas'); page.ask.emit('response', 'back'); page.ask.force_close(); await page.redone; ok(undone?.join() === 'A,true', 'berkasnya dikembalikan dulu'); w.agent.rewind = rewind;
+    // D. Perbincangan
+    settings.set_boolean('speak', true); settings.set_boolean('listen', true); ears.alive = true; page.clear(); said.length = ears.opened.length = 0;
+    ears.on.bangun(); ok(page.voice.has_css_class('error'), 'tombolnya ikut menandai'); ears.on.teks('halo'); await until(() => ears.opened.at(-1) === 12, 'jawaban dibacakan lalu mendengarkan lagi'); ok(asked.at(-1).spoken && said.at(-1).startsWith('Jawaban'), 'ucapan dijawab dengan suara'); ears.on.batal();
+    said.length = ears.opened.length = 0; await send('diketik'); await wait(300); ok(said.length === 1 && !ears.opened.includes(12), 'pesan yang diketik tidak membuka mikrofon');
+    loud = true; ears.on.bangun(); ears.on.teks('halo lagi'); await wait(500); ok(!ears.opened.includes(12), 'ada video: tidak mendengarkan tanpa disapa'); loud = false;
+    // Izin
+    const gate = async (req, ...words) => { said.length = ears.opened.length = 0; let got = null; plan = async ui => { got = await ui.approve(req); return 'beres'; }; ears.on.bangun(); ears.on.teks('kerjakan'); await until(() => said.length > 0, 'izinnya ditanyakan'); await wait(250); for (const x of words) { ears.on.teks(x); await wait(300); } return () => got; };
+    const safe = {title: 'Ubah app.js?', detail: 'x', lisan: ['ubah', 'app.js']};
+    let got = await gate(safe, 'Ya.'); await until(() => got() === 'yes', 'disetujui lewat suara'); ok(said[0] === 'Ubah berkas app.js? Ya atau tidak?' && ears.opened.includes(15) && labels(page.list).includes('Diizinkan lewat suara'), `pertanyaannya: ${said[0]}`); await shot('21-izin', 300); await page.done;
+    got = await gate(safe, 'Jangan'); await until(() => got() === 'no', 'ditolak lewat suara'); await page.done;
+    got = await gate(safe, 'kemarin saya ke pasar beli ya'); ok(got() === null && said.includes('Maaf, ya atau tidak?'), 'kalimat lain bukan persetujuan'); page.card.no.emit('clicked'); await page.done; ok(!calls.asks.length, 'dijawab lewat tombol');
+    got = await gate({title: 'Kirim cabang main?', detail: 'x'}, 'Ya'); ok(got() === null && said.every(s => !s.includes('Ya atau tidak')) && !ears.opened.includes(15), `mengirim tidak bisa lewat suara: ${said}`); ears.on.teks('Tidak'); await until(() => got() === 'no', 'menolaknya boleh'); await page.done;
+    got = await gate({...safe, tetap: true}, 'Ya'); ok(got() === null, 'yang tidak bisa dibatalkan tidak bisa lewat suara'); page.card.no.emit('clicked'); await page.done;
+    loud = true; got = await gate(safe, 'Ya'); ok(got() === null && said.some(s => s.startsWith('Ubah') && s.includes('suara lain')), `ada suara lain: ${said}`); loud = false; page.card.no.emit('clicked'); await page.done;
+    got = await gate(safe); loud = true; ears.on.teks('Ya'); await wait(300); ok(got() === null, 'video yang mulai sesudah pertanyaannya juga ditolak'); loud = false; page.card.yes.emit('clicked'); await page.done;
+    // Di tengah pekerjaan: arahan, status, dan berhenti
+    said.length = 0; let steer = null; const real = w.agent.steer; w.agent.steer = (_c, t, o) => { steer = [t, o.spoken]; return null; }; plan = (_u, c, cancel) => { c.plan = [{isi: 'Menulis tes', status: 'jalan'}, {isi: 'x', status: 'selesai'}]; return new Promise((_r, no) => cancel.connect(() => no(new Error('henti')))); };
+    ears.on.bangun(); ears.on.teks('kerjakan lama'); await wait(200); ears.on.bangun(); ears.on.teks('pakai warna biru'); await wait(200); ok(steer?.join() === 'pakai warna biru,true', 'arahan diterima selama bekerja, dan ditandai lisan'); w.agent.steer = real;
+    ears.on.bangun(); ears.on.teks('Sudah sampai mana?'); await until(() => said.includes('1 dari 2 langkah selesai. Sekarang: Menulis tes'), 'kemajuannya disebutkan'); ears.on.batal(); ears.on.bangun(); ears.on.teks('Berhenti!'); await until(() => !page.cancel && said.includes('Berhenti.'), 'dihentikan lewat suara'); await page.done; plan = null;
+    // Berpindah proyek
+    settings.set_boolean('allow-work', true); w.projects = () => [{name: 'dapur', root: one}]; page.clear(); ears.on.bangun(); ears.on.teks('Pindah ke proyek dapor, lalu rapikan isinya.'); await wait(500); ok(w.talk === w.work && w.work.chat.folder === one && asked.at(-1).text === 'rapikan isinya.' && asked.at(-1).c === w.work.chat, `pindah dan mengerjakan: ${asked.at(-1).text}`);
+    await until(() => ears.opened.at(-1) === 12, 'tugas di proyek juga dibacakan'); ears.on.teks('Buka proyek antariksa'); await until(() => said.at(-1).startsWith('Proyek itu tidak ada. Yang ada: dapur'), 'proyek yang tidak ada'); ears.on.batal(); ears.on.bangun(); ears.on.teks('Kembali ke obrolan umum'); await until(() => w.talk === w.chat, 'kembali');
+    // Hanya mendengarkan: jawabannya tulisan saja
+    settings.set_boolean('speak', false); said.length = 0; ears.on.bangun(); ears.on.teks('halo'); await wait(300); ok(!said.length && asked.at(-1).spoken, 'tanpa sakelar berbicara, jawabannya tidak dibacakan');
+    w.agent.send = old; w.toasts.dismiss_all(); w.win.set_default_size(360, 700); await shot('21-sempit', 700); settings.set_boolean('listen', false); calls.stop(); ok(calls.state === 'mati' && !calls.mark.visible, 'dimatikan'); GLib.rmdir(one); GLib.rmdir(base);
 }
 // Setiap sesi jelas milik proyek mana, dan yang sedang ditulis tidak hilang saat pindah.
 async function projects({w, settings, store, keyring, chats, desktop, activity, shot}) {
