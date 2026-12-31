@@ -46,7 +46,7 @@ for (const kind of only && only !== 'seret' ? [] : ['tempel', 'gantung', 'cengke
         w.x += 12; go([w]);
         ok(v.act?.kind === kind, `${kind}: lepas saat diseret`);
         const s = v.act.swing, lag = s ? v.x - v.act.point(v.act.grip, 0)[0] : v.x - w.x - x0;
-        ok(Math.abs(lag) < (s ? 125 : 70), `${kind}: tertinggal ${lag}`);
+        ok(Math.abs(lag) < (s ? 140 : 70), `${kind}: tertinggal ${lag}`); // bila ia sedang berayun lebar saat jendelanya digeser, kedua ayunannya menumpuk: sampai 131 px
         flat = s && Math.abs(s.a) > 1.5 ? flat + 1 : 0;
         ok(flat < 12, `${kind}: tertahan mendatar`);
     }

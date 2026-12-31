@@ -26,7 +26,7 @@ const ARMS = [[1, .5, .85], [1, -.75, 1], [2, 1.3, 1.1], [2, -1.6, .85], [3, 2.1
 const TOWS = [-.34, .3, -.04];
 // Satu ketukan jalan = satu putaran gelombang badan: memanjang sambil menjulur, lalu mengerut sambil menarik, disusul bagian belakangnya.
 const LONGEST = 2.375, LAG = .95; // saat badannya paling panjang dan mulai mengerut; tertinggalnya gelombang di tiap ruas
-const STRIDE = 80, SLACK = 150; // jangkauan penarik; panjang pegangan sebelum menegang saat diseret
+const STRIDE = 80; // jangkauan penarik
 
 // Celah sempit di antara dua jendela yang bersebelahan: [ujung masuk, ujung keluar], yang paling panjang lebih dulu.
 export function slits(rects, b) {
@@ -73,12 +73,12 @@ export class Symbiote {
     _aside(b) {
         if (!this.quiet || !this.caret || this.act?.swing) return this.dodge = null;
         const c = this.spine[2], [x, y] = this.caret, near = p => p.x > this.wrote - CLEAR && p.x < x + CLEAR && Math.abs(p.y - y) < CLEAR, over = this.spine.some(near);
-        const spot = [clamp(this.curious ? x + 60 : c.x, b.x + 60, b.x + b.width - 60), 0], low = y + 2.15 * CLEAR, high = y - 2.15 * CLEAR, down = low < b.y + b.height - 30, up = high > b.y + 30;
+        const spot = [clamp(this.curious ? (this.wrote + x) / 2 : c.x, b.x + 60, b.x + b.width - 60), 0], low = y + 2.15 * CLEAR, high = y - 2.15 * CLEAR, down = low < b.y + b.height - 30, up = high > b.y + 30;
         if (!this.dodge) {
             if (!over && !(this.curious && this.t - this.began > .5)) return null;
             this.under = down && (c.y > y - 20 || !up) ? 1 : up ? -1 : 0;
         }
-        if (!this.dodge || this.curious && (Math.abs(this.dodge[0] - spot[0]) > 60 || Math.abs(this.dodge[2] - y) > 30)) // barisnya memanjang atau berganti: ikut bergeser
+        if (!this.dodge || this.curious && (Math.abs(this.dodge[0] - spot[0]) > 8 || Math.abs(this.dodge[2] - y) > 30)) // barisnya memanjang atau berganti: ikut bergeser
             this.dodge = this.under ? [spot[0], this.under > 0 ? low : high, y] : [x + 2 * CLEAR < b.x + b.width - 30 ? x + 2 * CLEAR : this.wrote - 2 * CLEAR, clamp(y, b.y + 40, b.y + b.height - 40), y];
         return this.dodge;
     }
@@ -120,7 +120,7 @@ export class Symbiote {
     grabAt(x, y) {
         const near = this.spine.map((n, i) => [Math.hypot(n.x - x, n.y - y), i]).sort((a, b) => a[0] - b[0])[0];
         if (near[0] > 32) return false;
-        this.grab = {x, y, node: near[1], t: 0, bout: .2, hard: false, next: .1};
+        this.grab = {x, y, px: x, py: y, vx: 0, vy: 0, node: near[1], t: 0, bout: .2, hard: false, next: .1, lean: [0, 0], most: 48, flee: [this.rand() * TAU, 2.5]};
         return true;
     }
     release() {
@@ -207,27 +207,42 @@ export class Symbiote {
         this.x += (c.x - this.x) * f; this.y += (c.y - this.y) * f;
     }
 
-    // Dipegang: ia meronta dalam sentakan-sentakan, menyambar apa saja di dekatnya, dan makin lama makin kehabisan tenaga.
-    // Diayun kencang, seperti akan dilempar, ia terus melawan dan berpegangan ke arah asalnya.
+    // Dipegang: ia meronta dalam sentakan-sentakan dan makin lama makin lelah. Tentakelnya menancap ke arah ia ingin lari, atau ke belakang bila tetikusnya menyeret,
+    // lalu ototnya memendek dan menarik badannya menjauhi tangan. g.lean: sejauh apa badannya berhasil ditahan dari tetikus. Yang ditarik melebihi kekuatannya tercabut, dan badannya tersentak ikut.
     _struggle(dt, b) {
-        const {grab: g, rand} = this, c = this.spine[2], speed = Math.hypot(c.vx, c.vy);
+        const {grab: g, rand} = this, c = this.spine[2];
         if (!g) { this.fight *= Math.exp(-dt * 6); return; }
-        g.t += dt;
-        const worn = 1 - .45 * Math.min(1, g.t / 14);
+        const soft = 1 - Math.exp(-dt * 14); g.t += dt;
+        g.vx += ((g.x - g.px) / dt - g.vx) * soft; g.vy += ((g.y - g.py) / dt - g.vy) * soft; g.px = g.x; g.py = g.y;
+        const drag = Math.hypot(g.vx, g.vy), speed = Math.max(drag, Math.hypot(c.vx, c.vy)), worn = 1 - .45 * Math.min(1, g.t / 14);
         if ((g.bout -= dt) <= 0) { g.hard = !g.hard; g.bout = g.hard ? .8 + 1.1 * rand() : .2 + .6 * rand() * (2 - worn); }
-        const swung = clamp((speed - 160) / 500, 0, 1);
-        this.fight += (Math.max(g.hard ? worn : .12, swung) - this.fight) * (1 - Math.exp(-dt * 10));
-        for (const k of [...this.clings]) {
+        this.fight += (Math.max(g.hard ? worn : .12, clamp((speed - 160) / 500, 0, 1)) - this.fight) * (1 - Math.exp(-dt * 10));
+        const {clings} = this, heave = worn * (.5 + .5 * this.fight) * (1 + .3 * this.fight * Math.sin(g.t * 11)); let sx = 0, sy = 0, sum = 0;
+        for (const k of [...clings]) {
             const p = this.spine[k.node], dx = k.x - p.x, dy = k.y - p.y, d = Math.hypot(dx, dy) || 1;
-            if ((k.left -= dt) <= 0 || d > SLACK * 1.7) { k.off = true; this.clings.splice(this.clings.indexOf(k), 1); continue; } // lelah, atau tercabut
-            if (k.hit && d > SLACK) { const f = Math.min(2600, (d - SLACK) * 26) * dt / d; p.vx += dx * f; p.vy += dy * f; } // tali yang menegang menahan badannya
+            k.left -= dt;
+            if (!k.hit) { k.x = clamp(k.x + c.vx * dt * .85, b.x + 10, b.x + b.width - 10); k.y = clamp(k.y + c.vy * dt * .85, b.y + 10, b.y + b.height - 10); } // dilempar dari badan yang bergerak, jadi terbawa lajunya sampai menancap
+            else {
+                k.rest = Math.max(44, (k.rest ?? d * .85) - 90 * this.fight * dt); k.held = (k.held ?? 0) + dt;
+                const hx = k.x - g.x, hy = k.y - g.y, h = Math.hypot(hx, hy) || 1, more = Math.max(0, h - k.rest), w = 1.25 * heave * Math.min(1, k.held / .08);
+                sx += hx / h * more * w; sy += hy / h * more * w; sum += w; k.strain = (k.strain ?? 0) + dt * (more / (230 * worn)) ** 2;
+                if (d > k.rest) { const f = Math.min(5200, (d - k.rest) * 40) * dt / d; p.vx += dx * f; p.vy += dy * f; } // badannya ikut terulur ke tumpuannya
+            }
+            const spent = k.left <= 0 && (k.left < -1 || clings.some(o => o !== k && o.hit)); // lelah: dilepas sesudah ada pegangan lain
+            if (k.off || spent || k.strain > k.grit || d > 520 || k.hit && d < 24) { k.off = true; clings.splice(clings.indexOf(k), 1); }
         }
-        if (this.fight < .45 || (g.next -= dt) > 0 || this.clings.length > 2) return;
-        g.next = .16 + .3 * rand();
-        const a = speed > 180 ? Math.atan2(-c.vy, -c.vx) + (rand() - .5) * 1.1 : TAU * rand(), l = 85 + 60 * rand(), node = rand() < .5 ? 1 : 4, p = this.spine[node];
-        const k = {x: clamp(p.x + Math.cos(a) * l, b.x + 10, b.x + b.width - 10), y: clamp(p.y + Math.sin(a) * l, b.y + 10, b.y + b.height - 10), node, left: .65 + .5 * rand(), hit: false, off: false};
-        this.clings.push(k);
-        this.cast.push({at: () => [k.x, k.y], hold: 2, fat: .7, tag: 'ronta', splay: 15, root: node, on: () => { k.hit = true; }, until: () => k.off, more: {fast: 2.6}});
+        g.most = Math.max(48, Math.min(180, 48 + .2 * drag), 48 + (g.most - 48) * Math.exp(-dt * 1.1)); // sesudah dihentak ia masih bertahan jauh dari tetikus, lalu kalah pelan-pelan
+        const lx = sx / (1 + sum), ly = sy / (1 + sum), l = Math.hypot(lx, ly) || 1, most = Math.min(1, g.most / l), quick = 1 - Math.exp(-dt * (sum ? 16 : 11));
+        g.lean[0] += (lx * most - g.lean[0]) * quick; g.lean[1] += (ly * most - g.lean[1]) * quick;
+        if ((g.flee[1] -= dt) <= 0) g.flee = [g.flee[0] + (1.4 + 2 * rand()) * (rand() < .5 ? -1 : 1), 2 + 1.8 * rand()]; // mencoba lari ke arah lain
+        const fast = drag > 140;
+        if ((g.next -= dt) > 0 || clings.length > 2 || this.fight < .45 && clings.length) return;
+        g.next = fast ? .07 + .1 * rand() : .16 + .3 * rand();
+        const a = fast ? Math.atan2(-g.vy, -g.vx) + (rand() - .5) * 1.1 : g.flee[0] + (rand() - .5) * 1.2, far = (fast ? 110 : 95) + 60 * rand(), ux = Math.cos(a), uy = Math.sin(a);
+        let node = 0, best = -Infinity; this.spine.forEach((q, i) => { const s = (q.x - c.x) * ux + (q.y - c.y) * uy; if (i !== g.node && s > best) { best = s; node = i; } }); // ruas yang paling dekat ke tumpuannya
+        const p = this.spine[node], k = {x: clamp(p.x + ux * far, b.x + 10, b.x + b.width - 10), y: clamp(p.y + uy * far, b.y + 10, b.y + b.height - 10), node, left: 1.3 + 1.3 * rand(), grit: .4 + .5 * rand(), hit: false, off: false};
+        clings.push(k);
+        this.cast.push({at: () => [k.x, k.y], hold: 9, fat: .7, tag: 'ronta', splay: 15, root: node, on: () => { k.hit = true; }, until: () => k.off, more: {fast: fast ? 3.4 : 2.6, lost: () => { k.off = true; }}});
     }
 
     // Jarak satu ketukan. Makin cepat, makin panjang langkahnya.
@@ -372,7 +387,7 @@ export class Symbiote {
         if (this.act?.swing) return this._hang(dt);
         const free = !this.grab && !this.sleeping && this.flinch <= 0 && this.rage <= 0;
         const settled = this.lair && this.mode !== 'roam' && !this.food && this.fear <= 0;
-        let goal = null, top = 0;
+        let goal = null, top = 0, drift = settled ? this.lair : null;
         this.quick = !!this.food || this.fear > 0;
         if (free) {
             if (this.fear > 0) { goal = [core.x + this.away[0] * 150, core.y + this.away[1] * 150]; top = 330; }
@@ -381,7 +396,8 @@ export class Symbiote {
             else if (!this.food && this._aside(world.bounds)) { // tulisan pengguna didahulukan: menyingkir, lalu menunggu di sana
                 if (this.act) this._leave(2);
                 const [x, y, line] = this.dodge, tight = this.under ? Math.max(0, 1.7 * CLEAR - (core.y - line) * this.under) : 0; // terlalu dekat ke barisnya: menjauh dulu, baru menyamping
-                if (tight || Math.hypot(x - core.x, y - core.y) > 45) { goal = [x, clamp(y + tight * this.under, world.bounds.y + 24, world.bounds.y + world.bounds.height - 24)]; top = 190; }
+                if (!tight && Math.hypot(x - core.x, y - core.y) < 150) drift = this.dodge; // sudah dekat: bergeser halus bersama tulisannya, tidak berputar-putar
+                else { goal = [x, clamp(y + tight * this.under, world.bounds.y + 24, world.bounds.y + world.bounds.height - 24)]; top = 190; }
             }
             else if (this.act) { const q = this.act.step(dt, this); this.pause = 0; if (this.act.swing) return this._hang(dt); if (q) { goal = q; top = q[2]; } }
             else {
@@ -433,8 +449,8 @@ export class Symbiote {
         if (Math.hypot(nx - trail[1].x, ny - trail[1].y) > 5) trail.unshift({x: nx, y: ny});
         if (trail.length > 70) trail.length = 70;
         this.phase += moved * TAU / this.wave;
-        if (settled && !goal) { // bergeser halus ke tengah sarang
-            const dx = this.lair[0] - core.x, dy = this.lair[1] - core.y, d = Math.hypot(dx, dy) || 1, k = Math.min((this.mode === 'weave' ? 75 : 40) * dt, d * dt * (this.mode === 'weave' ? 3 : 2)) / d;
+        if (drift && !goal) { // bergeser halus ke tengah sarang, atau ke tengah tulisan yang sedang diketik
+            const dx = drift[0] - core.x, dy = drift[1] - core.y, d = Math.hypot(dx, dy) || 1, k = Math.min((this.mode === 'weave' || !settled ? 75 : 40) * dt, d * dt * (this.mode === 'weave' ? 3 : 2)) / d;
             for (const p of trail) { p.x += dx * k; p.y += dy * k; }
         }
         // Letak keenam ruas di sepanjang jalur.
@@ -530,7 +546,7 @@ export class Symbiote {
         }
         if (this.grab) {
             const p = spine[this.grab.node];
-            p.vx += ((this.grab.x - p.x) * 16 - p.vx) * .5; p.vy += ((this.grab.y - p.y) * 16 - p.vy) * .5;
+            const [lx, ly] = this.grab.lean; p.vx += ((this.grab.x + lx - p.x) * 16 - p.vx) * .5; p.vy += ((this.grab.y + ly - p.y) * 16 - p.vy) * .5;
         }
         const b = world.bounds;
         spine.forEach((p, i) => {

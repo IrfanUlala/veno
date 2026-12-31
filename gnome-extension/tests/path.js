@@ -1,7 +1,7 @@
 // Jalankan: gjs -m gnome-extension/tests/path.js
 import System from 'system';
 import {route, signAt} from '../symbiote@venoslime/path.js';
-import {Reach, press, vineAt} from '../preview/reach.js';
+import {Reach, press, vineAt, crossed} from '../preview/reach.js';
 import {Symbiote} from '../preview/symbiote.js';
 import {Mass} from '../preview/mass.js';
 import {draw} from '../preview/mass-draw.js';
@@ -67,7 +67,7 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
     ok(press(0) === 0 && press(.055) === 1 && press(1) === 0, 'jari turun lalu naik');
 
     // Pengguna yang mengetik: Veno datang, ikut mengetuk, dan usil, tetapi tidak satu piksel pun menimpa tulisannya.
-    const tricks = new Set(); let inked = 0, frames = 0, stuck = 0, runs = 0, met = 0, slowest = 0;
+    const tricks = new Set(); let inked = 0, frames = 0, stuck = 0, runs = 0, away = 0, arms = 0, pairs = 0, cross = 0, over = 0, met = 0, slowest = 0;
     for (let k = 1; k <= 16; k++) {
         const rand = seeded(k * 977), text = {x: 300 + 500 * rand(), y: k % 4 === 0 ? 700 : 120 + 560 * rand(), w: 30, h: 18}, bounds = {x: 0, y: 32, width: 1366, height: 736};
         const v = new Symbiote(k % 2 ? text.x + 40 : 1366 * rand(), k % 2 ? clamp(text.y + 10, 80, 720) : 80 + 640 * rand(), rand), e = new Reach(rand), m = new Mass(v, rand); v.left = 60; v.next = 1; v.curious = true;
@@ -76,6 +76,8 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
             if (i % 5 === 0) { text.w = Math.min(330, text.w + 5); v.type(text.x + text.w, text.y, text.x); e.typed({...text}, v.spine[3]); if (e.trick) tricks.add(e.trick); }
             v.step(.04, {pointer: [-999, -999], rects: [{id: 1, x: 250, y: 90, width: 800, height: 640}], bounds}); e.step(.04, v); m.step(.04, e.drawn);
             if (first === Infinity && e.arms.some(q => q.tag === 'under' && q.phase === 'hold')) first = i * .04;
+            for (const q of e.arms) if (q.phase === 'hold' && q.p) { const c = v.spine[2], end = q.p.at(-1), x = end.x - c.x, y = end.y - c.y; arms++; { let l = 0, on = 0; for (let j = 1; j < q.p.length; j++) { const o = q.p[j], w = Math.hypot(o.x - q.p[j - 1].x, o.y - q.p[j - 1].y); l += w; if (l > 30 && v.spine.some(p => Math.hypot(p.x - o.x, p.y - o.y) < 18)) on += w; } if (on > 12) over++; } if ((q.p[0].x - c.x) * x + (q.p[0].y - c.y) * y < -8 * Math.hypot(x, y)) away++; }
+            { const a = e.arms.filter(q => q.p && q.phase === 'hold').map(q => [[q.p[0].x, q.p[0].y], [q.p.at(-1).x, q.p.at(-1).y]]); if (a.length > 1) { pairs++; if (crossed(...a[0], ...a[1]) && Math.hypot(a[0][1][0] - a[1][1][0], a[0][1][1] - a[1][1][1]) > 45) cross++; } }
             if (i > 150) { runs++; if (v.spine.some(p => p.x > text.x - 20 && p.x < text.x + text.w + 20 && Math.abs(p.y - text.y - 9) < 45)) stuck++; }
             if (i > 150 && i % 9 === 0) { // tulisannya sendiri, dari huruf pertama sampai kursornya
                 const o = draw(m, e, bounds); let ink = 0; frames++;
@@ -86,6 +88,7 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
         if (first < Infinity) met++; slowest = Math.max(slowest, first);
     }
     ok(met === 16, `ia selalu ikut mengetik (${met} dari 16, paling lambat ${slowest.toFixed(1)} dtk)`); ok(tricks.size === 4, `semua keusilannya muncul (${[...tricks]})`);
+    ok(away < .03 * arms, `tentakelnya tidak melintang di atas badannya (${away} dari ${arms})`); ok(cross < .15 * pairs, `kedua tentakelnya tidak bersilang (${cross} dari ${pairs})`); ok(over < .05 * arms, `tentakelnya tidak menimpa badannya (${over} dari ${arms})`); if (ARGV[0]) print('menimpa', over, 'melintang', away, arms, 'bersilang', cross, pairs);
     ok(!inked, `tulisannya tidak pernah tertutup (${inked} dari ${frames} gambar)`); ok(stuck < .01 * runs, `badannya tidak menutupi tulisan yang sedang diketik (${stuck} dari ${runs})`);
     print(`mengetik: tentakelnya ikut paling lambat ${slowest.toFixed(1)} dtk, ${frames} gambar diperiksa`);
 
@@ -94,6 +97,16 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
     let shown = 0, first = 0, top = 0, w = 300, drop = 0, last = 0;
     for (let i = 0; i < 700 && lid(); i++) { if (i % 12 === 0) { c.tease = 99; c.typed({...line, w: w += 2}); } run(c, .015); const o = lid()?.open ?? 0; if (o > 0) shown += .016; if (o > 0 && o < 1 && !top) first += .016; if (o === 1) top = 1; drop = Math.max(drop, last - o); last = o; }
     ok(top && shown > 3 && shown < 9, `bertahan cukup lama (${shown.toFixed(1)} dtk)`); ok(first > .8, `merambat, tidak muncul seketika (${first.toFixed(1)} dtk)`); ok(drop < .1, 'surut bertahap'); ok(!lid(), 'akhirnya pergi');
+
+    // Kerumunannya terpusat pada tulisannya: menempel di tengah, lalu sama jauh ke kiri dan ke kanan, di atas dan di bawah.
+    for (let k = 1; k <= 8; k++) {
+        const e = new Reach(seeded(k * 53)), side = k % 2 ? 1 : -1, wide = 120 + 40 * k; let q; e.tease = 99; e.typed({...line, w: wide}); run(e, 1); e.cover(side);
+        for (let i = 0; i < 400 && !((q = e.arms.find(a => a.tag === 'cover'))?.open === 1 && q.hold < 1.6); i++) run(e, .015);
+        const mid = line.x + wide / 2, y = line.y + line.h / 2, all = q.web.flatMap(s => Array.from({length: Math.floor(s.len / 6)}, (_, i) => vineAt(q, s, i * 6, 0))), xs = all.map(p => p[0]), far = all.filter(p => (p[1] - y) * side < 0).length / all.length;
+        const off = xs.reduce((a, x) => a + x, 0) / xs.length - mid;
+        ok(Math.abs(q.aim[0] - mid) < 2, `menempel di tengah tulisan ${k} (${(q.aim[0] - mid).toFixed(0)} px)`); ok(Math.abs(off) < .12 * wide, `kerumunannya terpusat ${k} (${off.toFixed(0)} dari ${wide} px)`);
+        ok(Math.min(...xs) < line.x && Math.max(...xs) > line.x + wide, `sampai ke kedua ujungnya ${k}`); ok(far > .2 && far < .55, `kedua sisi barisnya terisi ${k} (${(100 * far).toFixed(0)}% di seberang)`);
+    }
 
     // Yang sudah menempel tidak bergeser saat tulisannya bertambah; sulurnyalah yang memanjang mengejar ujungnya.
     for (let k = 1; k <= 12; k++) {
@@ -104,7 +117,7 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
             run(e, .015); const q = lid(); if (!q || q.phase !== 'hold') continue;
             foot ??= [...q.aim]; slid = Math.max(slid, near(foot, q.aim));
             for (const s of q.web) {
-                if (s.len > 30) { const at = vineAt(q, s, 25, 0), was = old.get(s); if (was) slid = Math.max(slid, near(was, at)); else old.set(s, at); }
+                if (s.len > 30) { const at = vineAt(q, s, 25, 0), was = old.get(s); if (was) slid = Math.max(slid, near(was, at)); else if (at[0] < line.x + w) old.set(s, at); } // yang masih melingkari ujung tulisan ikut maju bersamanya
                 if (s.base && s.len > 4 && s.base.len < s.off - 1) loose++;
                 jump = Math.max(jump, Math.abs(s.len - (s.last ?? s.len))); s.last = s.len;
             }

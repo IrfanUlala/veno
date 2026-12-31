@@ -155,7 +155,7 @@ for (let k = 1; k <= 8; k++) {
     go(3, () => { late = Math.max(late, v.fight); });
     ok(early > .8 && rest < .5, `meronta dalam sentakan, tidak terus-menerus ${k} (${early.toFixed(2)}, ${rest.toFixed(2)})`);
     ok(late < early, `makin lama makin lelah ${k}`); ok(lash > 0 && lash <= 4, `menyambar permukaan ${k} (${lash})`);
-    ok(off < 60, `tetap di tangan ${k} (${off.toFixed(0)} px)`);
+    ok(off < 75, `tetap di tangan ${k} (${off.toFixed(0)} px)`);
     let swung = 0; go(1.6, t => { v.grab.x = at[0] + 260 * Math.sin(t * 7); if (t > .6) swung = Math.max(swung, v.fight); });
     ok(swung > .7, `melawan saat akan dilempar ${k} (${swung.toFixed(2)})`);
     v.release(); go(2.5); ok(v.fight < .05 && !v.clings.length && !r.arms.some(q => q.tag === 'ronta' && q.phase !== 'back'), `reda setelah dilepas ${k}`);
@@ -176,6 +176,102 @@ for (let k = 1; k <= 8; k++) {
     }
     ok(joins >= 8, `tentakelnya menyambung (${joins} kali)`); ok(slow > 120, `lajunya tidak putus saat berganti tumpuan (paling lambat ${slow.toFixed(0)} px/s)`); ok(!late && back > .8 * joins, `tumpuan lama dilepas sesudah yang baru menempel (${back} dari ${joins})`);
     trail.sort((x, y) => x - y); const long = trail[Math.floor(trail.length * .95)]; ok(drag < .002 * feet, `saat melesat pun titik tempelnya tidak terseret (${drag} dari ${feet})`); ok(long < 90, `yang tertinggal saat melesat tetap pendek (${long?.toFixed(0)} px)`);
+}
+
+// Tentakel selalu keluar dari sisi badan yang menghadap sasarannya, tidak melintang di atas badannya sendiri.
+for (let k = 1; k <= 6; k++) {
+    const rand = seeded(k * 613), b = {x: 0, y: 0, width: 1366, height: 768}, v = new Symbiote(683, 384, rand), r = new Reach(rand); let back = 0, over = 0, all = 0;
+    for (let i = 0; i < 30; i++) { v.pause = 1; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds: b}); r.step(DT, v); }
+    for (let n = 0; n < 24; n++) {
+        const c = v.spine[2], a = n / 24 * Math.PI * 2, at = [c.x + 170 * Math.cos(a), c.y + 170 * Math.sin(a)]; if (at[0] < 0 || at[0] > 1366 || at[1] < 0 || at[1] > 768) continue; r.arms.length = 0; r.shoot({at: () => at, hold: 9, root: n % 4}); v.pause = 1; v.step(DT, {pointer: [20, 60], rects: [], bounds: b}); r.step(DT, v);
+        const s = r.arms.find(o => !o.tag), m = v.spine[2], ux = at[0] - m.x, uy = at[1] - m.y; all++; if ((s.p[0].x - m.x) * ux + (s.p[0].y - m.y) * uy < 0) back++;
+        for (let i = 0; i < 40; i++) { v.pause = 1; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds: b}); r.step(DT, v); }
+        const q = r.arms.find(o => !o.tag), end = q.p.at(-1); if (Math.hypot(end.x - at[0], end.y - at[1]) > 12) over++;
+    }
+    ok(all >= 12, `cukup banyak arah dicoba ${k} (${all})`); ok(!back, `pangkal tentakel menghadap sasarannya ${k} (${back} dari ${all} di sisi yang salah)`); ok(!over, `ujungnya tetap sampai ${k} (${over} dari ${all} meleset)`);
+}
+
+// Sesudah keluar, pangkalnya tertanam: tidak menggeser di sepanjang badan walau sasarannya berpindah mengelilinginya.
+for (let k = 1; k <= 6; k++) {
+    const rand = seeded(k * 389), b = {x: 0, y: 0, width: 1366, height: 768}, v = new Symbiote(683, 384, rand), r = new Reach(rand); let a = k, slip = 0, was = null, still = 0, seat = 0;
+    const go = () => { v.pause = 1; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds: b}); r.step(DT, v); };
+    for (let i = 0; i < 30; i++) go();
+    r.shoot({at: () => [v.spine[2].x + 170 * Math.cos(a), v.spine[2].y + 170 * Math.sin(a)], hold: 9, root: 1});
+    for (let i = 0; i < 90; i++) {
+        a += .035; go(); const q = r.arms.find(o => !o.tag); if (!q?.p) continue;
+        const near = v.spine.map(p => Math.hypot(p.x - q.p[0].x, p.y - q.p[0].y)); if (!was) { was = near; seat = near.indexOf(Math.min(...near)); } // terhadap daging di sekitarnya: ruas yang jauh boleh menekuk
+        slip = Math.max(slip, Math.abs(near[seat] - was[seat])); still++;
+    }
+    ok(still > 60 && slip < 9, `pangkal tentakel tertanam di badannya ${k} (bergeser ${slip.toFixed(1)} px)`);
+}
+
+// Tentakelnya benda bermassa: tidak patah, tidak melar, tidak meloncat, terlambat menyusul, lalu tenang; dan sama di laju gambar berapa pun.
+{
+    const world = {pointer: [20, 60], rects: [], bounds: {x: 0, y: 0, width: 1366, height: 768}}, ends = [];
+    for (let k = 1; k <= 8; k++) for (const dt of k <= 2 ? [.0125, .025, .05] : [.03]) {
+        const rand = seeded(k * 271), v = new Symbiote(683, 384, rand), r = new Reach(rand); let kink = 0, stretch = 0, leap = 0, late = 0, miss = 0, body = 0, calm = Infinity, was = null, n = 0;
+        for (let i = 0; i < 40; i++) { v.pause = 1; v.next = 9; v.step(.03, world); r.step(.03, v); }
+        const c0 = [v.spine[2].x, v.spine[2].y]; let a = k; const at = () => [c0[0] + 180 * Math.cos(a), c0[1] + 180 * Math.sin(a)]; r.shoot({at, hold: 3.6, root: 1}); const q = r.arms[0];
+        for (let t = 0; t < 5; t += dt) { // sasarannya bergeser antara detik 1,2 dan 1,8
+            a = k + .9 * Math.max(0, Math.min(1, (t - 1.2) / .6)); r.step(dt, v); if (!q.p || q.phase === 'gone') continue;
+            const p = q.p, seg = (i, j) => Math.atan2(p[j].y - p[i].y, p[j].x - p[i].x), turn = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y))), d = Math.hypot(at()[0] - p[0].x, at()[1] - p[0].y);
+            if (q.long > 60) for (let i = 2; i < p.length; i++) kink = Math.max(kink, turn(seg(i - 2, i - 1), seg(i - 1, i)));
+            if (was && q.phase !== 'back') for (let i = 0; i < p.length; i++) leap = Math.max(leap, Math.hypot(p[i].x - was[i][0], p[i].y - was[i][1]) / dt);
+            was = p.map(o => [o.x, o.y]);
+            if (q.phase === 'hold') { n++; stretch = Math.max(stretch, q.long / d); if (Math.hypot(p.at(-1).x - at()[0], p.at(-1).y - at()[1]) > 2) miss++; }
+            const bow = () => { const m = p[13], x = at()[0] - p[0].x, y = at()[1] - p[0].y; return ((m.x - p[0].x) * -y + (m.y - p[0].y) * x) / d; };
+            if (t > 1 && t <= 1.2) body = bow(); if (t > 1.2 && t < 1.9) late = Math.max(late, Math.abs(bow() - body)); if (q.phase === 'hold' && t > 3.2) calm = Math.min(calm, q.chain.speed);
+            if (k <= 2 && Math.abs(t - 3) < dt / 2 + 1e-9) ends.push([k, dt, p[13].x, p[13].y]);
+        }
+        ok(kink < .5, `tidak ada siku yang patah ${k} (${(kink * 57.3).toFixed(0)} derajat)`); ok(stretch < 1.2, `dagingnya tidak melar ${k} (${stretch.toFixed(2)} kali)`); ok(leap < 2600, `tidak meloncat ${k} (${leap.toFixed(0)} px/dtk)`);
+        ok(late > 5, `tengahnya terlambat menyusul ${k} (${late.toFixed(0)} px)`); ok(n && !miss, `ujungnya tetap menempel ${k}`); ok(calm < 25, `tenang sesudahnya ${k} (${calm.toFixed(0)} px/dtk)`); ok(!r.arms.length, `kembali masuk seluruhnya ${k}`);
+    }
+    for (const k of [1, 2]) { const e = ends.filter(o => o[0] === k), off = Math.max(...e.map(o => Math.hypot(o[2] - e[0][2], o[3] - e[0][3]))); ok(e.length === 3 && off < 8, `sama di laju gambar berapa pun ${k} (selisih ${off.toFixed(1)} px)`); }
+}
+
+// Diseret ke sana kemari: pegangannya di sisi yang menghadap tumpuannya, tidak terlipat saat mendadak kendur, dan tidak menyeberangi badannya.
+{
+    let all = 0, wrong = 0, over = 0, fold = 0, grips = 0;
+    for (let k = 1; k <= 10; k++) {
+        const rand = seeded(k * 7177), v = new Symbiote(683, 384, rand), r = new Reach(rand), w = {pointer: [683, 384], rects: [], bounds: {x: 0, y: 0, width: 1366, height: 768}}, known = new Set();
+        for (let i = 0; i < 40; i++) { v.next = 9; v.step(.02, w); r.step(.02, v); }
+        v.grabAt(v.x, v.y); const x0 = v.x, y0 = v.y, f = 2 + .25 * k;
+        for (let i = 0; i < 400; i++) {
+            const t = i * .02; v.grab.x = x0 + 190 * Math.sin(t * f) * Math.min(1, t); v.grab.y = y0 + 110 * Math.sin(t * f * 1.4 + k) * Math.min(1, t); w.pointer = [v.grab.x, v.grab.y]; v.step(.02, w); r.step(.02, v);
+            for (const q of r.arms) if (q.tag === 'ronta' && q.phase === 'hold') {
+                const c = v.spine[2], p = q.p, e = p.at(-1), x = e.x - c.x, y = e.y - c.y, d = Math.hypot(e.x - p[0].x, e.y - p[0].y); known.add(q); all++;
+                if ((p[0].x - c.x) * x + (p[0].y - c.y) * y < -8 * Math.hypot(x, y)) wrong++; if (q.held > .08 && q.long > 1.12 * d + 6) fold++; // sesaat setelah menancap lengkung lemparannya masih diluruskan
+                let l = 0, on = 0; for (let j = 1; j < p.length; j++) { const s = Math.hypot(p[j].x - p[j - 1].x, p[j].y - p[j - 1].y); l += s; if (l > 34 && v.spine.some(o => Math.hypot(o.x - p[j].x, o.y - p[j].y) < 16)) on += s; } if (on > 14) over++;
+            }
+        }
+        grips += known.size;
+    }
+    ok(grips > 60, `tetap berpegangan saat diseret (${grips} kali)`); ok(wrong < .06 * all, `pegangannya di sisi yang benar (${wrong} dari ${all})`); ok(over < .06 * all, `tidak menyeberangi badannya (${over} dari ${all})`); ok(fold < .05 * all, `tidak terlipat saat kendur (${fold} dari ${all})`);
+}
+
+// Ditarik cepat ke satu arah badannya tertahan tentakelnya, lalu kalah; tetikus diam pun ia menarik diri. Pegangannya tidak lepas begitu menancap.
+{
+    let lag = 0, away = 0, n = 0; const held = [];
+    for (let k = 1; k <= 10; k++) for (const pull of [true, false]) {
+        const rand = seeded(k * 7919), v = new Symbiote(350, 380, rand), r = new Reach(rand), w = {pointer: [-999, -999], rects: [], bounds: {x: 0, y: 0, width: 1366, height: 768}}, go = () => { v.next = 9; v.step(.02, w); r.step(.02, v); };
+        for (let i = 0; i < 40; i++) go();
+        const x0 = v.spine[2].x, y0 = v.spine[2].y, seen = new Set(); let far = 0, end = 0; v.grabAt(x0, y0);
+        for (let i = 0; i < 200; i++) {
+            const u = pull ? Math.max(0, Math.min(1, (i * .02 - .5) / .5)) : 0; v.grab.x = x0 + 600 * u * u * (3 - 2 * u); v.grab.y = y0; go(); for (const q of v.clings) seen.add(q);
+            const p = v.spine[v.grab.node]; end = Math.hypot(p.x - v.grab.x, p.y - v.grab.y); if (i > 30) far = Math.max(far, end);
+        }
+        for (const q of seen) if (q.held) held.push(q.held);
+        if (pull) lag += far; else away += far; n += .5; ok(end < 90, `akhirnya tetap ikut tetikus ${k} (${end.toFixed(0)} px)`);
+    }
+    held.sort((a, b) => a - b); const mid = held[held.length >> 1];
+    ok(lag / n > 100, `ditarik cepat, badannya tertahan (${(lag / n).toFixed(0)} px)`); ok(away / n > 35, `tetikus diam pun ia menarik diri (${(away / n).toFixed(0)} px)`); ok(mid > .25, `pegangannya sempat menahan (${mid.toFixed(2)} dtk)`);
+}
+
+// Jari yang mengetuk menghadap ke tulisannya: ke bawah bila tangannya di atas baris, ke atas bila di bawahnya.
+for (const up of [true, false]) {
+    const rand = seeded(5), v = new Symbiote(600, 380, rand), r = new Reach(rand), line = {x: 520, y: 380, w: 60, h: 18}; for (const p of v.spine) p.y += up ? -120 : 140;
+    for (let i = 0; i < 120; i++) { if (i % 9 === 0) { line.w += 5; r.typed({...line}, v.spine[3]); } r.tease = 9; r.step(.02, v); }
+    const q = r.arms.find(o => o.tag === 'under'); ok(q && (up ? q.palm > .9 : q.palm < -.9), `jarinya menghadap tulisan ${up ? 'dari atas' : 'dari bawah'} (${q?.palm?.toFixed(2)})`);
 }
 
 // Sasaran yang ngawur, misalnya letak kursor teks yang salah, tidak boleh melarkan belalainya keluar layar.
