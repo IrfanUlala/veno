@@ -186,8 +186,10 @@ export default class SymbioteExtension extends Extension {
         if (!this._grab) this._ctrl(x, y, mods);
         const now = GLib.get_monotonic_time() / 1000;
         if (this._bubble.visible && !this._signed && now > this._mute) this._bubble.hide();
-        const rest = s?.sleeping ? 200 : 40, gap = this._queue.length || !s?.calm ? (s?.battery ? 60 : 40) : s.sleeping ? 200 : 120;
-        if (now < this._due - 4 || !this._host.ready) return rest;
+        // Lajunya tetap selama ia terjaga: berganti-ganti laju terlihat seperti tersendat. Hanya saat tidur ia digambar lebih jarang.
+        const slow = !!s?.calm && s.sleeping && !this._queue.length, gap = slow ? (s.battery ? 200 : 80) : s?.battery ? 60 : 40, rest = slow ? 80 : 40;
+        if (!this._host.ready) return 8; // gambarnya hampir selesai: ditengok lagi sebentar, bukan dilewati satu putaran penuh
+        if (now < this._due - 4) return Math.max(4, Math.min(rest, this._due - now));
         this._due = now + gap;
         const q = {dt: this._last ? Math.min(.2, (now - this._last) / 1000) : .04, p: [x / this._size, y / this._size]};
         if (this._hand) q.h = this._hand().map(v => v / this._size); // letak kursor sesaat lagi, supaya ujung tentakelnya tidak tertinggal

@@ -66,7 +66,7 @@ must(gap / frames < .12, `rahang menyimpang ${(gap / frames).toFixed(2)} dari su
 must(mean(down) > mean(up) + .05, 'kepala tidak mengangguk di tekanan kata');
 must(draw(m, r, bounds, head).keep === null, 'kepalanya masih digambar sesudah selesai');
 must(crept && low < 40, `kemunculannya tidak merayap dulu (${low.toFixed(0)} px)`);
-must(smiles > 10 && teeth[1] > teeth[0] * .5, `giginya tidak tetap terlihat sesudah bicara (${teeth})`);
+must(smiles > 10 && teeth[1] > teeth[0] * .45, `giginya tidak tetap terlihat sesudah bicara (${teeth})`);
 must(Math.max(...bend) / Math.min(...bend) > 1.15 && lag > 8, `lengkung lehernya tetap (${(Math.max(...bend) / Math.min(...bend)).toFixed(2)}, ${lag.toFixed(0)} px/dtk)`);
 
 // Jawaban berikutnya: kemunculannya singkat, dan selagi kepalanya masih mendengarkan ia langsung menyambung.

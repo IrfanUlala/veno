@@ -6,8 +6,20 @@ const LEAN = 62;   // sedekat ini dengan batas layar berarti bersandar
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // arah keluar sisi atas, kanan, bawah, kiri
 const inside = (r, x, y) => x > r.x && y > r.y && x < r.x + r.width && y < r.y + r.height;
 
+// Celah sempit di antara dua kotak yang bersebelahan. axis: arah melintangnya; mid dan half: tengah dan setengah lebarnya; lo dan hi: ujung-ujungnya.
+export function gaps(rects) {
+    const all = [];
+    for (const a of rects) for (const c of rects) for (const [x, y, w, h] of [['x', 'y', 'width', 'height'], ['y', 'x', 'height', 'width']]) {
+        const from = a[x] + a[w], gap = c[x] - from, lo = Math.max(a[y], c[y]), hi = Math.min(a[y] + a[h], c[y] + c[h]), mid = from + gap / 2, at = (lo + hi) / 2;
+        if (a === c || gap < 14 || gap > 90 || hi - lo < 110) continue;
+        if (rects.some(r => r !== a && r !== c && r[x] < mid && r[x] + r[w] > mid && r[y] < at && r[y] + r[h] > at)) continue; // ada jendela lain di celahnya
+        all.push({key: `${a.id}|${c.id}|${x}`, axis: x, mid, half: gap / 2, lo, hi});
+    }
+    return all;
+}
+
 export class Touch {
-    constructor(rand = Math.random) { Object.assign(this, {rand, lips: new Map(), wall: null, climb: 0, wait: 0, pat: 0, crossed: 0, leaned: 0}); }
+    constructor(rand = Math.random) { Object.assign(this, {rand, slot: null, lips: new Map(), wall: null, climb: 0, wait: 0, pat: 0, crossed: 0, leaned: 0}); }
 
     // Tepi jendela menahan sebentar saat kepalanya memanjat.
     get drag() { return 1 - .45 * this.climb; }
@@ -18,9 +30,26 @@ export class Touch {
         for (const l of this.lips.values()) {
             const d = (x - l.x) * l.nx + (y - l.y) * l.ny, a = d / 13, b = (Math.abs(d) - 29) / 13;
             w *= 1 + l.k * (.13 * Math.exp(-b * b) - .27 * Math.exp(-a * a));
-            if (l.tight) w *= 1 - .52 * l.k * Math.exp(-((d / 30) ** 2)); // terjepit di celah antarjendela
         }
         return Math.max(.42, w);
+    }
+
+    // Celah yang sedang dilaluinya. Hanya bila ia menyusurinya, bukan sekadar menyeberang dari satu jendela ke jendela lain.
+    _slot(dt, v, rects, busy) {
+        const across = p => p[this.near.axis], along = p => p[this.near.axis === 'x' ? 'y' : 'x'], c = v.spine[2], path = v.slit?.path[0]; let now = null;
+        if (!busy && !v.adrift) for (const g of gaps(rects)) {
+            this.near = g; const held = this.slot?.key === g.key, mine = path && Math.abs(path[g.axis === 'x' ? 0 : 1] - g.mid) < 3, off = Math.abs(across(c) - g.mid), way = Math.abs(g.axis === 'x' ? Math.sin(v.heading) : Math.cos(v.heading));
+            const at = v.spine.some(p => along(p) > g.lo - 34 && along(p) < g.hi + 34); if (at && (held ? off < g.half + 50 : mine ? off < g.half + 40 : off < g.half + 6 && way > .85 && v.pace > 16)) { now = g; break; }
+        }
+        const old = this.slot; if (now) this.slot = {...now, k: old?.key === now.key ? old.k : 0}; if (!this.slot) return;
+        this.slot.k += ((now ? 1 : 0) - this.slot.k) * (1 - Math.exp(-dt * (now ? 5 : 3.5))); if (!now && this.slot.k < .02) this.slot = null;
+    }
+    // Titik badan di dalam celah: makin dekat ke dindingnya makin rapat, tidak pernah melewatinya. Di mulut celahnya melebar seperti corong. hard: ujung serat, yang menempel tepat di dindingnya.
+    fit(x, y, hard = false) {
+        const {axis, mid, half, lo, hi, k} = this.slot, flip = axis === 'y', d = (flip ? y : x) - mid, a = flip ? x : y, out = Math.max(lo - a, a - hi, 0), room = half - 1 + 1.15 * out, e = Math.abs(d), free = room * .5;
+        if (out > 90 || e <= (hard ? room : free)) return [x, y];
+        const to = mid + Math.sign(d) * (hard ? room : room - (room - free) * Math.exp((free - e) / (room - free))), was = mid + d, at = was + (to - was) * k;
+        return flip ? [x, at] : [at, y];
     }
 
     step(dt, v, world) {
@@ -43,10 +72,8 @@ export class Touch {
                 if (walking && was && now && was !== now && this.wait <= 0 && l.want === 1) this._over(v, l, r);
             });
         });
-        // Dua tepi yang berhadapan di kedua sisi badan adalah celah: badannya memipih supaya muat.
-        const near = [...this.lips.values()];
-        for (const l of near) l.tight = near.some(o => o !== l && o.nx === -l.nx && o.ny === -l.ny && (o.x - l.x) * l.nx + (o.y - l.y) * l.ny > 8 && (o.x - l.x) * l.nx + (o.y - l.y) * l.ny < 92 && (c.x - l.x) * l.nx + (c.y - l.y) * l.ny > -6 && (c.x - o.x) * o.nx + (c.y - o.y) * o.ny > -6);
-        for (const [key, l] of this.lips) { const to = seen.has(key) ? l.tight ? 1 : l.want : 0; l.k += (to - l.k) * (1 - Math.exp(-dt * 5)); if (!to && l.k < .02) this.lips.delete(key); }
+        this._slot(dt, v, rects.filter(r => r.width >= 60 && r.height >= 60), v.sleeping || !!v.grab || !!v.act?.attached || v.mode === 'nest');
+        for (const [key, l] of this.lips) { const to = seen.has(key) ? l.want : 0; l.k += (to - l.k) * (1 - Math.exp(-dt * 5)); if (!to && l.k < .02) this.lips.delete(key); }
         this._wall(v, b, c, hx, hy, busy, walking);
     }
 

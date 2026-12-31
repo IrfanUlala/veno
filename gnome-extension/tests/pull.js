@@ -140,8 +140,9 @@ ok(most < TRAIL && reach.at(-1) < 1.45 * TRAIL, `yang tertinggal di belakang mel
 {
     const rects = [{id: 1, x: 300, y: 150, width: 380, height: 450}, {id: 2, x: 722, y: 150, width: 380, height: 450}], gap = slits(rects, bounds)[0]; ok(gap && Math.abs(gap[0][0] - 701) < 1, 'celahnya ditemukan');
     ok(!slits([rects[0], {...rects[1], x: 900}], bounds).length, 'jarak yang lebar bukan celah');
-    const rand = seeded(91), v = new Symbiote(701, 90, rand), m = new Mass(v, rand); let thin = 99, wide = 0, through = false; v.slip(gap); const way = v.slit; // sesudah keluar ia boleh saja memilih kembali
-    for (let i = 0; i < 700 && v.slit === way; i++) { v.pause = 0; v.walk = v.next = v.left = 9; v.step(DT, {pointer: [20, 60], rects, bounds}); v.cast.length = 0; m.step(DT); const y = v.spine[2].y; if (y > 300 && y < 450) { thin = Math.min(thin, m.half(2.5)); through = true; } if (y < 130) wide = Math.max(wide, m.half(2.5)); }
+    const rand = seeded(91), v = new Symbiote(701, 90, rand), m = new Mass(v, rand); let thin = 99, wide = 0, fat = 0, through = false; v.slip(gap); const way = v.slit; // sesudah keluar ia boleh saja memilih kembali
+    for (let i = 0; i < 700 && v.slit === way; i++) { v.pause = 0; v.walk = v.next = v.left = 9; v.step(DT, {pointer: [20, 60], rects, bounds}); v.cast.length = 0; m.step(DT); const y = v.spine[2].y; if (y > 300 && y < 450) { const [p, q] = [m.at(2.5, 1), m.at(2.5, -1)]; thin = Math.min(thin, Math.hypot(p[0] - q[0], p[1] - q[1]) / 2); fat = Math.max(fat, ...m.clumps.map(c => c.grow > .3 ? Math.abs(c.x - 701) : 0), ...[0, 1, 2, 3, 4, 5].map(s => Math.max(...[-1, 1].map(w => Math.abs(m.at(s, w)[0] - 701))))); through = true; } if (y < 130) wide = Math.max(wide, m.half(2.5)); }
+    ok(fat < 24, `badan dan seratnya tetap di dalam celah selebar 42 px (paling jauh ${fat.toFixed(0)} px dari tengahnya)`);
     ok(through && v.slit !== way && thin < wide * .7, `menyelinap di celah (${wide.toFixed(0)} jadi ${thin.toFixed(0)} px)`);
 }
 

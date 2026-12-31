@@ -9,7 +9,7 @@ const PACE = {lesu: .62, capek: .7, ngantuk: .6, bosan: .75, sedih: .55, merajuk
 
 export class Gait {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, phase: 'diam', left: 0, rest: 0, long: 1, pull: 0, arc: 0, ahead: null, chain: false, swift: true, mull: .5, sniff: 3, beat: rand() * TAU, boost: 0, plan: false, side: 1, line: null, look: null, throws: 0, stops: 0});
+        Object.assign(this, {rand, phase: 'diam', left: 0, rest: 0, long: 1, pull: 0, arc: 0, ahead: null, chain: false, swift: true, mull: .5, sniff: 3, beat: rand() * TAU, boost: 0, plan: false, side: 1, line: null, look: null, throws: 0, stops: 0, glide: 0});
     }
 
     // swift: boleh melesat dengan belalai.
@@ -18,10 +18,11 @@ export class Gait {
     get slinging() { return this.phase === 'lontar' || this.phase === 'tarik'; }
 
     // Dikagetkan, diseret, atau tertidur: niatnya buyar, belalainya dilepas.
-    drop() { this.line = this.ahead = null; this.look = null; this.phase = 'diam'; this.boost = 0; }
+    drop() { this.line = this.ahead = null; this.look = null; this.phase = 'diam'; this.boost = this.glide = 0; }
 
     // Panjang badan adalah pegas: menghimpun lalu melar melewati ukurannya, dan reda sendiri.
     _spring(dt, want) {
+        this.glide = Math.max(0, this.glide - dt);
         this.pull += ((want - this.long) * 90 - this.pull * 9) * dt;
         this.long = clamp(this.long + this.pull * dt, .68, 1.38);
     }
@@ -40,7 +41,7 @@ export class Gait {
     step(dt, v, goal, top) {
         const {rand} = this, now = v.mood.now, lead = v.trail?.[0] ?? v.spine[0], d = Math.hypot(goal[0] - lead.x, goal[1] - lead.y);
         const hurry = v.fear > 0, keen = !!v.food || v.bond.play > 0;
-        const calm = v.quiet && !(v.curious && v.dodge) || hurry || v.mode === 'weave' || v.mode === 'eat' || v.mood.name === 'meregang' || !!v.act?.attached;
+        const calm = v.quiet && !(v.curious && v.dodge) || hurry || v.mode === 'weave' || v.mode === 'eat' || !!v.touch.slot || v.mood.name === 'meregang' || !!v.act?.attached;
         this.left -= dt; this.boost = Math.max(0, this.boost - dt);
         if (this.phase === 'diam') {
             if (hurry || d < 60 || this.rest < .35) this._go(0);
@@ -68,7 +69,7 @@ export class Gait {
             if (this.ahead?.hit && gone < 120) { this.line = this.ahead; this.ahead = null; this.left = 1.3; this.pull += 1.8; this.chain = this.throws % 4 > 0 || rand() < .5; const [nx, ny] = this.line.at; return [nx, ny, 400]; }
             if (gone > 62 && this.left > 0) return [x, y, clamp(150 + gone * 1.9 + (this.ahead ? 90 : 0), 0, 400)]; // makin dekat makin pelan: talinya mengendur
             if (this.ahead) { this.line = this.ahead; this.ahead = null; this.phase = this.line.hit ? 'tarik' : 'lontar'; this.left = 1.2; return [...this.line.at, 170]; } // belum menempel: badannya meluncur menyusulnya
-            this._go(0); this.pull -= 1.6;
+            this._go(0); this.pull -= 1.6; this.glide = .5; // ototnya masih menahan sampai akarnya mencengkeram, jadi ia tidak terpeleset jatuh
         }
         if (this.phase === 'intai') { // berhenti di tengah jalan: mengendus dan melihat sekeliling
             this._spring(dt, .92 * now.long);
@@ -83,7 +84,7 @@ export class Gait {
         this.look = null;
         // Mendorong lalu meluncur, tidak pernah dengan irama yang persis sama.
         const wave = Math.sin(v.t * 2.3 + this.beat) * .6 + Math.sin(v.t * 3.7 + this.beat * 2.1) * .4, kick = this.boost > 0 ? 1 : 0;
-        this._spring(dt, clamp((1 + .015 * wave + .08 * kick + .3 * clamp((v.pace - 60) / 140, 0, 1)) * now.long, .8, 1.34)); // makin cepat makin mencair: badannya memanjang dan menipis
+        this._spring(dt, clamp((1 + .015 * wave + .08 * kick + .3 * clamp((v.pace - 60) / 140, 0, 1)) * now.long * (v.touch.slot ? 1 + .34 * v.touch.slot.k * clamp(1.15 - v.touch.slot.half / 34, 0, 1) : 1), .8, 1.36)); // terjepit di celah ia memanjang; makin cepat makin mencair: badannya memanjang dan menipis
         if (!calm && !keen && d > 260 && (this.sniff -= dt) <= 0) {
             this.sniff = 4 + 5 * rand(); this.phase = 'intai'; this.left = .6 + .8 * rand(); this.stops++;
             const [px, py] = v.lastPointer, a = v.heading + (rand() < .5 ? -1 : 1) * (.9 + rand());
@@ -91,7 +92,7 @@ export class Gait {
             return [goal[0], goal[1], 0];
         }
         // Jalannya melengkung: menyamping saat masih jauh, lurus menjelang sampai.
-        const bow = hurry ? 0 : this.arc * clamp((d - 90) / 260, 0, 1), c = Math.cos(bow), s = Math.sin(bow), dx = goal[0] - lead.x, dy = goal[1] - lead.y;
+        const bow = hurry || v.touch.slot ? 0 : this.arc * clamp((d - 90) / 260, 0, 1), c = Math.cos(bow), s = Math.sin(bow), dx = goal[0] - lead.x, dy = goal[1] - lead.y;
         const push = hurry ? 1 : (1 + .1 * wave + .25 * kick) * (PACE[v.mood.name] ?? 1) * v.mood.pace;
         return [lead.x + dx * c - dy * s, lead.y + dx * s + dy * c, top * push];
     }

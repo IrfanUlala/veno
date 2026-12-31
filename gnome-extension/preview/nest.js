@@ -35,14 +35,14 @@ export class Nest {
         this.eaten = 0; // 0 utuh .. 1 habis tersedot
         Object.assign(this, {rand, t: 0, live: -9, news: [], mouth: [LAIR, LAIR], seen: 0, itch: 5});
         this.segs = this._weave(rand);
-        // gone: putus, age: sejak putus, q: panjang yang tampak, d: geseran kedua ujung (kini dan tujuan)
-        for (const s of this.segs) Object.assign(s, {gone: false, age: 0, lag: [0, 0], q: 1, d: [0, 0, 0, 0], to: [0, 0, 0, 0]});
-        this.torn = 0; this.quiet = 99; this.fall = 0; this.busy = false;
+        // gone: tidak lagi tersambung ke tepi layar, cut: putus di ruas ini, age: sejak itu, lag: tundaannya, q: panjang yang tampak saat ditambal
+        for (const s of this.segs) Object.assign(s, {gone: false, cut: false, age: 0, lag: 0, q: 1});
+        this.torn = 0; this.quiet = 99; this.fall = 0; this.busy = false; this.knots = null; this.film = 1; // knots: simpul-simpulnya, dihitung hanya selama sarangnya robek
     }
 
     // Ada yang bergerak, jadi gambarnya perlu diperbarui.
     get stirring() { return this.busy || this.t - this.live < REST + .1; }
-    get broken() { return this.torn > 0 || this.fall > 0 || this.busy; }
+    get broken() { return this.torn > 0 || this.fall > 0 || this.busy || !!this.knots; }
 
     place(b) {
         return spot(this.corner, b);
@@ -52,51 +52,84 @@ export class Nest {
     near(x, y, b) {
         const p = this.place(b), u = (x - p.x) * p.sx, v = (y - p.y) * p.sy;
         let best = Infinity;
-        for (const s of this.segs) if (!s.gone && s.at < this.grow) best = Math.min(best, Math.hypot((s.x0 + s.x1) / 2 - u, (s.y0 + s.y1) / 2 - v) - s.r0);
+        for (const s of this.segs) if (!s.gone && s.at < this.grow) { const [a, b] = this._mid(s); best = Math.min(best, Math.hypot(a - u, b - v) - s.r0); }
         return best;
     }
+
+    _mid(s) { const {a, b} = s; return this.knots ? [(a.x + b.x) / 2, (a.y + b.y) / 2] : [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2]; }
 
     // Gesekan dari satu titik layar ke titik lain memutus urat yang dilewatinya. Hasil: banyaknya yang putus.
     cut(xa, ya, xb, yb, b) {
         const p = this.place(b), ua = (xa - p.x) * p.sx, va = (ya - p.y) * p.sy, ub = (xb - p.x) * p.sx, vb = (yb - p.y) * p.sy;
         const dx = ub - ua, dy = vb - va, inv = 1 / (dx * dx + dy * dy + 1e-6), hits = [];
         const from = (u, v) => { const t = Math.max(0, Math.min(1, ((u - ua) * dx + (v - va) * dy) * inv)); return Math.hypot(u - ua - dx * t, v - va - dy * t); };
+        this._tie();
         for (const s of this.segs) {
             if (s.gone || s.at > this.grow) continue;
-            const u = (s.x0 + s.x1) / 2, v = (s.y0 + s.y1) / 2;
-            if (from(u, v) < 6 + Math.max(s.r0, s.r1) * .4) { s.gone = true; s.age = 0; hits.push([u, v]); }
+            const [u, v] = this._mid(s);
+            if (from(u, v) < 6 + Math.max(s.r0, s.r1) * .4) { s.gone = s.cut = true; s.age = 0; hits.push([u, v]); for (const [p, q] of [[s.a, s.b], [s.b, s.a]]) { if (p.pin) continue; const x = p.x - q.x, y = p.y - q.y, d = Math.hypot(x, y) || 1; p.ox -= x / d * 7; p.oy -= y / d * 7; } } // kedua ujungnya melecut menjauh seperti karet putus
         }
         if (!hits.length) return 0;
-        for (const s of this.segs) if (!s.gone) for (let e = 0; e < 2; e++) { // ujung yang baru putus mengerut menjauhi lukanya
-            const u = e ? s.x1 : s.x0, v = e ? s.y1 : s.y0;
-            for (const [hu, hv] of hits) {
-                const x = u - hu, y = v - hv, d = Math.hypot(x, y) || 1;
-                if (d < 34) { const f = 9 * (1 - d / 34) ** 2 / d; s.to[e * 2] += x * f; s.to[e * 2 + 1] += y * f; }
-            }
-            const l = Math.hypot(s.to[e * 2], s.to[e * 2 + 1]);
-            if (l > 14) { s.to[e * 2] *= 14 / l; s.to[e * 2 + 1] *= 14 / l; }
-        }
+        for (const k of this.knots) if (!k.pin) for (const [hu, hv] of hits) { const x = k.x - hu, y = k.y - hv, d = Math.hypot(x, y) || 1; if (d < 60) { const f = 1.6 * (1 - d / 60) ** 2 / d; k.ox -= x * f; k.oy -= y * f; } } // urat di sekitarnya ikut bergetar
         this._loosen();
         this.quiet = 0; this.busy = true;
         return hits.length;
     }
 
+    // Simpul yang dipakai bersama oleh urat, sambungan, dan akarnya: satu jaring yang saling menarik.
+    _tie() {
+        if (this.knots) return;
+        const at = new Map(), knot = (x, y) => { const key = `${Math.round(x * 4)},${Math.round(y * 4)}`; if (!at.has(key)) at.set(key, {hx: x, hy: y, x, y, ox: x, oy: y, pin: Math.min(x, y) < 7, all: 0, live: 0, free: false, lag: 0}); return at.get(key); };
+        for (const s of this.segs) { s.a = knot(s.x0, s.y0); s.b = knot(s.x1, s.y1); s.long = Math.hypot(s.x1 - s.x0, s.y1 - s.y0); s.a.all++; s.b.all++; }
+        this.knots = [...at.values()];
+    }
+    // Yang tidak lagi terbentang di antara dua tumpuan akan terkulai: ditelusuri dari tiap ujung yang putus.
+    _slack() {
+        const near = new Map(); for (const k of this.knots) { k.live = 0; k.free = false; near.set(k, []); }
+        for (const s of this.segs) if (!s.cut) { s.a.live++; s.b.live++; near.get(s.a).push(s); near.get(s.b).push(s); }
+        const queue = this.knots.filter(k => !k.pin && k.live < k.all && k.live < 2);
+        while (queue.length) { const k = queue.pop(); if (k.free) continue; k.free = true; for (const s of near.get(k)) { const o = s.a === k ? s.b : s.a; if (!o.free && !o.pin && --o.live < 2) queue.push(o); } }
+    }
+
     // Urat yang tidak lagi tersambung ke tepi layar ikut jatuh.
     _loosen() {
-        const key = (u, v) => `${Math.round(u * 4)},${Math.round(v * 4)}`, at = new Map(), queue = [];
+        const at = new Map(), queue = [];
         for (const s of this.segs) {
             s.held = false;
             if (s.gone) continue;
-            for (const k of [key(s.x0, s.y0), key(s.x1, s.y1)]) { if (!at.has(k)) at.set(k, []); at.get(k).push(s); }
-            if (Math.min(s.x0, s.y0, s.x1, s.y1) < 7) { s.held = true; queue.push(s); }
+            for (const k of [s.a, s.b]) { if (!at.has(k)) at.set(k, []); at.get(k).push(s); }
+            if (s.a.pin || s.b.pin) { s.held = true; queue.push(s); }
         }
-        while (queue.length) { const s = queue.pop(); for (const k of [key(s.x0, s.y0), key(s.x1, s.y1)]) for (const o of at.get(k)) if (!o.held) { o.held = true; queue.push(o); } }
+        while (queue.length) { const s = queue.pop(); for (const k of [s.a, s.b]) for (const o of at.get(k)) if (!o.held) { o.held = true; queue.push(o); } }
         let gone = 0, all = 0;
         for (const s of this.segs) {
             if (!s.gone && !s.held) { s.gone = true; s.age = 0; }
             if (s.at <= this.grow) { all++; if (s.gone) gone++; }
         }
-        this.torn = all ? gone / all : 0;
+        const mates = new Map(), seen = new Set(); for (const s of this.segs) if (s.gone && !s.cut) for (const k of [s.a, s.b]) { if (!mates.has(k)) mates.set(k, []); mates.get(k).push(s); }
+        for (const s of this.segs) if (s.gone && !s.cut && !seen.has(s)) { const part = [s]; seen.add(s); for (const q of part) for (const k of [q.a, q.b]) for (const o of mates.get(k)) if (!seen.has(o)) { seen.add(o); part.push(o); } if (part.length < 4) for (const q of part) q.lag = -.55; } // serpihan kecil segera mencair
+        this.torn = all ? gone / all : 0; this._slack();
+    }
+
+    // Satu langkah jaringnya: yang masih terbentang bergetar di tempatnya, yang putus menjuntai dan berayun, yang lepas jatuh lambat karena kental.
+    _swing(h) {
+        const down = this.corner & 2 ? -1 : 1, {knots, segs} = this; let most = 0;
+        for (const k of knots) {
+            if (this.fall > k.lag && !k.crust) { k.pin = false; k.free = true; }
+            if (k.pin) continue;
+            const loose = k.free, drag = loose ? .955 : .86, x = k.x, y = k.y;
+            k.x += (k.x - k.ox) * drag; k.y += (k.y - k.oy) * drag + (loose ? down * 620 * h * h : 0); k.ox = x; k.oy = y;
+            if (!loose) { k.x += (k.hx - k.x) * .1; k.y += (k.hy - k.y) * .1; }
+            if (k.x < 1) k.x = 1; if (k.y < 1) k.y = 1;
+        }
+        for (let r = 0; r < 7; r++) for (const s of segs) {
+            if (s.cut) continue;
+            const {a, b} = s, x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, want = s.long * s.q * (a.free || b.free ? .86 : 1), wa = a.pin ? 0 : 1, wb = b.pin ? 0 : 1; if (!(wa + wb)) continue;
+            const e = (d - want) / d / (wa + wb) * (d > want ? 1 : .3) * (.12 + .88 * s.q * s.q); a.x += x * e * wa; a.y += y * e * wa; b.x -= x * e * wb; b.y -= y * e * wb; // tali: menahan tarikan, mudah terlipat
+        }
+        for (const k of knots) if (!k.free && !k.pin) { const x = k.x - k.ox, y = k.y - k.oy, d = Math.hypot(x, y); if (d > 10) { k.x = k.ox + x * 10 / d; k.y = k.oy + y * 10 / d; } } // liat: pulangnya mengalir, tidak menyentak
+        for (const k of knots) most = Math.max(most, Math.abs(k.x - k.ox) + Math.abs(k.y - k.oy));
+        return most;
     }
 
     // Hasil: true selama masih ada yang tersisa. Yang runtuh jatuh dan mencair.
@@ -107,31 +140,36 @@ export class Nest {
         } }
         for (const c of this.cords) if (c.pull > 0 && !c.held) { c.pull = c.pull < .02 ? 0 : c.pull * Math.exp(-dt * 16); this.live = this.t; }
         if (!this.busy) return true;
-        this.busy = this.fall > 0;
         if (this.fall > 0) this.fall += dt;
+        this.busy = this.fall > 0; const whole = !(this.torn > 0) && !this.fall;
         for (const s of this.segs) {
-            if (s.gone) { if (s.age < 2) { s.age += dt; this.busy = true; } }
-            else if (s.q < 1) { s.q = Math.min(1, s.q + dt / .35); this.busy = true; }
-            for (let i = 0; i < 4; i++) { const g = s.to[i] - s.d[i]; if (Math.abs(g) > .05) { s.d[i] += g * (1 - Math.exp(-dt * 14)); this.busy = true; } }
+            if (s.gone) { if (s.age < 3) { s.age += dt; this.busy = true; } }
+            else if (s.q < 1) { s.q = Math.min(1, s.q + dt / .4); this.busy = true; }
         }
-        return this.fall < 2;
+        if (this.knots) { const n = Math.max(1, Math.round(dt / .02)); for (let i = 0; i < n; i++) if (this._swing(dt / n) > .04) this.busy = true; }
+        this.film = whole ? Math.min(1, this.film + dt / .8) : Math.max(0, this.film - dt / .3); if (this.film > 0 && this.film < 1) this.busy = true; // selaputnya menyusut begitu robek, dan merembes lagi sesudah utuh
+        if (whole && !this.busy) this.knots = null;
+        return this.fall < 2.6;
     }
 
-    collapse() { // yang jauh dari pojok lepas lebih dulu
-        // Tundaannya dihitung per ujung, bukan per ruas, supaya uratnya melar sebagai satu lendir dan tidak pecah.
-        const late = (u, v) => .75 * Math.max(0, 1 - Math.hypot(u, v) / 300) + .12 * Math.sin(u * .045) * Math.sin(v * .06 + 1);
-        for (const s of this.segs) if (!s.gone) { s.gone = true; s.age = 0; s.lag = [late(s.x0, s.y0), late(s.x1, s.y1)]; }
+    collapse() { // tumpuannya lepas satu per satu, mulai dari yang jauh dari pojok: jaringnya merosot sebagai satu tirai, lalu mencair
+        this._tie(); const late = (u, v) => .06 + .8 * Math.max(0, 1 - Math.hypot(u, v) / 260) + .06 * Math.sin(u * .045 + v * .06);
+        for (const c of this.cords) if (c.kind === 'crust') for (const s of c.segs) s.a.crust = s.b.crust = true; // keraknya meleleh di tempat
+        for (const k of this.knots) k.lag = late(k.hx, k.hy);
+        for (const s of this.segs) if (!s.cut) { s.gone = true; s.age = 0; s.lag = (s.a.lag + s.b.lag) / 2 + .1; }
         this.fall = .001; this.busy = true;
     }
 
-    // Menambal: urat yang putus tumbuh lagi, mulai dari pojok.
+    // Menambal: urat yang putus tumbuh lagi dari yang masih tersambung, mulai dari pojok, dan menarik jaringnya kembali ke tempatnya.
     mend(dt) {
         if (this.torn <= 0) return false;
-        this.fix = (this.fix ?? 0) + dt * 130;
-        const lost = this.segs.filter(s => s.gone && s.age > .7).sort((a, b) => a.at - b.at);
-        for (const s of lost.slice(0, Math.floor(this.fix))) { s.gone = false; s.q = 0; s.age = 0; }
-        this.fix %= 1; this.busy = true;
-        for (const s of this.segs) for (let i = 0; i < 4; i++) s.to[i] *= Math.exp(-dt * 2);
+        this._tie(); this.fix = (this.fix ?? 0) + dt * 130;
+        const lost = this.segs.filter(s => s.gone && s.age > .7).sort((a, b) => a.at - b.at), old = new Set(this.segs.filter(s => !s.gone).flatMap(s => [s.a, s.b]));
+        for (const s of lost.slice(0, Math.floor(this.fix))) {
+            for (const [k, o] of [[s.a, s.b], [s.b, s.a]]) if (!old.has(k)) { const at = k.pin ? null : old.has(o) || o.pin ? o : null; k.x = k.ox = at ? at.x : k.hx; k.y = k.oy = at ? at.y : k.hy; old.add(k); }
+            s.gone = s.cut = false; s.q = .02; s.age = s.lag = 0;
+        }
+        this.fix %= 1; this.busy = true; this._slack();
         this.torn = this.segs.filter(s => s.gone).length / this.segs.length;
         return true;
     }
@@ -198,8 +236,8 @@ export class Nest {
         const g = (this.grow - c.at) / c.span, e = this.eaten > c.eat ? (this.eaten - c.eat) / c.chew : 0;
         if (g <= 0 || e >= 1) return null;
         const n = c.pts.length - 1, t = this.t;
-        if (c.kind === 'web') { const k = smooth(g) * (1 - smooth(e)); return this.broken ? null : [c.pts.map((p, i) => [p[0], p[1], c.r[i] * k]).filter((p, i) => p[2] > .7 * c.r[i])]; } // butir yang mengecil dibuang, supaya tidak tertinggal sebagai bercak
-        if (this.broken) return this._pieces(c);
+        if (c.kind === 'web') { const k = smooth(g) * (1 - smooth(e)) * smooth(this.film); return k < .02 ? null : [c.pts.map((p, i) => [p[0], p[1], c.r[i] * k]).filter((p, i) => p[2] > .7 * c.r[i])]; } // butir yang mengecil dibuang, supaya tidak tertinggal sebagai bercak
+        if (this.knots) return this._pieces(c, 1 - smooth(e));
         if (c.kind === 'main') {
             const at = u => { const q = clamp(u, 0, 1) * n, k = Math.min(n - 1, Math.floor(q)), f = q - k, [a, b] = [c.pts[k], c.pts[k + 1]]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, c.r[k] + (c.r[k + 1] - c.r[k]) * f]; };
             const [A, B] = [c.pts[0], c.pts[n]], len = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
@@ -236,14 +274,25 @@ export class Nest {
         }
         return runs;
     }
-    // Sarang yang robek: potongan yang masih tersambung, dengan ujung yang mengerut.
-    _pieces(c) {
-        const runs = []; let run = null;
+    // Sarang yang robek. Ujung yang putus menggumpal, dan sesaat masih tersambung oleh benang lendir yang melar lalu putus; yang lepas menipis dan mencair sambil jatuh.
+    _pieces(c, left) {
+        const runs = [], down = this.corner & 2; let run = null;
         for (const s of c.segs) {
-            if (s.gone || s.at > this.grow) { run = null; continue; }
-            if (!run) runs.push(run = [[s.x0 + s.d[0], s.y0 + s.d[1], s.r0]]);
-            const [x, y] = run.at(-1); run.push([x + (s.x1 + s.d[2] - x) * s.q, y + (s.y1 + s.d[3] - y) * s.q, s.r0 + (s.r1 - s.r0) * s.q]);
-            if (s.q < 1) run = null;
+            const {a, b} = s, age = Math.max(0, s.age - s.lag), melt = left * (s.gone ? 1 - smooth((age - .45) / (c.kind === 'crust' ? 1.3 : 1.05)) : 1), end = down ? 1 : clamp((NEST - 6 - Math.max(a.y, b.y)) / 50, 0, 1);
+            if (s.at > this.grow || melt * end < .04) { run = null; continue; }
+            if (s.cut) {
+                run = null; const d = Math.hypot(b.x - a.x, b.y - a.y), k = 1 - Math.max(s.age / .55, (d - 16) / 62);
+                if (k > .05 && c.kind !== 'crust') runs.push(Array.from({length: 7}, (_, i) => { const u = i / 6; return [a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u + (down ? -1 : 1) * 10 * Math.sin(Math.PI * u) * Math.min(1, s.age * 5), (.5 + 1.8 * Math.abs(2 * u - 1) ** 2) * k * left]; }));
+                continue;
+            }
+            const bead = k => k.free && k.live < 2 && k.all > 1 ? 1.5 : 1, thick = (r, k) => (r * bead(k) + .3 * (bead(k) - 1)) * melt * end;
+            if (!run) { runs.push(run = [[a.x, a.y, thick(s.r0, a)]]); run.fall = s.gone && c.kind !== 'crust'; }
+            run.push([b.x, b.y, thick(s.r1, b)]);
+        }
+        for (const p of runs) if (p.fall) { // yang lepas adalah lendir, bukan batang: lekuknya melunak, kedua ujungnya meruncing, dan gumpalannya turun ke bawah
+            const n = p.length - 1, soft = p.map((q, i) => i && i < n ? [0, 1].map(k => (p[i - 1][k] + 2 * q[k] + p[i + 1][k]) / 4) : q), low = (p[n][1] - p[0][1]) * (down ? -1 : 1) > 0;
+            if (n === 1) { const [a, b] = p, r = Math.max(a[2], b[2]), at = u => a[0] + (b[0] - a[0]) * u, to = u => a[1] + (b[1] - a[1]) * u; p.splice(0, 2, ...[0, .35, .7, 1].map((u, i) => [at(u), to(u), r * (low ? [.15, .5, .95, .5] : [.5, .95, .5, .15])[i]])); continue; }
+            p.forEach((q, i) => { const u = i / n, k = low ? u : 1 - u; q[0] = soft[i][0]; q[1] = soft[i][1]; q[2] *= Math.min(1, .2 + 2.4 * k) * (k > .8 ? 1.2 : 1) * (1 - .45 * Math.max(0, k * n - n + 1)); });
         }
         return runs;
     }

@@ -839,3 +839,11 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
 - **Titik tumpu** (`mass.js`): ujung yang menempel memipih dan isi badannya tersentak ke sana; saat dilepas ia melar sekejap lalu menyentak pulang. Saat melesat serat belakang dilepas lebih awal, tidak pernah diseret.
 - **Sarang** (`nest.js`, `strand` di `mass-draw.js`, `_work` di `symbiote.js`): dua tentakel mengoleskan kerak di kedua tepi, lalu tiap urat dibentangkan dari dinding ke dinding melewati badannya; mendarat, melecut, menggetarkan urat di sebelahnya. Sesudah jadi ia menarik dua urat terluar untuk mengujinya. **Cara menelannya sudah dinilai sempurna oleh pengguna: jangan diubah.** Diperiksa `tests/nest.js`.
 - **Terpasang ke desktop** 2027-01-01 setelah disetujui di pratinjau. Belum dicoba di GNOME Shell sungguhan.
+- **Badan yang lentur** (2027-01-01, permintaan pengguna; diperiksa `tests/lentur.js`):
+  - Garis tengah badan (`_line` di `mass.js`) satu lengkung mulus sampai ujung ekor, jadi serat tidak lagi patah di tiap ruas saat berbelok. Ekornya (`_tail`) menyusul badan, melambai, dan berayun saat lepas.
+  - Tentakel tidak pernah lenyap: yang mengalah digulung masuk (`_recall` di `reach.js`) dan baru dihapus sesudah dagingnya habis di dalam badan.
+  - Saat melaju atau merosot, serat yang tertinggal dilepas lebih awal (`most`), tidak diseret menjadi dua untaian panjang. Batasnya hanya untuk laju tinggi: bila dipakai saat berjalan biasa, badannya kurang menggulung.
+  - Celah antarjendela (`gaps`, `_slot`, `fit` di `touch.js`): badan, inti, dan titik tempelnya muat di antara kedua dinding.
+  - Dilempar (`_fly` di `symbiote.js`): melayang, dua tentakel menangkap di depan, mengerem bertahap, lalu tergencet kenyal.
+  - Sarang yang robek (`_tie`, `_swing` di `nest.js`): urat berbagi simpul, jadi jaringnya melecut, menjuntai, jatuh bersambung, dan mencair. Cara menelannya tidak diubah.
+  - Sarang tampak tersendat karena lajunya berganti-ganti antara 25 dan 8 gambar per detik. Sekarang tetap 25 selama ia terjaga (hemat hanya saat tidur), jadi pemakaian CPU di sarang sedikit naik.

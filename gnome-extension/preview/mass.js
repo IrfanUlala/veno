@@ -11,14 +11,16 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = u => { u = clam
 const FLAT = 22; // mulai memipih sedekat ini dari batas layar
 const flat = d => d > FLAT ? d : FLAT * Math.exp((d - FLAT) / FLAT);
 
-const loose0 = v => !!v.grab || v.grips < 2 || v.curl > .5;
+const loose0 = v => !!v.grab || v.adrift || v.curl > .5;
+const most = v => TRAIL * (1.25 - .8 * clamp((v - 240) / 130, 0, 1)); // serat terpanjang pada laju ini
+const FROM = -1.5, FINE = 8, ROWS = 77; // garis tengah badannya: mulai di depan kepala sampai ujung ekor (ruas 8), delapan titik tiap ruas
 
 export class Mass {
     constructor(veno, rand = Math.random) {
-        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, slime: [], count: 0, bulge: [new Float64Array(21).fill(1), new Float64Array(21).fill(1)], ooze: () => (this.dice = Math.imul(this.dice, 48271) >>> 0) / 4294967296, dice: 0x5eed1, width: new Float64Array(61)});
-        this._frame(1);
+        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, slime: [], count: 0, bulge: [new Float64Array(21).fill(1), new Float64Array(21).fill(1)], ooze: () => (this.dice = Math.imul(this.dice, 48271) >>> 0) / 4294967296, dice: 0x5eed1, width: new Float64Array(61), line: new Float64Array(ROWS * 6), tail: null, wag: TAU * rand(), hook: rand() * TAU, sq: {q: 0, v: 0, x: 1, y: 0}});
+        this._tail(.04, false); this._frame(1); this._line();
         this.mats = Array.from({length: MATS}, (_, i) => ({
-            phase: rand(), turn: TAU * (i + rand()) / MATS, len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
+            phase: (i * .618034 + .12 * rand()) % 1, turn: TAU * (i + rand()) / MATS, /* tersebar rata, supaya tidak ada lubang di kulitnya */ len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
             seed: rand() * TAU, drift: .05 + .17 * rand()}));
         this.clumps = Array.from({length: CLUMPS}, (_, i) => {
             const c = {s: 0, w: 0, a: 0, bend: 1, len: 40, seed: rand() * TAU, x: 0, y: 0, ox: 0, oy: 0, tx: 0, ty: 0, state: 'tunggu', wait: 0, u: 0, grow: 0, time: .3, live: 0, lift: 0, k: 0};
@@ -41,6 +43,58 @@ export class Mass {
             this.norm[i] = [-ty / l, tx / l];
             this.fat[i] += ((1 + (clamp(Math.sqrt(19 / Math.max(6, d / n)), .8, 1.24) - 1) * (1 - m) * .75) - this.fat[i]) * k * .5;
         }
+    }
+
+    // Ekor: tiga ruas lentur di belakang badan. Di permukaan ia terseret mengikuti jalan yang dilalui badan dan menggulung pelan saat diam; di udara ia berayun oleh kelembaman dan beratnya.
+    _tail(dt, lax) {
+        const {spine: p, pace} = this.veno, L = clamp((Math.hypot(p[4].x - p[5].x, p[4].y - p[5].y) + Math.hypot(p[3].x - p[4].x, p[3].y - p[4].y)) / 2, 9, 21), fresh = !this.tail, ease = 1 - Math.exp(-dt * (1.1 + 1.6 * this.flow));
+        this.tail ??= Array.from({length: 3}, () => ({x: 0, y: 0, vx: 0, vy: 0}));
+        this.hook += dt * .55; this.wag += dt * (1.5 + Math.min(4.5, pace * .05));
+        this.tail.forEach((q, i) => {
+            const a = i ? this.tail[i - 1] : p[5], b = i > 1 ? this.tail[i - 2] : i ? p[5] : p[4], e = Math.hypot(a.x - b.x, a.y - b.y) || 1, ux = (a.x - b.x) / e, uy = (a.y - b.y) / e, ox = q.x, oy = q.y;
+            if (fresh) { q.x = a.x + ux * L; q.y = a.y + uy * L; return; }
+            if (lax) { const f = Math.exp(-dt * 2.4); q.vx *= f; q.vy = q.vy * f + 700 * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
+            else { const w = (.42 - .2 * this.flow) * Math.sin(this.hook + i * .5), c = Math.cos(w), s = Math.sin(w); q.x += (a.x + (ux * c - uy * s) * L - q.x) * ease; q.y += (a.y + (uy * c + ux * s) * L - q.y) * ease; }
+            const x = q.x - a.x, y = q.y - a.y, turn = clamp(Math.atan2(ux * y - uy * x, ux * x + uy * y), -.8, .8), c = Math.cos(turn), s = Math.sin(turn); // lentur, tetapi tidak pernah terlipat
+            q.x = a.x + (ux * c - uy * s) * L; q.y = a.y + (uy * c + ux * s) * L; q.vx = clamp((q.x - ox) / dt, -1200, 1200); q.vy = clamp((q.y - oy) / dt, -1200, 1200);
+        });
+    }
+
+    // Garis tengah badan sampai ujung ekor: satu lengkung mulus, bukan garis patah lewat enam titik. Tiap baris: letak, arah melintang, lengkungnya, dan jarak antarbarisnya.
+    _line() {
+        let all = [...this.veno.spine, ...this.tail];
+        for (let r = 0; r < 3; r++) all = all.map((q, i) => { // berbalik arah: lipatan yang tajam di satu ruas dibagi ke ruas-ruas di sebelahnya
+            const a = all[i - 1], b = all[i + 1]; if (!a || !b) return q;
+            const x = q.x - a.x, y = q.y - a.y, z = b.x - q.x, w = b.y - q.y, k = .5 * smooth((Math.abs(Math.atan2(x * w - y * z, x * z + y * w)) - .9) / .8); return k ? {x: q.x + ((a.x + b.x) / 2 - q.x) * k, y: q.y + ((a.y + b.y) / 2 - q.y) * k} : q;
+        });
+        const n = all.length - 1, {line, ball: curl} = this, m = Math.min(1, curl * 1.6), ghost = (a, b) => ({x: 2 * a.x - b.x, y: 2 * a.y - b.y}), pts = [ghost(all[0], all[1]), ...all, ghost(all[n], all[n - 1])];
+        const sway = (4 + 9 * this.flow) * (1 - curl) * (1 - this.calm);
+        for (let j = 0; j < ROWS; j++) {
+            const s = FROM + j / FINE, q = clamp(s, 0, n), k = Math.min(n - 1, Math.floor(q)), f = q - k, g = 1 - f, A = pts[k], B = pts[k + 1], C = pts[k + 2], D = pts[k + 3] ?? pts[k + 2];
+            const w0 = g * g * g / 6, w1 = (3 * f * f * f - 6 * f * f + 4) / 6, w2 = (3 * g * g * g - 6 * g * g + 4) / 6, w3 = f * f * f / 6, d0 = -g * g / 2, d1 = (3 * f * f - 4 * f) / 2, d2 = -(3 * g * g - 4 * g) / 2, d3 = f * f / 2;
+            const dx = d0 * A.x + d1 * B.x + d2 * C.x + d3 * D.x, dy = d0 * A.y + d1 * B.y + d2 * C.y + d3 * D.y, ex = Math.min(0, s), l = Math.hypot(dx, dy) || 1;
+            let x = w0 * A.x + w1 * B.x + w2 * C.x + w3 * D.x + dx * ex, y = w0 * A.y + w1 * B.y + w2 * C.y + w3 * D.y + dy * ex, tx = -dx / l * (1 - m) + this.dx * m, ty = -dy / l * (1 - m) + this.dy * m;
+            const wave = s > 2.2 ? sway * ((s - 2.2) / 5.8) ** 1.6 * Math.sin(this.wag - s * .95) : 0; // ekornya melambai: gelombangnya merambat ke belakang dan membesar ke ujung
+            x += dy / l * wave; y -= dx / l * wave;
+            const o = 14 * (2.5 - s); x += (this.cx + this.dx * o - x) * curl; y += (this.cy + this.dy * o - y) * curl;
+            line[j * 6] = x; line[j * 6 + 1] = y; line[j * 6 + 2] = tx; line[j * 6 + 3] = ty;
+        }
+        // Arahnya dihaluskan sepanjang setengah ruas, lalu lengkungnya diukur: di sisi dalam tikungan seratnya merapat dan tidak pernah saling menyilang.
+        const dir = this.dir ??= new Float64Array(ROWS * 2);
+        for (let j = 0; j < ROWS; j++) { let x = 0, y = 0; for (let i = -4; i <= 4; i++) { const k = clamp(j + i, 0, ROWS - 1) * 6, w = 5 - Math.abs(i); x += line[k + 2] * w; y += line[k + 3] * w; } const l = Math.hypot(x, y); dir[j * 2] = l > .01 ? x / l : this.dx; dir[j * 2 + 1] = l > .01 ? y / l : this.dy; }
+        for (let j = 0; j < ROWS; j++) {
+            const a = Math.max(0, j - 2), b = Math.min(ROWS - 1, j + 2), long = Math.hypot(line[a * 6] - line[b * 6], line[a * 6 + 1] - line[b * 6 + 1]);
+            line[j * 6 + 4] = Math.asin(clamp(dir[b * 2] * dir[a * 2 + 1] - dir[b * 2 + 1] * dir[a * 2], -1, 1)) / Math.max(4, long);
+        }
+        for (let j = 0; j < ROWS; j++) { line[j * 6 + 2] = -dir[j * 2 + 1]; line[j * 6 + 3] = dir[j * 2]; }
+    }
+
+    // Terbang ia memanjang searah lajunya; membentur atau mendarat ia tergencet, lalu bergoyang kenyal sampai reda. Isinya tetap: yang memanjang menipis.
+    _squash(dt) {
+        const {sq, veno} = this, {vx, vy} = veno.spine[2], v = Math.hypot(vx, vy), hit = veno.impact, fly = veno.adrift && !veno.grab && !hit ? clamp((v - 160) / 1500, 0, .34) : 0;
+        if (hit) { sq.x = hit[0]; sq.y = hit[1]; sq.v -= 9 * hit[2]; veno.impact = null; }
+        else if (fly > .02) { const k = (sq.x * vx + sq.y * vy < 0 ? -1 : 1) * (1 - Math.exp(-dt * 12)); sq.x += (vx / v * Math.sign(k) - sq.x) * Math.abs(k); sq.y += (vy / v * Math.sign(k) - sq.y) * Math.abs(k); const l = Math.hypot(sq.x, sq.y) || 1; sq.x /= l; sq.y /= l; }
+        for (let i = 0; i < 2; i++) { sq.v += ((fly - sq.q) * 260 - sq.v * 10) * dt / 2; sq.q = clamp(sq.q + sq.v * dt / 2, -.4, .4); }
     }
 
     // Isi tubuh adalah cairan kental dengan volume tetap. Ia mengalir di antara enam ruas dengan kelembamannya sendiri:
@@ -74,22 +128,21 @@ export class Mass {
 
     // Titik pada tubuh: s sepanjang punggung (0 depan, 5 belakang), w melintang (-1..1).
     at(s, w) {
-        const p = this.veno.spine, k = clamp(Math.floor(s), 0, 4), f = s - k, curl = this.ball;
-        const g = 14 * (2.5 - s), bx = this.cx + this.dx * g, by = this.cy + this.dy * g;
-        let x = p[k].x + (p[k + 1].x - p[k].x) * f, y = p[k].y + (p[k + 1].y - p[k].y) * f;
-        x += (bx - x) * curl; y += (by - y) * curl;
-        const a = this.norm[k], b = this.norm[k + 1], nx = a[0] + (b[0] - a[0]) * f, ny = a[1] + (b[1] - a[1]) * f;
+        const {line, ball: curl} = this, r = clamp((s - FROM) * FINE, 0, ROWS - 1.001), j = Math.floor(r), f = r - j, o6 = j * 6, get = i => line[o6 + i] + (line[o6 + 6 + i] - line[o6 + i]) * f;
+        let x = get(0), y = get(1), nx = get(2), ny = get(3); const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
         const ooze = 1 + (.085 + .075 * this.flow) * Math.abs(w) * (1 - curl) * (.7 * Math.sin(2.1 * s + this.tide * .7 + this.veno.t * .9 + (w > 0 ? 0 : 2.3)) + .3 * Math.sin(3.7 * s + this.tide * 1.3 + (w > 0 ? 1.1 : 4))); // tepinya merembes: kedua sisinya menonjol bergantian, lebarnya sendiri tetap
-        const u = clamp(s, 0, 5) * 4, u0 = Math.min(19, Math.floor(u)), full = this.bulge[w > 0 ? 1 : 0], fat = 1 + (full[u0] + (full[u0 + 1] - full[u0]) * (u - u0) - 1) * (1 - curl); const h = this.half(s) * ooze * fat * w / Math.max(.45, Math.hypot(nx, ny)); // melintang terhadap lekuk tubuh; di tikungan tajam tetap selebar tubuh
+        const u = clamp(s, 0, 5) * 4, u0 = Math.min(19, Math.floor(u)), full = this.bulge[w > 0 ? 1 : 0], fat = 1 + (full[u0] + (full[u0 + 1] - full[u0]) * (u - u0) - 1) * (1 - curl); let h = this.half(s) * ooze * fat * w; const into = h * get(4); if (into > .5) h *= (1 - .5 * Math.exp(1 - 2 * into)) / into; // sisi dalam tikungan: merapat ke pusat lengkungnya, tidak pernah melewatinya
         const o = .3 + .7 * .16 * s * (5 - s); // bagian tengah paling banyak terayun
         const rock = this.swing * Math.sin(this.veno.t * 6.5 - s * 1.15); // goyangannya merambat dari kepala ke ekor
         const lean = this.veno.lean * 16 * (.35 + .65 * .16 * s * (5 - s)) * (1 - curl); // di tikungan bobotnya bergeser ke sisi dalam, paling jauh di perutnya
         x += nx * (h + rock + lean) + this.off.x * o; y += ny * (h + rock + lean) + this.off.y * o - this.hop;
         if (s < 2.6) { const k = (1 - Math.max(0, s) / 2.6) ** 1.6; x += this.nose[0] * k; y += this.nose[1] * k; } // kepalanya ikut menjulur bersama tentakel depannya
+        const {q} = this.sq; if (Math.abs(q) > .004) { const {x: ax, y: ay} = this.sq, ex = x - this.cx, ey = y - this.cy, a = ex * ax + ey * ay, long = a * q, thin = 1 / (1 + q) - 1; x += ax * long + (ex - ax * a) * thin; y += ay * long + (ey - ay * a) * thin; }
         if (this.press > .01) { // tergencet rata di dinding jendela
             const q = this.wall, d = ((x - q.x) * q.nx + (y - q.y) * q.ny) * this.press;
             if (d < 0) { x -= q.nx * d; y -= q.ny * d; }
         }
+        if (this.veno.touch.slot) [x, y] = this.veno.touch.fit(x, y); // menyelip: badannya mengisi celahnya
         const v = this.veno.world?.bounds;
         if (v) { // batas layar: badannya memipih menempel di sana, tidak terpotong
             x = v.x + flat(x - v.x); x = v.x + v.width - flat(v.x + v.width - x);
@@ -206,6 +259,7 @@ export class Mass {
             const rush = c.rush = (c.rush ?? 0) + (clamp(d / 45 - 1, 0, 1) + clamp(2.4 * (Math.abs(skew) - .45), 0, 1.3) * smooth((d - 34) / 40) - (c.rush ?? 0)) * (1 - Math.exp(-dt * 6));
             c.s = Math.max(c.s, Math.min(HIP, c.s + dt * 5 * rush)); c.w += (clamp(1.4 * skew, -.85, .85) - c.w) * (1 - Math.exp(-dt * 4.5 * Math.min(1, rush)));
         }
+        if (this.speedy > 240 && d > most(this.speedy)) return true; // melaju: yang tertinggal dilepas, tidak pernah diseret
         if (this.veno.gait.slinging && d > TRAIL * (1.35 - .7 * clamp((this.veno.pace - 130) / 170, 0, 1))) return true; // melesat: yang tertinggal dilepas lebih awal, bukan diseret, supaya tidak menjadi sapu panjang
         const far = TRAIL * 1.35; if (d > far) { c.x = rx + ex * far / d; c.y = ry + ey * far / d; } // jaring pengaman: sudah semelar-melarnya, terseret pun tetap tidak terlepas
         c.bx = bx; c.by = by; const along = ex * bx + ey * by, off = Math.abs(ex * by - ey * bx), line = LINE * (1 + Math.max(0, d - 62) / 80); const taut = d > 95; if (c.s < 1.8 || !taut && (d > 60 ? .15 : .7) * along <= (d > 60 ? .05 : 1) * off) return false; // makin jauh tertinggal, makin longgar ukurannya
@@ -238,7 +292,7 @@ export class Mass {
         const ease = r => 1 - Math.exp(-dt * r);
         const [mx, my] = veno.carried; // serat yang menempel ikut terbawa jendelanya
         if (mx || my) {
-            for (const q of this.slime) { q.x += mx; q.y += my; }
+            for (const q of [...this.slime, ...this.tail]) { q.x += mx; q.y += my; }
             for (const c of this.clumps) { c.x += mx; c.y += my; c.tx += mx; c.ty += my; for (const f of c.fibres) { f.mx += mx; f.my += my; } }
             veno.carried = [0, 0];
         }
@@ -253,10 +307,11 @@ export class Mass {
         // Terangkat dan terlipat dua: badannya menggumpal jadi bola, bukan patah seperti kertas.
         const firm = Math.max(0, 1 - Math.hypot(c2.vx, c2.vy) / 160) * (veno.act?.attached ? .4 : 1); // sambil berlari ia tidak menari
         this.swing = 8 * now.sway * firm; this.hop = 11 * now.bounce * firm * Math.abs(Math.sin(veno.t * 6.5));
-        const lax = !!veno.grab || veno.grips < 2 || !!veno.act?.swing, wide = Math.hypot(p[0].x - p[5].x, p[0].y - p[5].y);
-        this.fold += ((lax ? clamp((80 - wide) / 30, 0, 1) : 0) - this.fold) * ease(lax ? 16 : 6);
+        const lax = !!veno.grab || veno.adrift || !!veno.act?.swing, wide = Math.hypot(p[0].x - p[5].x, p[0].y - p[5].y);
+        this.fold += ((lax ? clamp((80 - wide) / 30, 0, 1) * (veno.fling ? .35 : 1) : 0) - this.fold) * ease(lax ? 16 : 6);
         this.ball = Math.max(veno.curl, this.fold);
         this.flow += ((this.ball > .1 || lax ? 0 : Math.min(1, veno.pace / 42)) - this.flow) * ease(2.6); // seberapa ia sedang berjalan
+        this._tail(dt, lax); this._squash(dt); this._line();
         this._slime(dt, lax || this.ball > .4);
         this._flow(dt, lax); this._swell(ease);
         this._frame(ease(14));
@@ -274,7 +329,7 @@ export class Mass {
         if (nod) { tx += veno.nod[0]; ty += veno.nod[1]; }
         const tl = Math.max(1, Math.hypot(tx, ty) / 20);
         for (const [i, to] of [tx / tl, ty / tl].entries()) { this.push[i] = (this.push[i] + (to - this.nose[i]) * 46 * dt) / (1 + 9.5 * dt); this.nose[i] += this.push[i] * dt; } // berbobot: menyusul, lewat sedikit, lalu reda
-        const v = Math.hypot(c2.vx, c2.vy), ahead = c2.vx * this.dx + c2.vy * this.dy, loose = lax;
+        const v = Math.hypot(c2.vx, c2.vy), ahead = c2.vx * this.dx + c2.vy * this.dy, loose = lax; const fast = this.speedy = v + (veno.gait.slinging ? 90 : 0); // melesat dengan belalai: seratnya dilepas lebih awal lagi
         for (const [x, y, k] of veno.tugs.splice(0)) this._jolt(x, y, 150 * k);
         for (const [i, c] of this.clumps.entries()) {
             c.hit = Math.max(0, (c.hit ?? 0) - dt / .38);
@@ -296,23 +351,33 @@ export class Mass {
             if (c.tow) { /* ujungnya sudah diatur tentakel penarik */ }
             else if (loose) { // tercabut dari permukaan: serat terseret dan menggantung oleh beratnya
                 c.lobe = 0; c.fringe = false; // lidahnya terurai
+                if (!veno.grab && !veno.act?.swing) { // di udara: semuanya ikut badannya. Tiap rumpun punya arah dan panjangnya sendiri, dan makin cepat makin tersapu ke belakang, jadi satu jumbai dan bukan dua sayap
+                    c.len = Math.min(c.len, 58); const sweep = Math.min(1.5, v / 380), fan = Math.sign(c.w || 1) * (1.5 - .32 * (2.5 - c.s)) + .9 * Math.sin(c.seed * 5), cf = Math.cos(fan), sf = Math.sin(fan), hum = .16 * Math.sin(veno.t * (8 + 4 * Math.abs(Math.sin(c.seed))) + c.seed * 3);
+                    let ox = this.dx * cf - this.dy * sf - c2.vx / (v || 1) * sweep, oy = this.dy * cf + this.dx * sf - c2.vy / (v || 1) * sweep; const l = Math.hypot(ox, oy) || 1, far = c.len * (.34 + .3 * Math.abs(Math.sin(c.seed * 2.3))) * (1 + .22 * sweep); ox /= l; oy /= l;
+                    c.x += c2.vx * dt * .9 + (rx + (ox - oy * hum) * far - c.x) * ease(15); c.y += c2.vy * dt * .9 + (ry + (oy + ox * hum) * far - c.y) * ease(15);
+                    const gx = c.x - rx, gy = c.y - ry, gd = Math.hypot(gx, gy), top = far * 1.35 + 6; if (gd > top) { const k = 1 - (1 - top / gd) * ease(20); c.x = rx + gx * k; c.y = ry + gy * k; }
+                    c.grow += (1 - c.grow) * ease(8); c.state = 'tempel'; c.lift = 9;
+                } else {
                 // Meronta: tiap rumpun mencambuk dengan iramanya sendiri, lebih panjang dan lebih cepat.
                 const wild = veno.fight, whip = wild * 1.25 * Math.sin(veno.t * (12 + 7 * Math.abs(Math.sin(c.seed))) + c.seed * 3), l = c.len * (.55 + .6 * wild);
                 const o0 = Math.sign(c.w) || 1, b0 = (c.s - 2.5) * -.35, cw = Math.cos(whip), sw = Math.sin(whip), out = o0 * cw + b0 * sw, back = b0 * cw - o0 * sw;
                 const gx = rx + (this.dx * back - this.dy * out) * l - clamp(c2.vx * .05, -38, 38), gy = ry + (this.dy * back + this.dx * out) * l - clamp(c2.vy * .05, -38, 38) + 16;
                 c.x += (gx - c.x) * ease(13 + 12 * wild); c.y += (gy - c.y) * ease(13 + 12 * wild); c.grow += (1 - c.grow) * ease(8); c.state = 'tempel'; c.lift = 9;
+                }
             } else if (c.state === 'sembur') { // melesat keluar, melambat, lalu menempel
                 c.u = Math.min(1, c.u + dt / c.time);
                 const u = c.lobe ? .55 * smooth(c.u) + .45 * (1 - (1 - c.u) ** 2) : 1 - (1 - c.u) ** 2.2; // lidahnya mengalir ke depan, tidak menyembur
+                if (fast > 240) { const top = .8 * most(fast), gx = c.tx - rx, gy = c.ty - ry, gd = Math.hypot(gx, gy); if (gd > top) { c.tx = rx + gx * top / gd; c.ty = ry + gy * top / gd; } } // hinggapnya sejauh yang sanggup ditahannya
+                if (veno.touch.slot) [c.tx, c.ty] = veno.touch.fit(c.tx, c.ty, true); // di celah ia hinggap di dindingnya, bukan di seberangnya
                 c.x = rx + (c.tx - rx) * u; c.y = ry + (c.ty - ry) * u;
                 c.grow = u; c.lift = 12 * Math.sin(Math.PI * c.u);
                 if (c.u >= 1) { c.state = 'tempel'; c.x = c.tx; c.y = c.ty; c.hit = 1; if (c.lobe && c.lead === c) this._jolt(c.x - rx, c.y - ry, 60); } // menempel: ujungnya memipih, isi badannya tersentak ke sana
             } else if (c.state === 'tempel') { // ujungnya diam di permukaan
                 c.grow += (1 - c.grow) * ease(8); c.lift *= .6; c.live -= dt * (v > 12 ? .4 : 1) * (veno.sleeping ? .15 : 1);
-                const under = veno.curl > .8 && Math.hypot(c.x - this.cx, c.y - this.cy) < Math.hypot(rx - this.cx, ry - this.cy) + 8; // tertindih tubuh yang meringkuk
+                const [sx, sy] = veno.touch.slot ? veno.touch.fit(c.x, c.y, true) : [c.x, c.y], under = Math.hypot(sx - c.x, sy - c.y) > 4 || fast > 240 && d > most(fast) || veno.curl > .8 && Math.hypot(c.x - this.cx, c.y - this.cy) < Math.hypot(rx - this.cx, ry - this.cy) + 8; // tertindih tubuh yang meringkuk
                 if (walk || d > 60) c.live = Math.max(c.live, .9); // yang membentang panjang tidak dilepas begitu saja saat ia berhenti
                 if (under || (walk && !c.probe ? straight && (guide?.state === 'serap' || d > 30 + (c.hang ?? 20) || veno.gait.slinging) : over || d > (v > 12 ? (c.sticky && c.s > 2 ? Math.min(90, c.len * 1.9 + 20) : Math.min(c.probe ? 108 : Infinity, c.len * 1.45 + 14 - 16 * Math.max(0, this.veno.lean * Math.sign(c.w)))) : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
-                    c.len > (c.probe ? 96 : 78 * now.spread) || c.live < 0 || rand() < dt * now.restless * .5)) { c.state = 'serap'; c.u = 0; c.time = walk ? (.17 + Math.min(.2, d / 420)) * (.8 + .5 * rand()) * (veno.gait.slinging ? .4 : 1) : c.sticky && d > 60 ? .13 : clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; c.peel = walk && d > 34 ? .3 : 0; if (c.peel && (c.lobe ? c.lead === c : c.sticky)) this._jolt(rx - c.x, ry - c.y, 45); }
+                    c.len > (c.probe ? 96 : 78 * now.spread) || c.live < 0 || rand() < dt * now.restless * .5)) { c.state = 'serap'; c.u = 0; c.time = walk ? (.17 + Math.min(.2, d / 420)) * (.8 + .5 * rand()) * (veno.gait.slinging || v > 300 ? .4 : 1) : c.sticky && d > 60 ? .13 : clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; c.peel = walk && d > 34 ? .3 : 0; if (c.peel && (c.lobe ? c.lead === c : c.sticky)) this._jolt(rx - c.x, ry - c.y, 45); }
             } else { // terserap: ditarik masuk
                 c.u = Math.min(1, c.u + dt / c.time);
                 const p = c.peel ?? 0, u = Math.max(0, (c.u - p) / (1 - p)), keep = (1 - (p ? .35 * u + .65 * u * u : u * u * (3 - 2 * u))) * (p && c.u < p ? 1 : Math.min(1, c.ox / d)); // yang masih lengket bertahan sekejap sambil melar, lalu menyentak pulang seperti karet
@@ -321,6 +386,8 @@ export class Mass {
                 c.was = keep; c.grow = 1 - c.u ** 3; c.lift = 5 * c.u;
                 if (c.u >= 1) { c.state = 'tunggu'; c.wait = rand() * clamp(9 / (v + 20), .03, .45); c.grow = 0; c.was = 1; c.snap = false; continue; }
             }
+            if (!c.tow && !loose && fast > 240 && c.state !== 'tempel') { const top = most(fast), gx = c.x - rx, gy = c.y - ry, gd = Math.hypot(gx, gy); if (gd > top) { const k = 1 - (1 - top / gd) * ease(45); c.x = rx + gx * k; c.y = ry + gy * k; } } // melaju: tidak ada rumpun yang terseret panjang di belakangnya
+            if (veno.touch.slot && (c.state !== 'tempel' || c.tow || loose)) [c.x, c.y] = veno.touch.fit(c.x, c.y, true); // di celah ujungnya menempel di dindingnya
             c.k = c.tow ? +veno.tows[i].grip : c.state === 'tempel' && !loose ? 1 : 0;
             const live = c.k ? .12 : 1, len = c.len, qx0 = c.x - rx, qy0 = c.y - ry, qd = Math.hypot(qx0, qy0) || 1, soft = c.tow ? 1 : 1 - this.flow * (1 - Math.min(1, qd / 30)), ux = qx0 / qd * soft, uy = qy0 / qd * soft; // soft: saat ujungnya tepat melewati pangkalnya, lengkungnya berbalik berangsur
             const lay = 1 - .72 * this.calm * clamp(1.5 * (ux * (veno.nod?.[3][0] ?? 0) + uy * (veno.nod?.[3][1] ?? 0)), 0, 1); // berpikir: serat di sisi kepala yang digaruk merebah, supaya peragaannya terbaca

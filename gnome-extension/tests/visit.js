@@ -24,7 +24,7 @@ for (const [name, rects] of Object.entries(scenes)) {
         time[k] = (time[k] ?? 0) + DT;
         if (v.act !== last) { if (last) { ends[last.phase] = (ends[last.phase] ?? 0) + 1; } if (v.act) kinds[v.act.kind] = (kinds[v.act.kind] ?? 0) + 1; last = v.act; }
         if (v.act?.wall && v.act.phase === 'diam' && v.act.age > 1) { const w = v.act.wall; n++; for (const p of v.spine) drift += Math.abs((p.x - w.x) * w.nx + (p.y - w.y) * w.ny - 21) / 6; }
-        ok(r.arms.length <= 4, 'tentakel menumpuk');
+        ok(r.arms.length <= 6 && r.arms.filter(q => q.phase !== 'back').length <= 4, 'tentakel menumpuk'); // yang mengalah digulung masuk dulu, jadi sekejap masih terlihat
     }
     const all = Object.values(time).reduce((a, b) => a + b);
     print(name, Object.entries(time).map(([k, t]) => `${k} ${(100 * t / all).toFixed(0)}%`).join(', '), JSON.stringify(kinds), JSON.stringify(ends), `selisih dari dinding ${(drift / n).toFixed(1)}px`);

@@ -6,7 +6,7 @@ import {Mood} from './mood.js';
 import {Visit, focused} from './visit.js';
 import {Gait} from './gait.js';
 import {Bond} from './bond.js';
-import {Touch} from './touch.js';
+import {Touch, gaps} from './touch.js';
 
 const TAU = Math.PI * 2;
 const STEP = .02;
@@ -30,15 +30,10 @@ const STRIDE = 80; // jangkauan penarik
 
 // Celah sempit di antara dua jendela yang bersebelahan: [ujung masuk, ujung keluar], yang paling panjang lebih dulu.
 export function slits(rects, b) {
-    const all = [];
-    for (const a of rects) for (const c of rects) for (const [x, y, w, h] of [['x', 'y', 'width', 'height'], ['y', 'x', 'height', 'width']]) {
-        const from = a[x] + a[w], gap = c[x] - from, lo = Math.max(a[y], c[y]), hi = Math.min(a[y] + a[h], c[y] + c[h]), mid = from + gap / 2;
-        if (a === c || gap < 14 || gap > 90 || hi - lo < 110) continue;
-        const ends = [Math.max(b[y] + 24, lo - 70), Math.min(b[y] + b[h] - 24, hi + 70)].map(q => x === 'x' ? [mid, q] : [q, mid]), inner = [mid, (lo + hi) / 2];
-        if (rects.some(r => r !== a && r !== c && r[x] < mid && r[x] + r[w] > mid && r[y] < inner[1] && r[y] + r[h] > inner[1])) continue; // ada jendela lain di celahnya
-        all.push([hi - lo, ends]);
-    }
-    return all.sort((p, q) => q[0] - p[0]).map(q => q[1]);
+    return gaps(rects).sort((p, q) => q.hi - q.lo - p.hi + p.lo).map(({axis, mid, lo, hi}) => {
+        const [y, h] = axis === 'x' ? ['y', 'height'] : ['x', 'width'];
+        return [Math.max(b[y] + 24, lo - 70), Math.min(b[y] + b[h] - 24, hi + 70)].map(q => axis === 'x' ? [mid, q] : [q, mid]);
+    });
 }
 
 export class Symbiote {
@@ -48,7 +43,7 @@ export class Symbiote {
             mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false,
             act: null, lastAct: null, next: 1.5, trips: 2, cast: [], carried: [0, 0],
             focus: null, since: -9, seat: null, typing: -9, caret: null, wrote: 0, dodge: null, began: -9, under: 1, curious: false, tugs: [], called: null, weave: 0, waver: 0, world: null, watching: false, plan: null,
-            gait: new Gait(rand), bond: new Bond(rand), touch: new Touch(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: [], slit: null});
+            gait: new Gait(rand), bond: new Bond(rand), touch: new Touch(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: [], slit: null, afloat: 0, fling: null, impact: null});
         this.spine = Array.from({length: 6}, (_, i) => ({
             x: x - Math.cos(this.face) * GAP * (i - 2), y: y - Math.sin(this.face) * GAP * (i - 2), vx: 0, vy: 0}));
         this.arms = ARMS.map(([node, home, fat], i) => {
@@ -63,6 +58,10 @@ export class Symbiote {
     // Arah tujuannya terhadap hadapan badan; ke sanalah seratnya meraba.
     get turnTo() { const g = this.gait.look, h = this.trail?.[0] ?? this.spine[0]; return g ? clamp(turn(Math.atan2(g[1] - h.y, g[0] - h.x) - this.heading), -1.3, 1.3) : 0; }
     get grips() { return this.arms.reduce((n, a) => n + (a.grip ? 1 : 0), 0); }
+    // Tentakel penariknya sudah menempel, jadi ia tergantung di sana walau akarnya belum mencengkeram.
+    get towed() { return this.gait.glide > 0 || this.gait.phase === 'tarik' && !!this.gait.line?.hit; }
+    // Benar-benar lepas dari permukaan, bukan sekadar berganti pegangan.
+    get adrift() { return !!this.fling || this.afloat > .08; }
     // Perekatnya butuh sesaat untuk mengeras: cengkeraman yang baru menempel belum sanggup menahan beban penuh.
     get stick() { return this.arms.reduce((n, a) => n + (a.grip ? Math.min(1, .3 + a.held / .22) : 0), 0); }
     feed(x, y) { this.food = {x, y, until: this.t + 12}; this.sleeping = false; this.pause = 0; }
@@ -85,7 +84,7 @@ export class Symbiote {
     get quiet() { return this.t - this.typing < 4; }
     get settled() { return this.t - this.since > SETTLE; }
     // Badannya sedang bergerak di tempat, jadi gambarnya tidak boleh dihemat.
-    get lively() { const m = this.mood.now; return !this.sleeping && (this.bond.busy || m.sway + m.bounce + m.beat + m.shake > .12 || Math.abs(this.gait.pull) > .25 || Math.hypot(...this.gaze) > 3); }
+    get lively() { const m = this.mood.now; return !this.sleeping && (this.bond.busy || this.adrift || m.sway + m.bounce + m.beat + m.shake > .12 || Math.abs(this.gait.pull) > .25 || Math.hypot(...this.gaze) > 3); }
     lash() { this.rage = 1.3; this.sleeping = false; }
     goHome() { this.mode = 'home'; this.sleeping = false; this.food = null; }
     // Selama agent bekerja ia berada di luar, supaya geraknya terlihat. Sarang yang belum jadi, robek, atau sedang ditelan dibereskan dulu.
@@ -126,8 +125,9 @@ export class Symbiote {
     release() {
         if (!this.grab) return;
         const c = this.spine[2];
-        this.bond.hurt(Math.hypot(c.vx, c.vy) > 500 ? .45 : .05); // dilempar, bukan diletakkan
-        this.grab = null;
+        const v = Math.hypot(c.vx, c.vy);
+        this.bond.hurt(v > 500 ? .45 : .05); // dilempar, bukan diletakkan
+        this.grab = null; if (v > 320) this.fling = {t: 0, lines: null};
         for (const k of this.clings.splice(0)) k.off = true; // pegangannya ikut terlepas
     }
 
@@ -199,7 +199,7 @@ export class Symbiote {
         for (const k of ['flinch', 'fear', 'rage', 'pulse']) this[k] = Math.max(0, this[k] - dt * (k === 'pulse' ? 3.5 : 1));
         const tight = this.sleeping ? 1 : this.flinch > 0 ? .8 : this.mode === 'nest' && !this.food && this.rage <= 0 ? .3 : 0;
         this.curl += (tight - this.curl) * (1 - Math.exp(-dt * (this.flinch > 0 ? 22 : 4)));
-        this._struggle(dt, world.bounds);
+        this._struggle(dt, world.bounds); this._fly(dt, world.bounds);
         this._mind(dt, world);
         this._body(dt, world);
         this._arms(dt, world.bounds);
@@ -243,6 +243,28 @@ export class Symbiote {
         const p = this.spine[node], k = {x: clamp(p.x + ux * far, b.x + 10, b.x + b.width - 10), y: clamp(p.y + uy * far, b.y + 10, b.y + b.height - 10), node, left: 1.3 + 1.3 * rand(), grit: .4 + .5 * rand(), hit: false, off: false};
         clings.push(k);
         this.cast.push({at: () => [k.x, k.y], hold: 9, fat: .7, tag: 'ronta', splay: 15, root: node, on: () => { k.hit = true; }, until: () => k.off, more: {fast: fast ? 3.4 : 2.6, lost: () => { k.off = true; }}});
+    }
+
+    // Dilempar: ia melayang dulu mengikuti lajunya, lalu melontarkan dua tentakel ke depan, mengerem di sana seperti pada karet, dan mendarat tergencet.
+    _fly(dt, b) {
+        this.afloat = this.grips < 2 && !this.towed && !this.act?.swing ? this.afloat + dt : 0;
+        const {fling: f, spine} = this, c = spine[2]; if (!f) return;
+        const v = Math.hypot(c.vx, c.vy), done = () => { for (const k of f.lines ?? []) k.off = true; this.fling = null; };
+        if (this.grab || this.sleeping) { done(); return; }
+        f.t += dt; const held = f.lines?.filter(k => k.hit && !k.off) ?? [];
+        if (f.t < (f.lines ? .9 : .5) && v > 190) for (const m of this.arms) { m.grip = false; m.held = 0; m.k = 0; m.wait = Math.max(m.wait, .05); }
+        if (!f.lines && f.t > .1) f.lines = [-1, 1].map((side, i) => {
+            const s = .5 + .14 * i, w = side * (40 + 26 * this.rand()), k = {hit: false, off: false, rest: 0, x: clamp(c.x + c.vx * s - c.vy / (v || 1) * w, b.x + 10, b.x + b.width - 10), y: clamp(c.y + c.vy * s + 450 * s * s + c.vx / (v || 1) * w, b.y + 10, b.y + b.height - 10)};
+            this.cast.push({at: () => [k.x, k.y], hold: 3, fat: .8, tag: 'tangkap', splay: 17, delay: i * .07, root: i * 2, on: () => { k.hit = true; k.rest = Math.hypot(k.x - this.spine[2].x, k.y - this.spine[2].y) * .8; this.tugs.push([k.x - this.spine[2].x, k.y - this.spine[2].y, 1]); }, until: () => k.off, more: {fast: 2.8}});
+            return k;
+        });
+        for (const k of held) {
+            const x = k.x - c.x, y = k.y - c.y, d = Math.hypot(x, y) || 1, ahead = x * c.vx + y * c.vy > 0, pull = Math.min(2400, Math.max(0, d - k.rest) * (15 + 45 * Math.max(0, f.t - .4))) * dt / d, slow = 1 - Math.exp(-dt * (1.7 + 2.2 * Math.max(0, f.t - .45))); k.rest = Math.max(34, k.rest - 90 * dt); if (!ahead && d > 60 && f.t > .55 && held.filter(q => !q.off).length > 1) { k.off = true; continue; } // sudah terlewati: dilepas, bukan diseret di belakang badannya
+           
+            for (const p of spine) { p.vx += x * pull - p.vx * slow; p.vy += y * pull - p.vy * slow; }
+        }
+        if (f.t > 2 || f.t > .35 && v < 90 || !held.length && f.t > .9) { this.impact ??= [0, 1, clamp(f.top / 1100, .25, .8)]; done(); }
+        else f.top = Math.max(f.top ?? 0, v);
     }
 
     // Jarak satu ketukan. Makin cepat, makin panjang langkahnya.
@@ -404,7 +426,7 @@ export class Symbiote {
                 this.walk -= dt;
                 if (this.walk <= 0) { this.pause = this.food ? 0 : .8 + 2 * this.rand(); this.walk = this.pause + 3 + 5 * this.rand(); } // merayap, lalu diam mengintai
                 this.pause = Math.max(0, this.pause - dt);
-                if (this.food || this.pause <= 0) { goal = this._goal(world); top = this.food ? 270 : 58; }
+                if (this.food || this.pause <= 0) { goal = this._goal(world); top = this.food ? 270 : this.slit ? 92 : 58; }
             }
         }
         const {gait} = this;
@@ -413,7 +435,7 @@ export class Symbiote {
         else gait.idle(dt, this);
         // Terseret atau lepas dari permukaan: badannya lemas, jalurnya dimulai lagi dari letaknya sekarang.
         const slip = this.trail ? Math.hypot((this.mid?.x ?? core.x) - core.x, (this.mid?.y ?? core.y) - core.y) : 99;
-        if (this.grab || this.grips < 2 || this.flinch > 0 || slip > 55) { this.trail = null; this.last = null; }
+        if (this.grab || this.adrift || this.flinch > 0 || slip > 55) { this.trail = null; this.last = null; }
         const swell = Math.min(1, this.pace / 45), amp = (this.quick ? 2.6 : 1.7) * swell; // badannya mengalir: yang bergantian seratnya, bukan panjang badannya
         if (!this.trail) {
             const n = Math.hypot(head.x - spine[1].x, head.y - spine[1].y) || 1, e = spine[5], w = Math.hypot(spine[4].x - e.x, spine[4].y - e.y) || 1;
@@ -423,12 +445,12 @@ export class Symbiote {
         }
         const {trail} = this, lead = trail[0];
         let want = 0;
-        const slung = gait.phase === 'tarik', loose = this.grab || this.grips < 2 || this.flinch > 0;
+        const slung = gait.phase === 'tarik', loose = this.grab || this.adrift || this.flinch > 0;
         if (loose || slung || gait.phase === 'lontar') { for (const m of this.tows) m.on = m.grip = false; this.tug = slung ? 1 : 0; } // yang menarik adalah belalainya
         else this._haul(dt, goal ? Math.atan2(goal[1] - lead.y, goal[0] - lead.x) : null, goal ? Math.hypot(goal[0] - lead.x, goal[1] - lead.y) : 0, world.bounds);
         if (goal) {
             const dx = goal[0] - lead.x, dy = goal[1] - lead.y, d = Math.hypot(dx, dy);
-            const roam = this.quick ? .1 : .3, aim = Math.atan2(dy, dx) + roam * Math.sin(this.t * .8) * Math.min(1, d / 120); // mengendus kiri kanan
+            const roam = this.touch.slot ? .04 : this.quick ? .1 : .3, aim = Math.atan2(dy, dx) + roam * Math.sin(this.t * .8) * Math.min(1, d / 120); // mengendus kiri kanan
             let off = turn(aim - this.heading); if (this.dodge && this.under && Math.abs(off) > .9 && dy * this.under > -50) off = Math.abs(off) * (Math.cos(this.heading) * this.under >= 0 ? 1 : -1); // berbalik selalu lewat sisi yang menjauhi tulisan pengguna
             const tight = Math.max(16, Math.min(this.quick ? 32 : 58, d * .45));
             const climb = 1 + .28 * Math.sin(this.heading); // memanjat lebih berat daripada turun
@@ -446,6 +468,7 @@ export class Symbiote {
         const nx = clamp(lead.x + Math.cos(this.heading) * go, b.x + 18, b.x + b.width - 18), ny = clamp(lead.y + Math.sin(this.heading) * go, b.y + 18, b.y + b.height - 18);
         const moved = Math.hypot(nx - lead.x, ny - lead.y);
         lead.x = nx; lead.y = ny;
+        const {slot} = this.touch; if (slot) { const a = slot.axis, at = a === 'x' ? lead.y : lead.x; if (at > slot.lo - 30 && at < slot.hi + 30) lead[a] += (slot.mid - lead[a]) * (1 - Math.exp(-dt * 6)) * slot.k; } // celahnya menuntun kepalanya ke tengah
         if (Math.hypot(nx - trail[1].x, ny - trail[1].y) > 5) trail.unshift({x: nx, y: ny});
         if (trail.length > 70) trail.length = 70;
         this.phase += moved * TAU / this.wave;
@@ -514,7 +537,7 @@ export class Symbiote {
         // Rangka bergerak bersama jalurnya; selisihnya dikejar pelan supaya tidak menghentak.
         const wx = rest.vx + clamp((rest[2].x - core.x) * 5, -60, 60) * this.hold, wy = rest.vy + clamp((rest[2].y - core.y) * 5, -60, 60) * this.hold;
         this.face += turn(Math.atan2(spine[1].y - spine[4].y, spine[1].x - spine[4].x) - this.face) * Math.min(1, dt * 8) * (1 - this.curl);
-        const hung = !!this.act?.swing, n = hung ? 8 : this.stick; // saat bergelantungan yang menahan adalah belalainya
+        const hung = !!this.act?.swing, n = hung ? 8 : this.towed ? Math.max(3.5, this.stick) : this.stick; // saat bergelantungan atau ditarik yang menahan adalah belalainya
         const vx = spine.reduce((s, p) => s + p.vx, 0) / 6, vy = spine.reduce((s, p) => s + p.vy, 0) / 6;
         let ax = (wx - core.vx * .7 - vx * .3) * 11, ay = (wy - core.vy * .7 - vy * .3) * 11 - GRAVITY;
         const a = Math.hypot(ax, ay), cap = STRENGTH * n * (this.grab ? .35 : 1);
@@ -555,6 +578,7 @@ export class Symbiote {
             p.x += p.vx * dt; p.y += p.vy * dt;
             for (const [k, vk, uk, lo, hi] of [['x', 'vx', 'vy', b.x + 16, b.x + b.width - 16], ['y', 'vy', 'vx', b.y + 16, b.y + b.height - 16]]) {
                 if (p[k] >= lo && p[k] <= hi) continue;
+                if (this.fling && Math.abs(p[vk]) > 260 && !this.impact) this.impact = [k === 'x' ? 1 : 0, k === 'y' ? 1 : 0, clamp(Math.abs(p[vk]) / 900, .3, 1)]; // membentur dinding
                 p[vk] = Math.abs(p[vk]) * (p[k] < lo ? .2 : -.2); p[k] = clamp(p[k], lo, hi);
                 if (n < 2) p[uk] *= Math.exp(-dt * 9); // lendir yang jatuh bergesekan dengan dinding, bukan meluncur bebas
             }

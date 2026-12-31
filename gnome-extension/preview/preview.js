@@ -399,8 +399,7 @@ app.connect('activate', () => {
     };
     const paint = t0 => {
         const calm = !talk.on && (veno.sleeping || veno.mode === 'nest' && !veno.nest?.stirring && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
-        const core = veno.spine[2], still = !talk.on && !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && !veno.lively && Math.hypot(core.vx, core.vy) < 6;
-        if (frame % (calm ? 3 : still ? 2 : 1) === 0) { // mendekam atau tidur: digambar sepertiga waktu; berhenti sejenak: separuh
+        if (frame % (veno.sleeping && calm ? 2 : 1) === 0) { // hanya saat tidur digambar separuh waktu; laju yang berganti-ganti terlihat tersendat
         head.color = color0; spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}, head);
         texture = upload(spot);
         }

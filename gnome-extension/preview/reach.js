@@ -8,7 +8,7 @@ const TAU = Math.PI * 2;
 const EDGE = 60; // sejauh ini sasaran boleh berada di luar layar
 const MAX = 4;
 const NEAR = 430; // sejauh ini tentakelnya masih ikut mengetik bersama pengguna
-const PULL = new Set(['lontar', 'ronta', 'seize', 'carry', 'tahan']); // yang menegang karena menarik beban
+const PULL = new Set(['lontar', 'tangkap', 'ronta', 'seize', 'carry', 'tahan']); // yang menegang karena menarik beban
 const LOOSE = new Set(['under', 'carry', 'usil', 'cover', 'ronta']); // yang dilepas bila pangkalnya membelakangi sasaran
 const FINGERS = 5, ORDER = [2, 0, 3, 1, 4]; // jari yang mengetuk bergantian, tidak berurutan seperti roda
 const PRESS = .055, LIFT = .17; // detik turun dan naiknya satu jari
@@ -80,10 +80,11 @@ export class Reach {
     // at: () => [x, y], dibaca terus supaya ujungnya menempel pada sasaran yang bergerak.
     // on: dipanggil sekali tepat saat ujungnya mengenai sasaran.
     shoot({at, hold = .4, fat = 1, on = null, tag = '', splay = 0, delay = 0, bend = 0, until = null, root = 2, more = {}}) {
+        const out = this.arms.filter(q => q.phase !== 'back');
         if (tag === 'tepi' && this.arms.length >= 3) return; // hanya sentuhan sambil lewat
-        if (this.arms.length >= MAX) { // yang tanpa tugas mengalah pada yang bekerja
-            const i = this.arms.findIndex(q => q.tag === 'wild' || q.tag === 'tepi');
-            if (i >= 0) this.arms.splice(i, 1); else if (tag === 'wild') return;
+        if (out.length >= MAX) { // yang tanpa tugas mengalah pada yang bekerja: ditarik masuk, tidak pernah lenyap begitu saja
+            const q = out.find(q => q.tag === 'wild' || q.tag === 'tepi');
+            if (q) this._recall(q); else if (tag === 'wild') return;
         }
         const {rand} = this;
         this.arms.push({...more, root, at, hold, fat, on, until, tag, splay, delay, phase: 'go', k: 0, f: 0, held: 0, p: null, aim: null, open: 0,
@@ -92,6 +93,9 @@ export class Reach {
             strands: Array.from({length: 17}, (_, i) => ({a: TAU * i / 17 + .3 * rand(), r: 1.5 + 1.5 * rand(), end: .82 + .18 * rand(),
                 back: 10 + 26 * rand(), wide: (rand() - .5) * 2, fan: TAU * i / 17 + .5 * rand(), far: .45 + .55 * rand(), seed: rand() * TAU}))});
     }
+
+    // Digulung masuk ke badan dari sejauh mana pun ia sedang terjulur.
+    _recall(q) { q.hold = 0; q.on = null; q.fast = Math.max(q.fast ?? 1, 2.6); if (q.phase === 'go') { q.phase = 'back'; q.full = (q.chain?.long ?? 1) / Math.max(.02, q.f); } }
 
     strike(x, y, on = null) { this.shoot({at: () => [x, y], hold: .3, on, tag: 'strike', splay: 17}); }
 
@@ -234,6 +238,7 @@ export class Reach {
         const nx = -uy, ny = ux, free = q.phase === 'hold' ? 1 - .8 * taut : .5;
         const push = u => { const mid = Math.sin(Math.PI * u), f = mid * size * ((q.phase === 'back' ? 0 : 150 * q.bend * free) + 3800 * q.jolt * Math.sin(u * 9 + t * 27) + 130 * free * Math.sin(t * 1.5 + q.seed + u * 3)); return [nx * f, ny * f]; };
         chain.step(dt, {root: [c.x, c.y], dir: [dx, dy], tip, long, stiff: .42 + (q.lost ? .3 : .1) * taut, weight: 170 * free, push, clear: q.side ? o => this._clear(o, q.side) : null});
+        if (q.phase === 'back') { const k = 1 - Math.exp(-dt * 45); chain.p.forEach((p, i) => { const x = p.x - c.x, y = p.y - c.y, e = Math.hypot(x, y), top = long * i / (NODES - 1) + 3; if (e > top) { const m = 1 - (1 - top / e) * k; p.x = c.x + x * m; p.y = c.y + y * m; } }); } // tidak ada yang lebih jauh dari pangkalnya daripada sisa dagingnya: ia tersedot masuk, tidak terlempar melewati badannya
         q.thin = 1 - .3 * taut * Math.min(1, d / 160); // menarik beban: menipis
         return chain.p;
     }
@@ -260,7 +265,7 @@ export class Reach {
             q.turned = (c.x - core.x) * tx + (c.y - core.y) * ty < (q.lost ? -8 : -7) * Math.hypot(tx, ty) || fx * ux + fy * uy < (q.lost ? -.7 : -.2) ? (q.turned ?? 0) + dt : 0;
             if (q.turned > (q.lost ? .07 : .25) && (q.phase === 'hold' || q.lost)) {
                 if (q.tag === 'carry') this.shoot({at: q.at, hold: q.hold, fat: .8, tag: 'carry', splay: 11, root: 1, more: {rest: q.rest}});
-                q.lost?.(); q.hold = 0; if (q.phase === 'go') { q.phase = 'back'; q.full = (q.chain?.long ?? 1) / Math.max(.02, q.f); }
+                q.lost?.(); this._recall(q);
             }
         }
         if (q.phase === 'go') { // mengumpul pelan, melesat, lalu mengerem sebelum menyentuh
@@ -278,7 +283,7 @@ export class Reach {
             q.open *= 1 - ease(14); q.tense *= 1 - ease(3);
             const cling = q.splay && !q.even && !q.tips && !q.web && q.tag !== 'ronta' && q.k > .73 ? .4 : 1.15; // ujungnya enggan lepas, lalu menyentak pulang
             q.k = Math.max(0, q.k - dt * cling * (q.fast ?? 1) / (.3 + d / 1500)); q.f = smooth(q.k);
-            if (q.k <= 0) { q.phase = 'gone'; q.long = 0; return; }
+            if (q.k <= 0 && (q.path || !(q.long > 14) || (q.reel = (q.reel ?? 0) + dt) > .6)) { q.phase = 'gone'; q.long = 0; return; } // baru dilepas sesudah dagingnya benar-benar habis di dalam badan
         }
         let tx = q.aim[0], ty = q.aim[1];
         if (q.tips) { // mengetik
