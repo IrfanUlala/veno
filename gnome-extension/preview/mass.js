@@ -15,7 +15,7 @@ const loose0 = v => !!v.grab || v.grips < 2 || v.curl > .5;
 
 export class Mass {
     constructor(veno, rand = Math.random) {
-        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, slime: [], beads: [], count: 0, bulge: [new Float64Array(21).fill(1), new Float64Array(21).fill(1)], ooze: () => (this.dice = Math.imul(this.dice, 48271) >>> 0) / 4294967296, dice: 0x5eed1, width: new Float64Array(61)});
+        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, slime: [], count: 0, bulge: [new Float64Array(21).fill(1), new Float64Array(21).fill(1)], ooze: () => (this.dice = Math.imul(this.dice, 48271) >>> 0) / 4294967296, dice: 0x5eed1, width: new Float64Array(61)});
         this._frame(1);
         this.mats = Array.from({length: MATS}, (_, i) => ({
             phase: rand(), turn: TAU * (i + rand()) / MATS, len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
@@ -157,7 +157,7 @@ export class Mass {
         for (const q of this.slime) {
             const {c} = q;
             if (c) {
-                if (c.state !== 'tempel' || c.tow) { Object.assign(q, {c: null, wait: .04 + .12 * rand()}); if (this.beads.length < 9 && rand() < .22) this.beads.push({x: q.x, y: q.y, dx: 0, dy: 0, r: 1.2 + 1.4 * rand(), u: 0, v: 0, wait: .08 + .2 * rand()}); continue; }
+                if (c.state !== 'tempel' || c.tow) { Object.assign(q, {c: null, wait: .04 + .12 * rand()}); continue; }
                 const f = c.fibres[0]; [q.ax, q.ay] = this.at(c.s, c.w); q.x = c.x; q.y = c.y; if (f.set) { q.mx = f.mx; q.my = f.my; }
                 q.grow += (this.flow > .3 ? 1 - q.grow : -q.grow) * ease(this.flow > .3 ? 4 : 2.5);
             } else {
@@ -169,11 +169,6 @@ export class Mass {
             }
         }
         this.slime = this.slime.filter(q => q.c ? q.grow > .03 || this.flow > .3 : q.grow > .03);
-        for (const q of this.beads) { // tetesan yang tertinggal menyusul, makin lama makin cepat
-            const g = Math.hypot(this.cx - q.x, this.cy - q.y) || 1; if ((q.wait -= dt) > 0) continue;
-            q.v = Math.min(330, q.v + 520 * dt); q.dx = (this.cx - q.x) / g; q.dy = (this.cy - q.y) / g; q.x += q.dx * q.v * dt; q.y += q.dy * q.v * dt; q.u = g < 26 || lax ? 1 : 0;
-        }
-        this.beads = this.beads.filter(q => q.u < 1);
     }
 
     // Berjalan seperti symbiote tanpa inang: beberapa rumpun bergabung menjadi lidah yang lebar dan meruncing, merayap ke depan, lalu badannya mengalir melewatinya.
@@ -189,8 +184,8 @@ export class Mass {
             const lobe = l === c, side = lobe ? (this.turn = -this.turn) : Math.sign(c.w) || 1, nose = lobe && rand() < .4, inner = clamp(veno.lean * side, -1, 1), brace = 1 - (inner > 0 ? .8 : .65) * inner; // di tikungan: sisi dalam pendek jadi tumpuan, sisi luar menjulur menahan
             c.s = lobe ? nose ? .3 + .6 * rand() : .8 + 1.1 * rand() : .6 + 3.2 * rand(); c.w = side * (nose ? .1 + .5 * rand() : lobe ? .5 + .25 * rand() : .8 + .15 * rand());
             const k = Math.min(4, Math.floor(c.s)), [nx, ny] = this.norm[k], half = this.half(c.s), root = half * c.w, a = nose ? clamp(veno.turnTo, -.7, .7) : 0, ca = Math.cos(a), sa = Math.sin(a), tx = ny * ca + nx * sa, ty = -nx * ca + ny * sa; // arah badan di pangkalnya, dibelokkan ke tujuannya
-            const out = side * (nose ? 6 + 24 * rand() : lobe ? Math.min(WIDE, half + 2 + 10 * rand()) : (half + (5 + 8 * rand()) * brace) / brace) * brace - root, ahead = (lobe ? 34 + 30 * rand() : 3 + 11 * rand()) * brace * Math.min(1.25, this.spread);
-            const [x, y] = this.at(c.s, c.w), {vx, vy} = veno.spine[2]; if (lobe) c.time = clamp(46 / (Math.hypot(vx, vy) + 60), .24, .55) * (.85 + .3 * rand()) * clamp(brace, .5, 1.2); // yang pendek juga lebih cepat menempel, jadi tidak perlu mendahului badannya sejauh sisi luar
+            const out = side * (nose ? 6 + 24 * rand() : lobe ? Math.min(WIDE, half + 2 + 10 * rand()) : (half + (3 + 5 * rand()) * brace) / brace) * brace - root, ahead = (lobe ? 34 + 30 * rand() : 9 + 13 * rand()) * brace * Math.min(1.25, this.spread);
+            const [x, y] = this.at(c.s, c.w), {vx, vy} = veno.spine[2]; c.time = (lobe ? clamp(46 / (Math.hypot(vx, vy) + 60), .24, .55) * (.85 + .3 * rand()) : c.time) * clamp(brace, .5, 1.2); // yang pendek juga lebih cepat menempel, jadi tidak perlu mendahului badannya sejauh sisi luar
             c.tx = x + tx * ahead + nx * out + vx * c.time; c.ty = y + ty * ahead + ny * out + vy * c.time; c.len = Math.hypot(ahead, out) + (lobe ? 14 : 6); c.ox = c.x = x; c.oy = c.y = y;
             c.lobe = lobe ? ++this.count : 0; c.fringe = !lobe;
         }
@@ -239,7 +234,7 @@ export class Mass {
         const ease = r => 1 - Math.exp(-dt * r);
         const [mx, my] = veno.carried; // serat yang menempel ikut terbawa jendelanya
         if (mx || my) {
-            for (const q of [...this.slime, ...this.beads]) { q.x += mx; q.y += my; }
+            for (const q of this.slime) { q.x += mx; q.y += my; }
             for (const c of this.clumps) { c.x += mx; c.y += my; c.tx += mx; c.ty += my; for (const f of c.fibres) { f.mx += mx; f.my += my; } }
             veno.carried = [0, 0];
         }
@@ -327,7 +322,8 @@ export class Mass {
                 const root = clamp(c.s + f.ds * (1 + 1.2 * c.aft), 0, 5); // yang tertinggal di belakang berpangkal tersebar di sisi badannya, jadi jaring dan bukan satu batang
                 const [fx, fy] = this.at(root, c.w + f.dw * .5 * (1 + c.aft));
                 f.x0 = fx; f.y0 = fy; f.z0 = 5 + this.dome(root, c.w + f.dw * .5 * (1 + c.aft)) * (.6 + .5 * clamp(1.6 - c.s, 0, 1)); // di depan pangkalnya di atas punggung, jadi seratnya terlihat menyambung
-                const tuft = c.grow * (1 - .72 * c.aft) * (c.lobe ? .5 : 1), lx = (c.x + f.ex * tuft - fx) * lay, ly = (c.y + f.ey * tuft - fy) * lay, ll = Math.hypot(lx, ly) || 1, full = Math.max(ll, len * 1.25 * c.grow * (1 - .45 * this.flow * !c.tow));
+                const tuft = c.grow * (1 - .72 * c.aft) * (c.lobe ? .5 : 1), comb = c.tow ? 0 : .75 * this.flow * (f.ey * this.dx - f.ex * this.dy), lx = (c.x + (f.ex + comb * this.dy) * tuft - fx) * lay, ly = (c.y + (f.ey - comb * this.dx) * tuft - fy) * lay, // comb: saat berjalan ujungnya tersisir searah jalan, tidak berdiri ke samping
+                    ll = Math.hypot(lx, ly) || 1, full = Math.max(ll, len * 1.25 * c.grow * (1 - .45 * this.flow * !c.tow));
                 const slack = Math.sqrt(Math.max(0, full * full - ll * ll)) * .34 * f.side * (1 - .85 * c.aft) * (c.tow ? c.bend * 1.25 : c.bend * (1 - this.flow) + this.flow * 1.15 * clamp(2 * (lx * this.dy - ly * this.dx) / (ll + 20), -1, 1)); // saat berjalan semua lengkungnya searah: lututnya di depan, ujungnya tertinggal
                 const cut = c.tow ? f === c.fibres[0] ? 1 : .55 + .42 * f.cut : f.cut; // satu serat tentakel penarik benar-benar sampai; yang lain menyusul sepanjang kemampuannya
                 const ex = fx + lx * cut, ey = fy + ly * cut;

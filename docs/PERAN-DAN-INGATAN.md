@@ -826,4 +826,6 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
 - **Sulur belakang dipendekkan (2026-12-31, pengguna: "terlalu panjang"):** di belakang ekor biasanya 47 px (tadinya 79), yang panjang 79 px (137), terjauh 121 px (237); badannya 111 px. Lendirnya ikut memendek.
   - Penyebabnya: pangkal serat bergeser sampai ujung ekor yang sempit, jadi butuh jarak jauh untuk sejajar. Sekarang berhenti di pinggul (`HIP`), dan titik tempelnya lebih dekat ke jalur badan (`WIDE`).
   - Aturan lama tetap: titik tempel diam, dan serat baru lepas setelah sejajar. Jari satu lidah kini juga menunggu sejajar sendiri, tidak ikut lepas bersama induknya.
+- **Dirapikan (2026-12-31, pengguna: "mendekati sempurna"):** ekornya memanjang sedikit dan meruncing saat merayap (`taper` di `body`), serat pendek tersisir searah jalan dan tidak berdiri seperti duri (`comb`), dan sulur yang hampir terserap menipis, tidak menjadi bola.
+- **Bercak dihapus (2026-12-31, permintaan pengguna):** tetesan bulat yang tertinggal di belakangnya tidak ada lagi. Lendir yang menempel pada sulur tetap ada dan selalu ikut pulang ke badan.
 - **Belum:** dipasang ke desktop. Menunggu penilaian pengguna di pratinjau.

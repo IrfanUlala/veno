@@ -126,7 +126,7 @@ ok(most < TRAIL && reach.at(-1) < 1.45 * TRAIL, `yang tertinggal di belakang mel
             now.laju.push(Math.hypot(v.spine[2].vx, v.spine[2].vy)); now.panjang.push(long); now.tebal.push(m.half(2.5));
             if (now.laju.length === 35) for (const q in now) { const a = now[q].splice(0), mid = a.reduce((s, x) => s + x, 0) / a.length; ripple[q].push(1.41 * Math.sqrt(a.reduce((s, x) => s + (x - mid) ** 2, 0) / a.length) / mid); }
         }
-        let wait = 0; for (; wait < 6 && (m.slime.length || m.beads.length); wait += DT) { v.pause = 9; v.walk = 0; v.step(DT, {pointer: [20, 60], rects: [], bounds}); v.cast.length = 0; m.step(DT); }
+        let wait = 0; for (; wait < 6 && m.slime.length; wait += DT) { v.pause = 9; v.walk = 0; v.step(DT, {pointer: [20, 60], rects: [], bounds}); v.cast.length = 0; m.step(DT); }
         dry = Math.max(dry, wait);
     }
     const mid = q => ripple[q].sort((a, b) => a - b)[ripple[q].length >> 1];

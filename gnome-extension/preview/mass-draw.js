@@ -266,8 +266,7 @@ function slime(mass) {
             balls.push([x, y, r, Math.max(.3, 1.5 / (r / BLOB) * .95)]);
         }
     }
-    if (!balls.length && !mass.beads.length) return;
-    for (const q of mass.beads) balls.push([q.x, q.y, q.r + .6, .9]); // tetesan yang tertinggal, melebur lagi saat tersusul
+    if (!balls.length) return;
     goo(balls, 4, .58, 0);
 }
 
@@ -303,23 +302,24 @@ function body(mass) {
         fill(a[0], a[1], ra, b[0], b[1], rb);
     }
     // Serat punggung tersisir searah gerak dan bergulung ke depan sejauh tubuh berpindah.
+    const slim = mass.flow * (1 - curl) * short, end = 1.15 * slim, taper = s => 1 - .8 * slim * clamp((s - 3.3) / 2.9, 0, 1) ** 1.3; // merayap: ekornya memanjang dan meruncing, seratnya berkumpul ke satu ujung
     const full = mass.size * (1 + .16 * mass.puddle); // kulitnya ikut menebal saat perutnya penuh atau badannya melebar
     for (const m of mass.mats) {
         const roll = m.turn + mass.travel / 210; // sekaligus memuntir pelan; yang sedang di bawah tidak terlihat
         if (Math.cos(roll) < -.12) continue;
-        const span = 6.4 + m.len, ph = (((m.phase + mass.travel / 178) % 1) + 1) % 1, s0 = 5.7 - ph * span;
+        const span = 6.4 + end + m.len, ph = (((m.phase + mass.travel / 178) % 1) + 1) % 1, s0 = 5.7 + end - ph * span;
         let has = false, lx, ly, lz, lr, lg;
         const n = Math.ceil(m.len * 2.6);
         for (let i = 0; i <= n; i++) {
             const u = i / n, s = s0 + u * m.len;
-            if (s < -.75 || s > 5.75) { has = false; continue; }
-            const w = clamp(Math.asin(Math.sin(roll + .16 * (s - 2.5))) * .62 * clamp((Math.min(s + 1.2, 5.7 - s) + 1.1) / 1.6, .3, 1) + // tersebar rata, merapat di ujung
-                m.drift * Math.sin(s * 1.5 + m.seed + t * .45) + .12 * Math.sin(s * 3.1 + m.seed * 3 - t * .3), -.99, .99);
-            const brow = Math.min(s - (1.05 * w * w - .45), 5.55 - .9 * w * w - s); // kedua ujungnya tumpul membulat: tiap serat berakhir di lengkungnya, bukan di satu titik
+            if (s < -.75 || s > 5.75 + end) { has = false; continue; }
+            const w = clamp(Math.asin(Math.sin(roll + .16 * (s - 2.5))) * .62 * clamp((Math.min(s + 1.2, 5.7 + end - s) + 1.1) / 1.6, .3, 1) * taper(s) + // tersebar rata, merapat di ujung
+                m.drift * taper(s) * Math.sin(s * 1.5 + m.seed + t * .45) + .12 * Math.sin(s * 3.1 + m.seed * 3 - t * .3), -.99, .99);
+            const brow = Math.min(s - (1.05 * w * w - .45), 5.55 + end * (.55 + .45 * Math.sin(m.seed * 7)) - .9 * w * w - s); // kedua ujungnya tumpul membulat: tiap serat berakhir di lengkungnya, bukan di satu titik
             if (brow < 0) { has = false; continue; }
             const [x, y] = mass.at(s, w), lift = 3.5 * Math.sin(s * 2.3 + m.seed * 5);
             const z = mass.dome(s, w) + lift, r = m.r * full * clamp(.35 + Math.cos(roll) * 2.4, .1, 1) * Math.sin(Math.PI * clamp(.06 + .9 * u, 0, 1)) ** .6
-                * clamp(.3 + brow * 2.2, .12, 1);
+                * clamp(.3 + brow * 2.2, .12, 1) * (.35 + .65 * taper(s));
             const jx = buzz ? buzz * 1.6 * Math.sin(t * 51 + m.seed + s) : 0;
             const g = glint(s * 17 + m.seed * 9, m.seed);
             if (has) tube(lx, ly, lz, lr, x + jx, y, z, r, .45 + .55 * clamp(z / 26, 0, 1), g, lg);
@@ -329,9 +329,10 @@ function body(mass) {
     flesh(mass);
     for (const c of mass.clumps) for (const f of c.fibres) {
         if (c.grow < .02 || !f.set) continue;
-        const thick = f.r * f.thin * Math.min(1, .15 + c.grow * 1.7) * (!c.fringe && !c.tow && f !== c.fibres[0] ? 1 - c.aft : 1); if (thick < .3) continue; // lidah yang tertinggal menyatu: tinggal selaputnya dengan satu urat
-        let lx = f.x0, ly = f.y0, lz = f.z0, lr = thick * 1.3, lg = 0;
+        let thick = f.r * f.thin * Math.min(1, .15 + c.grow * 1.7) * (!c.fringe && !c.tow && f !== c.fibres[0] ? 1 - c.aft : 1); if (thick < .3) continue; // lidah yang tertinggal menyatu: tinggal selaputnya dengan satu urat
+        let lx = f.x0, ly = f.y0, lz = f.z0, lr, lg = 0;
         const ex = f.x1 - f.x0, ey = f.y1 - f.y0, el = Math.hypot(ex, ey) || 1;
+        lr = thick *= Math.min(1, .3 + el / 20); lr *= 1.3; // yang hampir terserap menipis, tidak menjadi bola
         const j = buzz ? buzz * 2.2 * Math.sin(t * 47 + f.seed) : 0;
         const n = clamp(Math.ceil(el / 6), 5, 9); // serat pendek cukup beberapa ruas
         for (let i = 1; i <= n; i++) {
@@ -354,7 +355,6 @@ export function draw(mass, reach, view, head = null) {
     for (const p of mass.veno.spine) add(p.x, p.y, 54);
     for (const c of mass.clumps) add(c.x, c.y, 16);
     for (const q of mass.slime) { add(q.x, q.y, 14); add(q.mx, q.my, 14); }
-    for (const q of mass.beads) add(q.x, q.y, 8);
     for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.4 * q.open + (q.tips ? 40 : 14)); if (q.phase === 'back' && q.left && q.k > .5) add(...q.left, Math.abs(q.splay) * 1.4 + 6); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
     const speaks = !!head?.on; if (speaks) head.bounds(add);
     x0 = Math.floor(clamp(x0, view.x, view.x + view.width - 1)); y0 = Math.floor(clamp(y0, view.y, view.y + view.height - 1));
