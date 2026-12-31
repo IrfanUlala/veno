@@ -202,7 +202,7 @@ async function main() {
     // Claude Code tiruan: arahan, batas putaran, dan sesi yang hilang
     GLib.file_set_contents(`${dir}/claude`, `#!/usr/bin/env python3
 import json, subprocess, sys, time
-a = sys.argv; text = sys.stdin.read(); back = a[a.index('--resume') + 1] if '--resume' in a else None
+a = sys.argv; text = sys.stdin.read().split('\\n\\n[Jam pesan ini: 20')[0]; back = a[a.index('--resume') + 1] if '--resume' in a else None
 def out(o): print(json.dumps(o), flush=True)
 def say(t): out({'type': 'stream_event', 'event': {'type': 'message_start'}}); out({'type': 'stream_event', 'event': {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': t}}})
 if back == 'hilang': sys.stderr.write('No conversation found with session ID: hilang'); sys.exit(1)

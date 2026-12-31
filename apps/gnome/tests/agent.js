@@ -243,6 +243,20 @@ async function main() {
     tier = 'low'; replies.push(no, says('empat')); await t.agent.send(newChat('chat'), 'd', t.ui); ok(!('reasoning_effort' in asked.at(-1).body), 'tanpa effort bila tidak dikenal sama sekali');
     tier = ''; replies.push(says('lima')); await t.agent.send(newChat('chat'), 'e', t.ui); ok(!('reasoning_effort' in asked.at(-1).body), 'bawaan model');
 
+    // Jam ikut di pesan, bukan di petunjuk: menit yang berganti tidak mengubah apa pun yang sudah pernah dikirim, jadi cache penyedianya tetap berlaku
+    const real = GLib.DateTime.new_now_local, pukul = (h, m) => { GLib.DateTime.new_now_local = () => GLib.DateTime.new_local(2026, 12, 31, h, m, 0); };
+    try {
+        for (const brain of ['kustom-uji', 'kustom-ant']) {
+            t.settings.set_string('brain', brain); c = newChat('chat'); k = asked.length;
+            const yes = brain === 'kustom-uji' ? says('ya') : ev(start(0, {type: 'text', text: ''}), d(0, {type: 'text_delta', text: 'ya'}), end('end_turn'));
+            pukul(9, 58); replies.push(yes); await t.agent.send(c, 'satu', t.ui); pukul(10, 1); replies.push(yes); await t.agent.send(c, 'dua', t.ui);
+            const [a, z] = asked.slice(k).map(q => q.body), last = JSON.stringify(z.messages.at(-1));
+            eq([z.system, z.tools], [a.system, a.tools], `petunjuk dan alat sama antar menit: ${brain}`); eq(z.messages.slice(0, a.messages.length), a.messages, `yang sudah dikirim tidak berubah: ${brain}`);
+            ok(JSON.stringify(a.messages.at(-1)).includes('2026-12-31 09:58 (Kamis)') && last.includes('dua') && last.includes('2026-12-31 10:01 (Kamis)'), `waktu sekarang ada di pesan terbaru: ${brain}`);
+            ok(!JSON.stringify([z.system ?? z.messages[0]]).includes('2026-12-31'), `tidak ada jam di petunjuk: ${brain}`); eq(c.messages.filter(m => m.role === 'user').map(m => m.text), ['satu', 'dua'], 'tulisan pengguna tetap utuh');
+        }
+    } finally { GLib.DateTime.new_now_local = real; t.settings.set_string('brain', 'kustom-uji'); }
+
     // Meringkas atas permintaan
     c = newChat('chat'); let bad = ''; try { await t.agent.compact(c); } catch (e) { bad = e.message; } ok(bad.includes('Belum ada'), 'tidak ada yang diringkas');
     replies.push(says('satu')); await t.agent.send(c, 'kata pertama', t.ui); c.claude = {session: 'x', count: 2}; replies.push(says('Inti obrolan.'));
@@ -272,11 +286,12 @@ out({'type': 'result', 'is_error': False, 'session_id': 'sesi-1', 'result': 'x'}
     t.app.programs.claude = `${dir}/claude`;
     t.settings.set_string('brain', 'claude'); t.settings.set_boolean('allow-open', true); t.desktop.log.length = 0;
     c = newChat('chat');
-    eq(await t.agent.send(c, 'halo', t.ui), 'Sebentar.\n\nbaru|halo|Beres.|True', 'Claude Code dengan alat');
+    const bare = s => s.replace(/\n\n\[Jam pesan ini: \d{4}-[^\]]+\]/, '<jam>');
+    eq(bare(await t.agent.send(c, 'halo', t.ui)), 'Sebentar.\n\nbaru|halo<jam>|Beres.|True', 'Claude Code dengan alat dan jam');
     eq(t.desktop.log, [{type: 'open', query: 'terminal'}], 'alatnya sampai ke desktop');
     tier = 'xhigh'; ok((await t.agent.send(newChat('chat'), 'halo', t.ui)).endsWith('Truexhigh'), 'effort Claude Code'); tier = '';
     eq(await claudeUsage(`${dir}/claude`), ['Sesi 5 jam: 18% terpakai, sisa 82%, diisi lagi Dec 30, 2:20am (Asia/Jakarta)', 'Minggu ini: 74% terpakai, sisa 26%, diisi lagi Dec 31, 11am', 'Minggu ini (Opus): 5% terpakai, sisa 95%'], 'sisa langganan'); eq(usageLines('bentuk baru'), ['bentuk baru'], 'bentuk yang tidak dikenal ditampilkan apa adanya');
-    ok((await t.agent.send(c, 'lagi', t.ui)).includes('lanjutan|lagi|'), 'percakapan Claude dilanjutkan');
+    ok(bare(await t.agent.send(c, 'lagi', t.ui)).includes('lanjutan|lagi<jam>|'), 'percakapan Claude dilanjutkan');
     t.settings.set_string('brain', 'kustom-uji'); replies.push(says('selingan'));
     await t.agent.send(c, 'pindah', t.ui);
     t.settings.set_string('brain', 'claude');

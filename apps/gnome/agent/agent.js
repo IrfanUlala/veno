@@ -3,7 +3,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {rootOf} from '../projects.js';
 import {modelOf} from '../providers.js';
-import {ask} from './brains.js';
+import {ask, stamped} from './brains.js';
 import {can as canMove, desk} from './project.js';
 import {ROOM, carried, fullness, trim} from './chats.js';
 import {askClaude} from './claude.js';
@@ -128,9 +128,12 @@ export function named(text, folder, room = 6000) {
     return out;
 }
 
+// Jam saat sebuah pesan dikirim. Disimpan di pesannya, bukan di petunjuk: petunjuk dikirim sebelum riwayat, jadi jam di sana membuat cache seluruh riwayatnya tidak berlaku setiap menit.
+export const clock = (now = GLib.DateTime.new_now_local()) => `${now.format('%Y-%m-%d %H:%M')} (${['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'][now.get_day_of_week() - 1]})`;
+
 // Petunjuk untuk modelnya, per bagian: [[jenis, teks]]. Jenisnya dipakai halaman konteks.
 export function sections({settings, store, skills, mode, folder, copied = null, lessons = [], brief = '', alive, undone = [], work = null, broken = null, condensed = null, quiet = false, move = null, session = null, app = null}, text) {
-    const lang = settings.get_string('language'), on = skills.active, now = GLib.DateTime.new_now_local();
+    const lang = settings.get_string('language'), on = skills.active;
     const rules = mode === 'work' && folder ? guide(folder) : '';
     const memory = relevant(store.within(mode === 'work' ? copied?.asal ?? folder : ''), text).map(i => `- [${i.kind}${i.scope && mode !== 'work' ? `, proyek ${GLib.path_get_basename(i.scope)}` : ''}] ${i.text}`).join('\n');
     return [
@@ -165,7 +168,7 @@ Commit dan push hanya bila pengguna memintanya; push lewat "kirim_git", bukan "j
         work?.plan && open(work.plan).length ? `Rencana dari pesan sebelumnya yang belum tuntas. Lanjutkan bila pengguna memintanya; selain itu abaikan:\n${planText(work.plan)}` : '',
         broken ? `Pekerjaan sebelumnya terputus di tengah jalan karena aplikasinya mati.${broken.length ? ` Aksi ini sempat dimulai dan hasilnya belum pasti: ${broken.join('; ')}.` : ''} Periksa keadaan sekarang sebelum mengulang apa pun, terutama yang mengirim atau menghapus.` : '',
         undone.length ? `Pengguna sudah mengurungkan hasil aksi ini, jadi keadaannya kembali seperti sebelumnya:\n${undone.slice(-20).map(t => `- ${t}`).join('\n')}` : '',
-        `Sekarang ${now.format('%Y-%m-%d %H:%M')} (${['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'][now.get_day_of_week() - 1]}).`, // terakhir, karena berubah tiap menit dan cache penyedianya hanya berlaku sampai bagian pertama yang berubah
+        'Baris "[Jam pesan ini: …]" di akhir pesan pengguna ditambahkan aplikasi, bukan ditulis pengguna. Yang paling akhir adalah waktu sekarang; jangan mengutipnya kecuali ditanya.',
     ].map(p => Array.isArray(p) ? p : ['dasar', p]).filter(p => p[1]);
 }
 export const systemPrompt = (ctx, text) => sections(ctx, text).map(p => p[1]).join('\n\n');
@@ -246,7 +249,7 @@ export class Agent {
         const work = {plan: chat.plan ?? null, before: chat.jejak?.length, touched: false, strict: false, nudged: false, rounds: 0, use: {}, guard: new Guard(), queue: []}, name = `${p.id} ${this._model(p, chat.mode, pick)}`, t0 = GLib.get_monotonic_time();
         const broken = this._broken(chat), {activity} = app;
         mend(chat.messages);
-        const turn = [{role: 'user', text, ...spoken ? {lisan: true} : {}, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
+        const turn = [{role: 'user', text, jam: clock(), ...spoken ? {lisan: true} : {}, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
         this.runs.add(cancel); this.live.set(chat.id, Object.assign(work.queue, {folder: chat.mode === 'work' ? chat.folder : null})); // meringkas bisa lama, jadi tombol berhenti dan arahan sudah berlaku sejak sini
         let before;
         try { before = await this._before(p, chat, cancel, work); } catch (e) { this.runs.delete(cancel); this.live.delete(chat.id); throw e; }
@@ -306,7 +309,7 @@ export class Agent {
         let state = 'terhenti', sebab = null;
         ui.saved?.();
         try {
-            const jobs = {pick, before, system, tools, text, images, runTool, ui, cancel, push, work, turn, round, next}, go = q => (q.id === 'claude' ? this._claude : this._api).call(this, q, chat, jobs);
+            const jobs = {pick, before, system, tools, images, runTool, ui, cancel, push, work, turn, round, next}, go = q => (q.id === 'claude' ? this._claude : this._api).call(this, q, chat, jobs);
             let r;
             try { r = await go(p); } catch (e) {
                 // Pindah hanya ke cadangan pilihan pengguna, hanya karena gangguan, dan hanya bila belum ada yang dikerjakan.
@@ -463,7 +466,7 @@ export class Agent {
             return stuck ? r : {...r, text: work.guard.after(name, args, r)};
         };
         chat.messages.push(turn[0]);
-        try { return (await (p.id === 'claude' ? this._claude : this._api).call(this, p, chat, {before: [], system, tools: shown(ctx), text: question, images: [], runTool, ui: quiet, cancel, push, work, turn, round: () => { work.rounds++; }, next: () => null})).text; }
+        try { return (await (p.id === 'claude' ? this._claude : this._api).call(this, p, chat, {before: [], system, tools: shown(ctx), images: [], runTool, ui: quiet, cancel, push, work, turn, round: () => { work.rounds++; }, next: () => null})).text; }
         finally { addUse(sum.use, work.use); }
     }
 
@@ -602,8 +605,8 @@ export class Agent {
     }
 
     // Percakapan Claude Code dilanjutkan selama tidak ada giliran yang dijawab otak lain di antaranya.
-    async _claude(p, chat, {pick, before, system, tools, text, images, runTool, ui, cancel, push, work, round, next}) {
-        const same = chat.claude && chat.claude.count === chat.messages.length - 1, limit = ROUNDS[chat.mode], did = [];
+    async _claude(p, chat, {pick, before, system, tools, images, runTool, ui, cancel, push, work, turn, round, next}) {
+        const text = stamped(turn[0]), same = chat.claude && chat.claude.count === chat.messages.length - 1, limit = ROUNDS[chat.mode], did = [];
         const old = before.filter(m => m.text && m.role !== 'tool' && !m.auto).map(m => `${m.role === 'user' ? 'Pengguna' : 'Veno'}: ${m.text}`).join('\n\n');
         const whole = old ? `Percakapan kita sebelumnya:\n<riwayat>\n${old}\n</riwayat>\n\nPesan terbaru pengguna:\n${text}` : text;
         let session = same ? chat.claude.session : null, prompt = session ? text : whole, seen = '';

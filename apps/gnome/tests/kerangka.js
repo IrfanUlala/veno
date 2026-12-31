@@ -88,7 +88,7 @@ function brain() {
     const seen = [], server = new Soup.Server(), state = {step: () => 'Halo.'};
     server.add_handler('/', (_s, m) => {
         const b = JSON.parse(new TextDecoder().decode(m.get_request_body().flatten().get_data())); seen.push(b);
-        const s = state.step(b, b.messages.at(-1)), reply = (code, o) => { m.set_status(code, null); m.set_response('application/json', Soup.MemoryUse.COPY, new TextEncoder().encode(JSON.stringify(o))); };
+        const end = b.messages.at(-1), s = state.step(b, end.role === 'user' && typeof end.content === 'string' ? {...end, content: end.content.split('\n\n[Jam pesan ini: ')[0]} : end), reply = (code, o) => { m.set_status(code, null); m.set_response('application/json', Soup.MemoryUse.COPY, new TextEncoder().encode(JSON.stringify(o))); };
         if (s.status) { reply(s.status, {error: {message: s.error}}); return; }
         reply(200, {choices: [{message: typeof s === 'string' ? {content: s} : {content: null, tool_calls: [{index: 0, id: `c${seen.length}`, function: {name: s[0], arguments: typeof s[1] === 'string' ? s[1] : JSON.stringify(s[1])}}]}, finish_reason: 'stop'}], usage: {prompt_tokens: 10, completion_tokens: 1}});
     });
