@@ -1,17 +1,17 @@
 // Jalankan: gjs -m gnome-extension/tests/pull.js
 // Yang memajukan badan hanya tentakel di depan, yang lain menempel dan digilas; dan saat dipegang ia meronta tanpa mengada-adakan gaya.
 import System from 'system';
-import {Symbiote} from '../preview/symbiote.js';
-import {Mass} from '../preview/mass.js';
+import {Symbiote, slits} from '../preview/symbiote.js';
+import {DRY, Mass} from '../preview/mass.js';
 import {Reach} from '../preview/reach.js';
 
 let bad = 0, n = 0;
-const ok = (c, name) => { n++; if (!c) { bad++; print(`GAGAL ${name}`); } };
+const notes = [], ok = (c, name) => { n++; notes.push(name); if (!c) { bad++; print(`GAGAL ${name}`); } };
 const seeded = s => () => (s = s * 48271 % 2147483647) / 2147483647;
 const DT = .04, bounds = {x: 0, y: 32, width: 1366, height: 736}, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Berjalan ke banyak arah.
-let drag = 0, rolled = 0, stuck = 0, long = [], grips = 0, side = 0, slid = 0, moving = 0, held = 0, idle = 0, far = 0;
+let drag = 0, rolled = 0, stuck = 0, long = [], reach = [], grips = 0, side = 0, slid = 0, moving = 0, held = 0, idle = 0, far = 0;
 for (let k = 1; k <= 12; k++) {
     const rand = seeded(k * 7919), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand), was = v.tows.map(() => null), spot = m.clumps.map(() => null);
     for (let i = 0; i < 500; i++) {
@@ -28,7 +28,7 @@ for (let k = 1; k <= 12; k++) {
         // Rumpun lain menempel dan digilas badan yang berguling; terlalu panjang atau teregang, ia tampak seperti dayung.
 m.clumps.forEach((q, j) => {
             const w = spot[j], go = speed > 25 && free && !q.tow && q.state === 'tempel'; spot[j] = go ? [q.x, q.y, q.s] : null;
-            if (go && w) { const [x, y] = m.at(q.s, q.w); drag = Math.max(drag, Math.hypot(q.x - w[0], q.y - w[1])); rolled += q.s - w[2]; long.push(Math.hypot(q.x - x, q.y - y)); } else if (go) stuck++;
+            if (go && w) { const [x, y] = m.at(q.s, q.w); drag = Math.max(drag, Math.hypot(q.x - w[0], q.y - w[1])); rolled += q.s - w[2]; (q.probe || q.sticky ? reach : long).push(Math.hypot(q.x - x, q.y - y)); } else if (go) stuck++;
         });
     }
 }
@@ -41,6 +41,7 @@ long.sort((a, b) => a - b); const top = long[Math.floor(long.length * .95)];
 ok(drag < .01, `ujung samping menempel, tidak mengambang (${drag.toFixed(2)} px)`);
 ok(rolled / stuck > 1.1, `badannya menggulung melewati ujung yang menempel (${(rolled / stuck).toFixed(2)} ruas)`);
 ok(top < 75, `yang samping tetap pendek, bukan dayung (${top.toFixed(0)} px)`);
+ok(Math.max(...reach) < 125, `peraba dan yang lengket melar sewajarnya (${Math.max(...reach).toFixed(0)} px)`);
 
 // Satu ketukan: tentakel depan menempel saat badan paling panjang, ditarik saat ia mengerut, dan akar melangkah saat gelombangnya lewat.
 {
@@ -82,6 +83,38 @@ ok(top < 75, `yang samping tetap pendek, bukan dayung (${top.toFixed(0)} px)`);
     ok(mean(outer) > mean(inner) * 1.12, `sisi luar menjulur lebih panjang (${mean(outer).toFixed(0)} dan ${mean(inner).toFixed(0)} px)`);
 }
 
+// Badannya mengalir, tidak berdenyut: selagi berjalan lurus, laju, panjang, dan tebalnya hampir tetap. Seratnya meraba dulu, dan bekas basahnya hilang sendiri.
+{
+    const ripple = {laju: [], panjang: [], tebal: []}; let probes = 0, stains = 0, old = 0;
+    for (let k = 1; k <= 8; k++) {
+        const rand = seeded(k * 3571), v = new Symbiote(200, 400, rand), m = new Mass(v, rand); let to = [1200, 400], run = 0, was = new Set(); const now = {laju: [], panjang: [], tebal: []};
+        v._goal = () => to;
+        for (let i = 0; i < 700; i++) {
+            const h = v.trail?.[0] ?? v.spine[0]; if (Math.abs(h.x - to[0]) < 60) to = [to[0] > 600 ? 160 : 1200, 400];
+            v.pause = 0; v.walk = v.next = v.left = 9; v.gait.plan = false; v.mood.feel('netral', 9); v.step(DT, {pointer: [20, 60], rects: [], bounds}); v.cast.length = 0; m.step(DT);
+            for (const c of m.clumps) if (c.probe && c.state === 'sembur' && !was.has(c)) { was.add(c); probes++; } else if (!c.probe) was.delete(c);
+            stains = Math.max(stains, m.stains.length); old = Math.max(old, ...m.stains.map(q => q.age));
+            run = v.gait.phase === 'jalan' && v.gait.boost <= 0 && Math.abs(v.bend) < .3 ? run + 1 : 0;
+            if (run < 30) { for (const q in now) now[q].length = 0; continue; }
+            let long = 0; for (let j = 1; j < 6; j++) long += Math.hypot(v.spine[j].x - v.spine[j - 1].x, v.spine[j].y - v.spine[j - 1].y);
+            now.laju.push(Math.hypot(v.spine[2].vx, v.spine[2].vy)); now.panjang.push(long); now.tebal.push(m.half(2.5));
+            if (now.laju.length === 35) for (const q in now) { const a = now[q].splice(0), mid = a.reduce((s, x) => s + x, 0) / a.length; ripple[q].push(1.41 * Math.sqrt(a.reduce((s, x) => s + (x - mid) ** 2, 0) / a.length) / mid); }
+        }
+    }
+    const mid = q => ripple[q].sort((a, b) => a - b)[ripple[q].length >> 1];
+    ok(ripple.laju.length > 15 && mid('laju') < .25 && mid('panjang') < .05 && mid('tebal') < .035, `mengalir tanpa denyut: laju ±${(100 * mid('laju')).toFixed(0)}%, panjang ±${(100 * mid('panjang')).toFixed(1)}%, tebal ±${(100 * mid('tebal')).toFixed(1)}% (${ripple.laju.length})`);
+    ok(probes > 30, `seratnya meraba sebelum badannya ikut (${probes})`);
+    ok(stains > 3 && old < DRY, `bekasnya sebentar lalu hilang (${stains}, ${old.toFixed(2)} dtk)`);
+}
+// Celah antarjendela: badannya masuk, memipih, dan keluar di ujung lainnya.
+{
+    const rects = [{id: 1, x: 300, y: 150, width: 380, height: 450}, {id: 2, x: 722, y: 150, width: 380, height: 450}], gap = slits(rects, bounds)[0]; ok(gap && Math.abs(gap[0][0] - 701) < 1, 'celahnya ditemukan');
+    ok(!slits([rects[0], {...rects[1], x: 900}], bounds).length, 'jarak yang lebar bukan celah');
+    const rand = seeded(91), v = new Symbiote(701, 90, rand), m = new Mass(v, rand); let thin = 99, wide = 0, through = false; v.slip(gap);
+    for (let i = 0; i < 700 && v.slit; i++) { v.pause = 0; v.walk = v.next = v.left = 9; v.step(DT, {pointer: [20, 60], rects, bounds}); v.cast.length = 0; m.step(DT); const y = v.spine[2].y; if (y > 300 && y < 450) { thin = Math.min(thin, m.half(2.5)); through = true; } if (y < 130) wide = Math.max(wide, m.half(2.5)); }
+    ok(through && !v.slit && thin < wide * .7, `menyelinap di celah (${wide.toFixed(0)} jadi ${thin.toFixed(0)} px)`);
+}
+
 // Dipegang diam lalu diayun.
 for (let k = 1; k <= 8; k++) {
     const rand = seeded(k * 104729), v = new Symbiote(683, 400, rand), r = new Reach(rand), w = {pointer: [683, 400], rects: [], bounds};
@@ -121,5 +154,6 @@ for (const speed of [.5, 1, 1.25, 1.5]) {
     }
     ok(most > .5 && most < 15, `laju ${speed}: ujung pengetik tersentak wajar (${most.toPrecision(3)} px)`);
 }
+if (ARGV[0]) print(notes.join('\n'));
 print(bad ? `${bad} dari ${n} gagal` : `Tarikan dan rontaan: ${n} lulus`);
 System.exit(bad ? 1 : 0);

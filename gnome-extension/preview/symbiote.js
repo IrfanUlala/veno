@@ -27,6 +27,19 @@ const TOWS = [-.34, .3, -.04];
 const LONGEST = 2.375, LAG = .95; // saat badannya paling panjang dan mulai mengerut; tertinggalnya gelombang di tiap ruas
 const STRIDE = 80, SLACK = 150; // jangkauan penarik; panjang pegangan sebelum menegang saat diseret
 
+// Celah sempit di antara dua jendela yang bersebelahan: [ujung masuk, ujung keluar], yang paling panjang lebih dulu.
+export function slits(rects, b) {
+    const all = [];
+    for (const a of rects) for (const c of rects) for (const [x, y, w, h] of [['x', 'y', 'width', 'height'], ['y', 'x', 'height', 'width']]) {
+        const from = a[x] + a[w], gap = c[x] - from, lo = Math.max(a[y], c[y]), hi = Math.min(a[y] + a[h], c[y] + c[h]), mid = from + gap / 2;
+        if (a === c || gap < 14 || gap > 90 || hi - lo < 110) continue;
+        const ends = [Math.max(b[y] + 24, lo - 70), Math.min(b[y] + b[h] - 24, hi + 70)].map(q => x === 'x' ? [mid, q] : [q, mid]), inner = [mid, (lo + hi) / 2];
+        if (rects.some(r => r !== a && r !== c && r[x] < mid && r[x] + r[w] > mid && r[y] < inner[1] && r[y] + r[h] > inner[1])) continue; // ada jendela lain di celahnya
+        all.push([hi - lo, ends]);
+    }
+    return all.sort((p, q) => q[0] - p[0]).map(q => q[1]);
+}
+
 export class Symbiote {
     constructor(x, y, rand = Math.random) {
         Object.assign(this, {x, y, rand, t: 0, face: rand() * TAU, sleeping: false, curl: 0, food: null, grab: null,
@@ -34,7 +47,7 @@ export class Symbiote {
             mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false,
             act: null, lastAct: null, next: 1.5, trips: 2, cast: [], carried: [0, 0],
             focus: null, since: -9, seat: null, typing: -9, caret: null, called: null, weave: 0, waver: 0, world: null, watching: false, plan: null,
-            gait: new Gait(rand), bond: new Bond(rand), touch: new Touch(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: []});
+            gait: new Gait(rand), bond: new Bond(rand), touch: new Touch(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: [], slit: null});
         this.spine = Array.from({length: 6}, (_, i) => ({
             x: x - Math.cos(this.face) * GAP * (i - 2), y: y - Math.sin(this.face) * GAP * (i - 2), vx: 0, vy: 0}));
         this.arms = ARMS.map(([node, home, fat], i) => {
@@ -46,6 +59,8 @@ export class Symbiote {
 
     tows = TOWS.map(home => ({home, on: false, grip: false, k: 0, time: .2, held: 0, x: 0, y: 0, ox: 0, oy: 0, fx: 0, fy: 0}));
 
+    // Arah tujuannya terhadap hadapan badan; ke sanalah seratnya meraba.
+    get turnTo() { const g = this.gait.look, h = this.trail?.[0] ?? this.spine[0]; return g ? clamp(turn(Math.atan2(g[1] - h.y, g[0] - h.x) - this.heading), -1.3, 1.3) : 0; }
     get grips() { return this.arms.reduce((n, a) => n + (a.grip ? 1 : 0), 0); }
     // Perekatnya butuh sesaat untuk mengeras: cengkeraman yang baru menempel belum sanggup menahan beban penuh.
     get stick() { return this.arms.reduce((n, a) => n + (a.grip ? Math.min(1, .3 + a.held / .22) : 0), 0); }
@@ -326,7 +341,7 @@ export class Symbiote {
         // Terseret atau lepas dari permukaan: badannya lemas, jalurnya dimulai lagi dari letaknya sekarang.
         const slip = this.trail ? Math.hypot((this.mid?.x ?? core.x) - core.x, (this.mid?.y ?? core.y) - core.y) : 99;
         if (this.grab || this.grips < 2 || this.flinch > 0 || slip > 55) { this.trail = null; this.last = null; }
-        const swell = Math.min(1, this.pace / 45), amp = (this.quick ? 12 : 9.5) * swell;
+        const swell = Math.min(1, this.pace / 45), amp = (this.quick ? 2.6 : 1.7) * swell; // badannya mengalir: yang bergantian seratnya, bukan panjang badannya
         if (!this.trail) {
             const n = Math.hypot(head.x - spine[1].x, head.y - spine[1].y) || 1, e = spine[5], w = Math.hypot(spine[4].x - e.x, spine[4].y - e.y) || 1;
             this.heading = Math.atan2(head.y - spine[1].y, head.x - spine[1].x);
@@ -344,7 +359,7 @@ export class Symbiote {
             const off = turn(aim - this.heading), tight = Math.max(16, Math.min(this.quick ? 32 : 58, d * .45));
             const climb = 1 + .28 * Math.sin(this.heading); // memanjat lebih berat daripada turun
             want = top * climb * Math.min(1, (d + 12) / 50) * (.55 + .45 * Math.max(0, Math.cos(off))) * Math.max(.2, 1 - slip / 60) * (1 - (this.quick ? .15 : .3) * Math.abs(this.bend)); // mengerem di tikungan
-            want = this.tug > .05 ? want * (.66 + .66 * this.tug) : Math.min(want, Math.max(16, this.pace * .9)); // tanpa tentakel depan yang menempel ia hanya meluncur
+            want *= .88 + .2 * this.tug; // sedikit lebih laju selama ada tentakel depan yang menarik
             want *= this.touch.drag; // tertahan sebentar di tepi jendela
             this.bend += (clamp(off * 2.2, -1, 1) - this.bend) * Math.min(1, dt * 7); // berbelok pun ada awalannya
             this.heading += this.bend * (this.pace + (Math.abs(off) > 1.2 ? 34 : 10)) / tight * dt; // berbalik arah: kepalanya memutar di tempat
@@ -353,8 +368,7 @@ export class Symbiote {
         const into = goal && !loose ? this.bend * Math.min(1, this.pace / 25) * Math.min(1, .2 + this.pace / 190) : 0;
         this.tilt += ((into - this.lean) * 70 - this.tilt * 10) * dt; this.lean = clamp(this.lean + this.tilt * dt, -1.15, 1.15);
         this.pace += (want - this.pace) * (1 - Math.exp(-dt * (this.quick ? 7 : free ? 2.2 : 9)));
-        const b = world.bounds, go = this.pace * dt * (1 + .26 * swell * Math.cos(this.phase - LONGEST - 1.3)); // badannya terbawa maju saat mengerut
-       
+        const b = world.bounds, go = this.pace * dt * (1 + .05 * swell * Math.cos(this.phase - LONGEST - 1.3)); // badannya terbawa maju saat mengerut
         const nx = clamp(lead.x + Math.cos(this.heading) * go, b.x + 18, b.x + b.width - 18), ny = clamp(lead.y + Math.sin(this.heading) * go, b.y + 18, b.y + b.height - 18);
         const moved = Math.hypot(nx - lead.x, ny - lead.y);
         lead.x = nx; lead.y = ny;
@@ -539,7 +553,12 @@ export class Symbiote {
             if (this.t > this.food.until || Math.min(...this.spine.slice(0, 3).map(p => Math.hypot(this.food.x - p.x, this.food.y - p.y))) < 15) { this.food = null; this.rect = null; }
             else return [this.food.x, this.food.y];
         }
-        const {bounds} = world;
+        const {bounds} = world, slit = this.slit;
+        if (slit) { // menyelinap lewat celah antarjendela: masuk di satu ujung, keluar di ujung lainnya
+            const h = this.trail?.[0] ?? this.spine[0], p = slit.path[0];
+            if (this.t > slit.until || Math.hypot(p[0] - h.x, p[1] - h.y) < 34 && (slit.path.shift(), !slit.path.length)) this.slit = null;
+            else return slit.path[0];
+        }
         const list = world.rects.filter(r => r.width > 0 && r.height > 0);
         if (!list.length) list.push({id: 'screen', x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height});
         let r = list.find(q => q.id === this.rect);
@@ -547,9 +566,13 @@ export class Symbiote {
             r = list[this.rand() < .6 ? 0 : Math.floor(this.rand() * list.length)]; // paling sering yang sedang dipakai
             this.rect = r.id; this.dwell = this.t + 25 + 30 * this.rand();
             this.onto(r, this.rand() < .5 ? -1 : 1);
+            const gap = this.rand() < .5 ? slits(list, bounds)[0] : null;
+            if (gap) { this.slip(gap); return this.slit.path[0]; }
         }
         return this.along(r);
     }
+
+    slip(gap) { const c = this.spine[2], far = p => Math.hypot(p[0] - c.x, p[1] - c.y); this.slit = {path: far(gap[0]) < far(gap[1]) ? [...gap] : [gap[1], gap[0]], until: this.t + 30}; }
 
     // Mulai menyusuri tepi sebuah kotak dari titik terdekat, lalu titik berikutnya di depan kepala.
     onto(r, dir) {

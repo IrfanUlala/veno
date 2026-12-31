@@ -2,7 +2,8 @@
 // Tubuhnya berguling: punggungnya bergerak ke depan, menukik di ujung, lalu masuk ke bawah. Rumpun serat tidak
 // punya pangkal tetap: menyembur dari depan, menempel, digilas tubuh, muncul di belakang, lalu terserap habis. Tidak bergantung pada GTK maupun Shell.
 const TAU = Math.PI * 2;
-export const CLUMPS = 34, PER = 5, MATS = 150;
+export const CLUMPS = 34, PER = 5, MATS = 150, DRY = 1.1; // DRY: detik sebuah bekas basah memudar
+const STAINS = 26;
 const HALF = [17, 28, 34, 34, 28, 17];  // setengah lebar tubuh di tiap ruas punggung
 const FLOW = [-.04, .07, .06, 0, -.13, -.26];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -10,9 +11,11 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const FLAT = 22; // mulai memipih sedekat ini dari batas layar
 const flat = d => d > FLAT ? d : FLAT * Math.exp((d - FLAT) / FLAT);
 
+const loose0 = v => !!v.grab || v.grips < 2 || v.curl > .5;
+
 export class Mass {
     constructor(veno, rand = Math.random) {
-        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, width: new Float64Array(61)});
+        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, stains: [], width: new Float64Array(61)});
         this._frame(1);
         this.mats = Array.from({length: MATS}, (_, i) => ({
             phase: rand(), turn: TAU * (i + rand()) / MATS, len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
@@ -35,7 +38,7 @@ export class Mass {
             const a = p[Math.max(0, i - 1)], b = p[Math.min(5, i + 1)], x = a.x - b.x, y = a.y - b.y, d = Math.hypot(x, y) || 1, n = i % 5 ? 2 : 1;
             const m = Math.min(1, curl * 1.6), tx = x / d * (1 - m) + this.dx * m, ty = y / d * (1 - m) + this.dy * m, l = Math.hypot(tx, ty) || 1;
             this.norm[i] = [-ty / l, tx / l];
-            this.fat[i] += ((1 + (clamp(Math.sqrt(19 / Math.max(6, d / n)), .8, 1.24) - 1) * (1 - m) * .4) - this.fat[i]) * k * .5;
+            this.fat[i] += ((1 + (clamp(Math.sqrt(19 / Math.max(6, d / n)), .8, 1.24) - 1) * (1 - m) * .75) - this.fat[i]) * k * .5;
         }
     }
 
@@ -48,7 +51,7 @@ export class Mass {
         this.seen = {vx, vy};
         const fx = -ax * lim, fy = -ay * lim + 900 * (loose ? 1 : .28), along = clamp(fx * this.dx + fy * this.dy, -900, 900);
         const swell = Math.min(1, veno.pace / 45) * (loose ? 0 : 1), gulp = veno.mode === 'eat' && !loose ? 1 : 0;
-        const press = i => 5.5 * swell * Math.sin(veno.phase - i * .95) + 11 * gulp * Math.sin(veno.t * 7 + i * 1.1);
+        const press = i => 1.2 * swell * Math.sin(veno.phase - i * .95) + 11 * gulp * Math.sin(veno.t * 7 + i * 1.1);
         for (let n = 0; n < 2; n++) {
             const h = dt / 2;
             for (let i = 0; i < 5; i++) flux[i] = (flux[i] + (180 * (vol[i + 1] - vol[i]) + .075 * along + press(i + 1) - press(i)) * h) / (1 + 6.5 * h);
@@ -75,7 +78,8 @@ export class Mass {
         let x = p[k].x + (p[k + 1].x - p[k].x) * f, y = p[k].y + (p[k + 1].y - p[k].y) * f;
         x += (bx - x) * curl; y += (by - y) * curl;
         const a = this.norm[k], b = this.norm[k + 1], nx = a[0] + (b[0] - a[0]) * f, ny = a[1] + (b[1] - a[1]) * f;
-        const h = this.half(s) * w / Math.max(.45, Math.hypot(nx, ny)); // melintang terhadap lekuk tubuh; di tikungan tajam tetap selebar tubuh
+        const ooze = 1 + .085 * Math.abs(w) * (1 - curl) * Math.sin(2.1 * s + this.tide * .7 + this.veno.t * .9 + (w > 0 ? 0 : 2.3)); // tepinya merembes: kedua sisinya menonjol bergantian, lebarnya sendiri tetap
+        const h = this.half(s) * ooze * w / Math.max(.45, Math.hypot(nx, ny)); // melintang terhadap lekuk tubuh; di tikungan tajam tetap selebar tubuh
         const o = .3 + .7 * .16 * s * (5 - s); // bagian tengah paling banyak terayun
         const rock = this.swing * Math.sin(this.veno.t * 6.5 - s * 1.15); // goyangannya merambat dari kepala ke ekor
         const lean = this.veno.lean * 16 * (.35 + .65 * .16 * s * (5 - s)) * (1 - curl); // di tikungan bobotnya bergeser ke sisi dalam, paling jauh di perutnya
@@ -122,9 +126,15 @@ export class Mass {
         const tail = Math.max(0, c.s - 2.2) / 2.6; // arah terhadap hadapan tubuh
         c.a = front ? c.w * 1.7 + (rand() - .5) * .5 : Math.sign(c.w) * (.75 + .5 * rand() + 1.2 * tail + .75 * flow * (.4 + tail)); // yang belakang terseret mengikuti arah jalannya
         c.len = (26 + 38 * rand() ** 1.6) * (this.veno.curl > .5 ? Math.max(.7, this.spread) : this.spread) * (v > 12 ? .88 * (1 - (this.veno.lean * c.w > 0 ? .55 : .25) * this.veno.lean * Math.sign(c.w)) : 1) * // di tikungan: sisi dalam pendek jadi tumpuan, sisi luar menjulur menahan
-             (1 - .15 * this.veno.curl);
+             (1 - .15 * this.veno.curl) * (1 + .3 * (this.veno.brace ?? 0));
+        // Meraba dulu: beberapa rumpun depan menjulur jauh ke arah tujuannya dan menempel, baru badannya menyusul.
+        const probe = this.veno.gait.feel(this.veno); c.probe = false;
+        if (!loose0(this.veno) && probe > 0 && rand() < probe * (v > 12 ? .5 : .4)) {
+            c.probe = true; c.s = .9 * rand(); c.w = .7 * (rand() - .5); c.a = this.veno.turnTo + (rand() - .5) * .9; c.len = 52 + 34 * rand();
+        }
+        c.sticky = v > 12 && c.s > 1.6 && rand() < .5; // yang ini enggan lepas: melar, lalu menyentak
         c.bend = rand() < .5 ? -1 : 1; c.seed = rand() * TAU;
-        c.time = clamp(34 / (v + 75), .1, .46) * (.8 + .5 * rand());
+        c.time = clamp(34 / (v + 75), .1, .46) * (.8 + .5 * rand()) * (c.probe ? 1.5 : 1);
         const [x, y] = this.at(c.s, c.w), go = c.time * .9;
         if (this.veno.curl > .5) c.a = Math.atan2(y - this.cy, x - this.cx) - Math.atan2(this.dy, this.dx) + (rand() - .5) * .5; // meringkuk: ke segala arah
         const ca = Math.cos(c.a), sa = Math.sin(c.a);
@@ -134,6 +144,13 @@ export class Mass {
         c.x = c.ox = x; c.y = c.oy = y; c.u = 0; c.grow = 0; c.state = 'sembur';
         c.live = 1.8 + 4.5 * rand();
         for (const f of c.fibres) f.set = false;
+    }
+
+    // Lendir yang tertinggal di tempat sebuah ujung tadi menempel, tertarik sedikit ke arah badan perginya.
+    _stain(c, rx, ry) {
+        const {rand} = this, d = Math.hypot(rx - c.x, ry - c.y) || 1, l = 11 + 12 * rand();
+        this.stains.push({x: c.x, y: c.y, dx: (rx - c.x) / d * l, dy: (ry - c.y) / d * l, r: 1.7 + 1.6 * rand(), seed: rand() * TAU, age: 0});
+        if (this.stains.length > STAINS) this.stains.shift();
     }
 
     // Rumpun yang menjadi tentakel penarik: berpangkal di ujung kepala, dan lurus menegang selama menarik.
@@ -151,14 +168,17 @@ export class Mass {
         const u = (((this.air - .035 * Math.abs(s - 2.5)) % 1) + 1) % 1, k = u < .38 ? u / .38 : u < .86 ? 1 - (u - .38) / .48 : 0;
         return 1 + (.026 * this.deep + .02 * this.veno.mood.now.beat) * (k * k * (3 - 2 * k) - .4) * (1.15 - .12 * Math.abs(s - 2.5));
     }
-    get roll() { return .018 + .034 * Math.min(1, this.veno.pace / 45); }
+    get roll() { return .018 + .008 * Math.min(1, this.veno.pace / 45); }
 
     // drawn: berapa banyak massa yang sedang mengalir keluar menjadi tentakel (0..1)
     step(dt, drawn = 0) {
         const {veno, rand} = this, p = veno.spine, now = veno.mood.now, c2 = p[2];
         const ease = r => 1 - Math.exp(-dt * r);
+        for (const q of this.stains) q.age += dt;
+        while (this.stains[0]?.age >= DRY) this.stains.shift();
         const [mx, my] = veno.carried; // serat yang menempel ikut terbawa jendelanya
         if (mx || my) {
+            for (const q of this.stains) { q.x += mx; q.y += my; }
             for (const c of this.clumps) { c.x += mx; c.y += my; c.tx += mx; c.ty += my; for (const f of c.fibres) { f.mx += mx; f.my += my; } }
             veno.carried = [0, 0];
         }
@@ -221,8 +241,8 @@ export class Mass {
             } else if (c.state === 'tempel') { // ujungnya diam di permukaan
                 c.grow += (1 - c.grow) * ease(8); c.lift *= .6; c.live -= dt * (v > 12 ? .4 : 1) * (veno.sleeping ? .15 : 1);
                 const under = veno.curl > .8 && Math.hypot(c.x - this.cx, c.y - this.cy) < Math.hypot(rx - this.cx, ry - this.cy) + 8; // tertindih tubuh yang meringkuk
-                if (over || under || d > (v > 12 ? c.len * 1.45 + 14 - 16 * Math.max(0, this.veno.lean * Math.sign(c.w)) : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
-                    c.len > 78 * now.spread || c.live < 0 || rand() < dt * now.restless * .5) { c.state = 'serap'; c.u = 0; c.time = clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; }
+                if (over || under || d > (v > 12 ? (c.sticky && c.s > 2 ? Math.min(90, c.len * 1.9 + 20) : c.len * 1.45 + 14 - 16 * Math.max(0, this.veno.lean * Math.sign(c.w))) : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
+                    c.len > (c.probe ? 96 : 78 * now.spread) || c.live < 0 || rand() < dt * now.restless * .5) { c.state = 'serap'; c.u = 0; c.time = c.sticky && d > 60 ? .13 : clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; if (v > 14 && (c.sticky || rand() < .35)) this._stain(c, rx, ry); }
             } else { // terserap: ditarik masuk, makin lama makin cepat
                 c.u = Math.min(1, c.u + dt / c.time);
                 const keep = (1 - c.u * c.u) * Math.min(1, c.ox / d);

@@ -5,7 +5,7 @@ import {listen, read} from '../preview/lips.js';
 import {Mass} from '../preview/mass.js';
 import {Reach} from '../preview/reach.js';
 import {Symbiote} from '../preview/symbiote.js';
-import {Talk} from '../preview/talk.js';
+import {QUICK, RISE, Talk} from '../preview/talk.js';
 import {tint} from '../preview/tint.js';
 
 let seed = 5;
@@ -38,9 +38,10 @@ must(listen(new Int16Array(R), R).open.every(v => v < .05), 'mulut bergerak tanp
 // Satu ucapan penuh: kepalanya keluar, rahangnya mengikuti jejak, mengangguk di tiap tekanan, lalu terserap habis.
 const bounds = {x: 0, y: 0, width: 900, height: 600}, world = {pointer: [-999, -999], rects: [], bounds};
 const v = new Symbiote(450, 420, rand), m = new Mass(v, rand), r = new Reach(rand), talk = new Talk(rand), head = new Head(talk, rand);
-let clock = null, ended = false, gap = 0, frames = 0, down = [], up = [], spots = 0;
+let clock = null, ended = false, gap = 0, frames = 0, down = [], up = [], spots = 0, crept = false, low = 0, shut = 0, teeth = [0, 0], lag = 0, bend = [];
+const ivory = o => { let c = 0; for (let j = 0; j < o.width * o.height; j++) if (o.keep[j] === 255 && o.px[j * 4] > 120 && o.px[j * 4] > o.px[j * 4 + 2] * 1.15 && o.px[j * 4 + 1] > o.px[j * 4] * .72) c++; return c; };
 talk.start(k, {begin: () => { clock = 0; }, clock: () => clock > k.seconds ? null : clock, end: () => { ended = true; }});
-for (let i = 0; i < 400 && !ended; i++) {
+for (let i = 0; i < 520 && !ended; i++) {
     v.pause = v.next = v.walk = v.left = 9; v.step(.04, world); m.step(.04); talk.step(.04, m, bounds);
     if (!talk.on) break;
     if (clock !== null) {
@@ -48,6 +49,10 @@ for (let i = 0; i < 400 && !ended; i++) {
         clock += .04;
     }
     must(talk.at.every(Number.isFinite) && talk.at[0] > 0 && talk.at[0] < 900 && talk.at[1] > 0 && talk.at[1] < 600, 'kepalanya keluar layar');
+    if (talk.phase === 'keluar' && talk.out < .3) { crept ||= Math.abs(talk.at[0] - talk.root[0]) > 45; low = Math.max(low, talk.root[1] - talk.at[1]); }
+    if (talk.phase === 'bicara' && clock > .3) { const n = talk.neck, a = n[4], b = n[8]; bend.push(Math.hypot(a[0] - talk.at[0], a[1] - talk.at[1]) / Math.hypot(b[0] - talk.root[0], b[1] - talk.root[1])); lag = Math.max(lag, Math.hypot(n[6][2], n[6][3])); }
+    if (i === 84) teeth[0] = ivory(draw(m, r, bounds, head));
+    if (talk.phase === 'dengar' && talk.idle > 1.2 && !shut) { shut = 1; teeth[1] = ivory(draw(m, r, bounds, head)); }
     if (i === 60) { // giginya tetap gading walau badannya diwarnai
         const o = draw(m, r, bounds, head), n = o.keep.subarray(0, o.width * o.height).findLastIndex((q, j) => q === 255 && o.px[j * 4] > 150);
         must(n >= 0, 'gigi dan matanya tidak tergambar'); const old = o.px[n * 4]; tint(o.px, 'hijau', o.keep); must(Math.abs(o.px[n * 4] - old) < 3, 'giginya ikut diwarnai'); spots++;
@@ -60,4 +65,13 @@ must(ended && !talk.on && spots, 'kepalanya tidak terserap kembali');
 must(gap / frames < .12, `rahang menyimpang ${(gap / frames).toFixed(2)} dari suaranya`);
 must(mean(down) > mean(up) + .05, 'kepala tidak mengangguk di tekanan kata');
 must(draw(m, r, bounds, head).keep === null, 'kepalanya masih digambar sesudah selesai');
+must(crept && low < 40, `kemunculannya tidak merayap dulu (${low.toFixed(0)} px)`);
+must(shut && teeth[1] < teeth[0] * .05, `mulutnya tidak menutup sesudah bicara (${teeth})`);
+must(Math.max(...bend) / Math.min(...bend) > 1.15 && lag > 8, `lengkung lehernya tetap (${(Math.max(...bend) / Math.min(...bend)).toFixed(2)}, ${lag.toFixed(0)} px/dtk)`);
+
+// Jawaban berikutnya: kemunculannya singkat, dan selagi kepalanya masih mendengarkan ia langsung menyambung.
+let begun = 0; talk.start(k, {begin: () => { begun++; }, clock: () => null}); must(talk.rise === QUICK && QUICK < RISE, 'kemunculan berikutnya tetap lama');
+for (let i = 0; i < 80 && talk.phase !== 'dengar'; i++) talk.step(.04, m, bounds);
+must(begun === 1 && talk.phase === 'dengar', 'tidak mendengarkan sesudah bicara'); talk.start(k, {begin: () => { begun++; }, clock: () => 0}); must(begun === 2 && talk.phase === 'bicara', 'tidak menyambung selagi masih di luar');
+talk.stop(); for (let i = 0; i < 40; i++) talk.step(.04, m, bounds); must(!talk.on, 'tidak berhenti saat disuruh');
 print(`Bicara lulus: selisih rahang ${(gap / frames).toFixed(3)}, anggukan ${(mean(down) - mean(up)).toFixed(2)} rad`);

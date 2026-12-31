@@ -18,8 +18,9 @@ export class Touch {
         for (const l of this.lips.values()) {
             const d = (x - l.x) * l.nx + (y - l.y) * l.ny, a = d / 13, b = (Math.abs(d) - 29) / 13;
             w *= 1 + l.k * (.13 * Math.exp(-b * b) - .27 * Math.exp(-a * a));
+            if (l.tight) w *= 1 - .52 * l.k * Math.exp(-((d / 30) ** 2)); // terjepit di celah antarjendela
         }
-        return w;
+        return Math.max(.42, w);
     }
 
     step(dt, v, world) {
@@ -42,7 +43,10 @@ export class Touch {
                 if (walking && was && now && was !== now && this.wait <= 0 && l.want === 1) this._over(v, l, r);
             });
         });
-        for (const [key, l] of this.lips) { const to = seen.has(key) ? l.want : 0; l.k += (to - l.k) * (1 - Math.exp(-dt * 5)); if (!to && l.k < .02) this.lips.delete(key); }
+        // Dua tepi yang berhadapan di kedua sisi badan adalah celah: badannya memipih supaya muat.
+        const near = [...this.lips.values()];
+        for (const l of near) l.tight = near.some(o => o !== l && o.nx === -l.nx && o.ny === -l.ny && (o.x - l.x) * l.nx + (o.y - l.y) * l.ny > 8 && (o.x - l.x) * l.nx + (o.y - l.y) * l.ny < 92 && (c.x - l.x) * l.nx + (c.y - l.y) * l.ny > -6 && (c.x - o.x) * o.nx + (c.y - o.y) * o.ny > -6);
+        for (const [key, l] of this.lips) { const to = seen.has(key) ? l.tight ? 1 : l.want : 0; l.k += (to - l.k) * (1 - Math.exp(-dt * 5)); if (!to && l.k < .02) this.lips.delete(key); }
         this._wall(v, b, c, hx, hy, busy, walking);
     }
 

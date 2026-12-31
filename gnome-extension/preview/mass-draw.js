@@ -2,6 +2,7 @@
 // dengan ketinggian sendiri, jadi serat saling menindih dan meninggalkan celah gelap di antaranya.
 import {NEST, LAIR} from './nest.js';
 import {NODES, press, vineAt} from './reach.js';
+import {DRY} from './mass.js';
 
 let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0), whole = new Uint32Array(0), keep = new Uint8Array(0); // keep: bagian yang punya warna sendiri, seperti gigi dan mata
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -194,6 +195,25 @@ function creep(q, mass) {
 }
 const smoothly = x => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
 
+// Bekas basah di permukaan: selaput tipis yang mengering dari tepinya. Digambar paling bawah, jadi badannya selalu menutupinya.
+function stains(mass) {
+    for (const q of mass.stains) {
+        const left = 1 - q.age / DRY, a = .7 * smoothly(left * 1.4), r = q.r * (.5 + .5 * left), k = .35 + .65 * left, l = Math.hypot(q.dx, q.dy), nx = -q.dy / l, ny = q.dx / l, bow = 2.5 * Math.sin(q.seed), mx = q.x + q.dx * .5 * k + nx * bow, my = q.y + q.dy * .5 * k + ny * bow;
+        film(q.x, q.y, mx, my, r * 1.5, r * .8, a); film(mx, my, q.x + q.dx * k, q.y + q.dy * k, r * .8, .35, a);
+        for (const i of [-1, 1]) { const u = .2 + .5 * Math.abs(Math.sin(q.seed * 3 + i)), o = i * (r * 1.5 + 3 + 2 * Math.sin(q.seed * 5 + i)), x = q.x + q.dx * u + nx * o, y = q.y + q.dy * u + ny * o; film(x, y, x + q.dx * .08, y + q.dy * .08, r * .5, r * .3, a); } // percikannya
+    }
+}
+function film(ax, ay, bx, by, ra, rb, alpha) {
+    ax -= X0; bx -= X0; ay -= Y0; by -= Y0;
+    const pad = ra + 1, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy + 1e-6;
+    for (let j = Math.max(0, Math.floor(Math.min(ay, by) - pad)); j <= Math.min(H - 1, Math.max(ay, by) + pad); j++) for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - pad)); i <= Math.min(W - 1, Math.max(ax, bx) + pad); i++) {
+        const t = clamp(((i - ax) * dx + (j - ay) * dy) / l2, 0, 1), ex = i - ax - dx * t, ey = j - ay - dy * t, r = ra + (rb - ra) * t, d = Math.hypot(ex, ey), c = clamp(r + .5 - d, 0, 1) * alpha, m = (j * W + i) * 4;
+        if (c <= 0 || c * 255 <= out[m + 3]) continue; // selaputnya tidak menebal di tempat goresannya bertumpuk
+        const s = d > .3 ? Math.max(0, -(ex * .55 + ey * .8) / (r + .5)) ** 5 : 0;
+        out[m] = (7 + 120 * s) * c; out[m + 1] = (9 + 140 * s) * c; out[m + 2] = (18 + 165 * s) * c; out[m + 3] = 255 * c;
+    }
+}
+
 function body(mass) {
     const {veno} = mass, t = veno.t, now = veno.mood.now, buzz = now.shake;
     // Isi yang gelap di bawah serat, supaya tidak ada lubang di tengah tubuh.
@@ -260,12 +280,13 @@ export function draw(mass, reach, view, head = null) {
     for (const q of reach.arms) if (q.p && q.extra) { const e = q.extra(); extras.set(q, e); for (const l of e.ink) for (const p of l.p) add(p[0], p[1], 9); }
     for (const p of mass.veno.spine) add(p.x, p.y, 54);
     for (const c of mass.clumps) add(c.x, c.y, 16);
+    for (const q of mass.stains) add(q.x, q.y, 12);
     for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.2 * q.open + (q.tips ? 40 : 14)); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
     const speaks = !!head?.on; if (speaks) head.bounds(add);
     x0 = Math.floor(clamp(x0, view.x, view.x + view.width - 1)); y0 = Math.floor(clamp(y0, view.y, view.y + view.height - 1));
     x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
     begin(x0, y0, x1 - x0, y1 - y0);
-    body(mass);
+    stains(mass); body(mass);
     for (const q of reach.arms) { trunk(q, mass, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
     if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep}); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4), keep: speaks ? keep : null};
