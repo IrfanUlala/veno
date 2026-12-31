@@ -3,7 +3,7 @@
 import {read} from './lips.js';
 
 const LEAD = .05;  // mulut membuka sedikit sebelum bunyinya terdengar
-export const RISE = 1.5, SINK = .8, SIZE = 62; // detik keluar dan terserap; besar kepala dalam piksel
+export const RISE = 1.5, SINK = .8, SIZE = 72; // detik keluar dan terserap; besar kepala dalam piksel
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const REST = {yaw: .5, pitch: .1, roll: 0, x: 0, y: 0, near: 0};
 // Anggukan: turun cepat menjelang tekanan kata, naik lebih lambat.
@@ -57,7 +57,7 @@ export class Talk {
 
         // Letaknya di atas badan, tertinggal sedikit saat badannya bergerak, dan tidak pernah keluar layar.
         const up = Math.min(1, this.out * 1.7), rise = 1 - (1 - up) ** 3, S = SIZE, side = this.side;
-        const want = [root[0] + side * 34 * rise + pose.x + side * (17 * nod + 20 * pose.near), root[1] - 172 * rise + pose.y + 14 * nod + 10 * pose.near];
+        const want = [root[0] + side * 42 * rise + pose.x + side * (17 * nod + 20 * pose.near), root[1] - 192 * rise + pose.y + 14 * nod + 10 * pose.near];
         want[0] = clamp(want[0], bounds.x + S * 1.35, bounds.x + bounds.width - S * 1.35); want[1] = clamp(want[1], bounds.y + S * 1.3, bounds.y + bounds.height - S * 1.25);
         this.at ??= [...root];
         const f = this.phase === 'masuk' ? 1 : 1 - Math.exp(-dt * 13);

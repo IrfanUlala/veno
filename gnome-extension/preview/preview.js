@@ -40,7 +40,9 @@ const make = {
     veno: () => ({id: 3, name: 'Veno', x: 560, y: 50, width: 390, height: 330, bg: color('#1d2030'), bar: color('#2b3047'), ink: color('#4a5476'), text: color('#e4e8f6'), buttons: [['Kirim', 24, 270]]}),
     peramban: () => ({id: 4, name: 'Peramban', x: 210, y: 90, width: 540, height: 420, bg: color('#ffffff'), bar: color('#c9d8ee'), ink: color('#b4c3d8'), text: color('#22324a'), buttons: [['Cari', 24, 360]]}),
 };
-let color0 = 'biru', route = null, follow = false, task = null;
+// Warna yang sedang dipakai Veno di desktop, bila sudah terpasang.
+const mine = () => { try { return new Gio.Settings({settings_schema: Gio.SettingsSchemaSource.new_from_directory(`${GLib.get_user_data_dir()}/veno-app/apps/gnome/schemas`, null, false).lookup('io.github.irfanulala.veno', false)}).get_string('body-color'); } catch { return 'biru'; } };
+let color0 = mine(), route = null, follow = false, task = null;
 let windows = [make.catatan, make.terminal, make.veno].map(f => Object.assign(f(), {ox: 0, oy: 0, vx: 0, vy: 0, size: 1, closing: false}));
 const wall = color('#6d8799'), red = color('#c9544d'), idle = color('#8f9aa8'), hot = color('#e0a030'), white = color('#ffffff');
 let texture = null, spot = null, back = null, front = null, grown = -1, pointer = [-999, -999], cost = 0, drawCost = 0;
@@ -220,7 +222,7 @@ app.connect('activate', () => {
     const speech = async (text, lang) => {
         silence(); talk.stop(); task = null; if (watcher.on) halt();
         const cancel = making = new Gio.Cancellable();
-        say('Menyiapkan suara…'); mute = Infinity;
+        say('Menyiapkan suara…'); mute = Infinity; GLib.idle_add(GLib.PRIORITY_LOW, () => { head.ready(); return GLib.SOURCE_REMOVE; });
         let voice = null;
         try { voice = await voiceOf(text, lang, cancel); } catch (e) { if (cancel.is_cancelled()) return; making = null; say(`Suaranya gagal: ${e.message}`); return; }
         if (making !== cancel) return;
@@ -249,7 +251,7 @@ app.connect('activate', () => {
     group('Lainnya', [['Makan', () => { const {width: w, height: h} = room(); veno.feed(w * (.15 + .7 * Math.random()), h * (.15 + .7 * Math.random())); }], ['Tidur / bangun', () => { veno.sleeping = !veno.sleeping; }], ['Mengamuk', () => { veno.lash(); reach.thrash(veno, 2, 230); }], ['Kaget', () => { veno.flinch = .22; veno.fear = 1.6; veno.away = [Math.random() < .5 ? -.7 : .7, .7]; }], ['Menyapa', () => veno.bond.greet(veno, 'kembali')], ['Kegelian', () => veno.bond.tickle(veno)]]);
     const choose = (title, names, f) => { side.append(new Gtk.Label({label: title, xalign: 0, margin_top: 8, css_classes: ['heading']})); const d = Gtk.DropDown.new_from_strings(names); d.connect('notify::selected', () => f(names[d.selected])); side.append(d); };
     choose('Suasana hati', Object.keys(BODY), n => veno.mood.feel(n, 6));
-    choose('Warna', ['biru', ...Object.keys(TINT).filter(n => n !== 'biru')], n => { color0 = n; grown = -1; });
+    choose('Warna', [color0, ...['biru', ...Object.keys(TINT)].filter((n, i, all) => n !== color0 && all.indexOf(n) === i)], n => { color0 = n; grown = -1; });
     side.append(new Gtk.Label({label: 'Dengan mouse', xalign: 0, margin_top: 8, css_classes: ['heading']}));
     side.append(new Gtk.Label({xalign: 0, wrap: true, css_classes: ['caption'], label: ['Seret badannya: ia meronta dan berpegangan. Lepas sambil mengayun: terlempar.', 'Putar mouse mengelilinginya: ia mengajak main dan mengejar.', 'Gerakkan mouse cepat ke arahnya: kaget. Terlalu sering: merajuk.', 'Diamkan mouse di atasnya: malu. Diamkan di dekatnya: dicolek.', 'Gulir di atas badannya: kegelian.', 'Klik kanan: beri makan.', 'Klik jendela: jendelanya maju, dan ia menyusul.', 'Ctrl+klik: tentakelnya menyambar titik itu.', 'Ctrl+seret di sarangnya: merobek.', 'Ketik di jendela Catatan: tentakelnya ikut mengetik, lalu menutupi.'].map(t => `• ${t}`).join('\n')}));
     const goal = veno._goal.bind(veno);
@@ -337,7 +339,7 @@ app.connect('activate', () => {
         const calm = !talk.on && (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
         const core = veno.spine[2], still = !talk.on && !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && !veno.lively && Math.hypot(core.vx, core.vy) < 6;
         if (frame % (calm ? 3 : still ? 2 : 1) === 0) { // mendekam atau tidur: digambar sepertiga waktu; berhenti sejenak: separuh
-        spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}, head);
+        head.color = color0; spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}, head);
         texture = upload(spot);
         }
         const nest = veno.ruin ?? veno.nest, stage70 = nest ? Math.floor(nest.grow * 70 + nest.eaten * 90) : -1, stir = !!nest?.busy;

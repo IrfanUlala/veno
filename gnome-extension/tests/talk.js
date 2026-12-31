@@ -51,6 +51,8 @@ for (let i = 0; i < 400 && !ended; i++) {
     if (i === 60) { // giginya tetap gading walau badannya diwarnai
         const o = draw(m, r, bounds, head), n = o.keep.subarray(0, o.width * o.height).findLastIndex((q, j) => q === 255 && o.px[j * 4] > 150);
         must(n >= 0, 'gigi dan matanya tidak tergambar'); const old = o.px[n * 4]; tint(o.px, 'hijau', o.keep); must(Math.abs(o.px[n * 4] - old) < 3, 'giginya ikut diwarnai'); spots++;
+        const black = name => { head.color = name; const q = draw(m, r, bounds, head); let c = 0; for (let j = 0; j < q.width * q.height; j++) if (q.keep[j] === 255 && q.px[j * 4] < 45 && q.px[j * 4 + 2] >= q.px[j * 4]) c++; head.color = 'biru'; return c; };
+        must(black('putih') > black('biru') + 300, 'mata dan mulutnya tidak dibingkai pada badan yang terang');
     }
 }
 const mean = a => a.reduce((s, x) => s + x, 0) / a.length;

@@ -267,7 +267,7 @@ export function draw(mass, reach, view, head = null) {
     begin(x0, y0, x1 - x0, y1 - y0);
     body(mass);
     for (const q of reach.arms) { trunk(q, mass, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
-    if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep, tube, vine}); }
+    if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep}); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4), keep: speaks ? keep : null};
 }
 
