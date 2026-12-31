@@ -838,4 +838,4 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
 - **Berpindah cepat** (`gait.js`): tentakel berikutnya menempel sebelum tumpuan lama dilepas, bergantian sisi, jadi lajunya tidak putus. Veno yang telanjur merayap boleh berubah pikiran dan melesat bila tujuannya masih jauh.
 - **Titik tumpu** (`mass.js`): ujung yang menempel memipih dan isi badannya tersentak ke sana; saat dilepas ia melar sekejap lalu menyentak pulang. Saat melesat serat belakang dilepas lebih awal, tidak pernah diseret.
 - **Sarang** (`nest.js`, `strand` di `mass-draw.js`, `_work` di `symbiote.js`): dua tentakel mengoleskan kerak di kedua tepi, lalu tiap urat dibentangkan dari dinding ke dinding melewati badannya; mendarat, melecut, menggetarkan urat di sebelahnya. Sesudah jadi ia menarik dua urat terluar untuk mengujinya. **Cara menelannya sudah dinilai sempurna oleh pengguna: jangan diubah.** Diperiksa `tests/nest.js`.
-- **Belum:** dipasang ke desktop. Menunggu penilaian pengguna di pratinjau.
+- **Terpasang ke desktop** 2027-01-01 setelah disetujui di pratinjau. Belum dicoba di GNOME Shell sungguhan.
