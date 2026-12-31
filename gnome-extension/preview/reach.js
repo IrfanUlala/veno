@@ -6,6 +6,7 @@ export const NODES = 26;
 const TAU = Math.PI * 2;
 const EDGE = 60; // sejauh ini sasaran boleh berada di luar layar
 const MAX = 4;
+const NEAR = 430; // sejauh ini tentakelnya masih ikut mengetik bersama pengguna
 const PULL = new Set(['lontar', 'ronta', 'seize', 'carry', 'tahan']); // yang menegang karena menarik beban
 const FINGERS = 5, ORDER = [2, 0, 3, 1, 4]; // jari yang mengetuk bergantian, tidak berurutan seperti roda
 const PRESS = .055, LIFT = .17; // detik turun dan naiknya satu jari
@@ -19,6 +20,9 @@ const sprig = (rand, i, more = {}) => ({side: rand() < .66 ? -1 : 1, far: 1.04 -
     seed: rand() * TAU, late: .42 * rand() ** 1.4, r: i % 5 === 0 ? 3 + 1.1 * rand() : 1.1 + 1.5 * rand(), curl: .5 + rand(), from: (rand() - .5) * 26, fork: rand() < .7 ? .25 + .6 * rand() : 0, out: rand() < .5 ? -1 : 1, drip: rand() < .3 ? 6 + 14 * rand() : 0,
     base: null, off: 0, len: 0, push: 0, peak: 0, span: 0, stiff: 16 + 34 * rand(), ...more});
 
+// Jalur sulur yang mengerumuni tulisan, dalam tinggi baris: seluruhnya di bawah atau di atas barisnya.
+const beside = (side, i) => { const k = (i * .618) % 1; return side > 0 ? 1.6 + 1.5 * k : -.6 - 1.5 * k; };
+
 // Letak titik sejauh d dari pangkal sebuah sulur. Tidak bergantung pada panjang teks, jadi yang sudah menempel tidak pernah bergeser; hanya ujungnya yang memanjang.
 export function vineAt(q, s, d, t) {
     const {y, h} = q.spot, lane = y + h * s.lane, [ox, oy] = s.base ? vineAt(q, s.base, s.off, t) : [q.aim[0] + s.from, q.aim[1] + (lane - q.aim[1]) * .55];
@@ -29,7 +33,7 @@ export function vineAt(q, s, d, t) {
 
 export class Reach {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, t: 0, arms: [], line: null, lastKey: -9, lastTap: -9, finger: 0, tease: 6 + 4 * rand(), covers: 0});
+        Object.assign(this, {rand, t: 0, arms: [], line: null, lastKey: -9, lastTap: -9, finger: 0, tease: 1.6 + 1.2 * rand(), pranks: 0, trick: null});
     }
 
     // Ada ujung yang sedang bergerak walau semua tentakelnya menempel.
@@ -75,22 +79,49 @@ export class Reach {
     }
 
     // line: {x, y, w, h} kotak tulisan yang sudah diketik; kursor teks ada di ujung kanannya.
-    // from: letak badannya bila yang mengetik adalah pengguna. Tentakelnya lalu tetap di bawah baris itu, dan tidak keluar kalau harus melintasi tulisannya.
+    // from: letak badannya bila yang mengetik adalah pengguna. Tentakelnya lalu datang dari sisi tempat badannya berada dan tidak pernah melintasi tulisannya.
     typed(line, from = null) {
         const gap = this.t - this.lastKey;
-        this.line = line; this.lastKey = this.t;
+        this.line = line; this.lastKey = this.t; this.shy = !!from;
         if (gap < 2) this.tease -= Math.min(gap, .6);
-        for (const q of this.arms) if (q.tag === 'cover' && q.phase === 'hold') { q.flinch = 1; if (q.held > 2.4) q.hold = Math.min(q.hold, .2); } // tersentak tiap ketikan, baru mengalah kalau terus diusir
-        const arm = this.arms.find(q => q.tag === 'under' && q.phase !== 'back'); this.shy = !!from;
-        if (from && !this._below(from)) { if (arm) arm.hold = 0; }
+        for (const q of this.arms) {
+            if (q.tag === 'cover' && q.phase === 'hold') { q.flinch = 1; if (q.held > 2.4) q.hold = Math.min(q.hold, .2); } // tersentak tiap ketikan, baru mengalah kalau terus diusir
+            if (q.tag === 'usil') q.jolt = Math.max(q.jolt, .6);
+        }
+        const arm = this.arms.find(q => q.tag === 'under' && q.phase !== 'back'), side = from ? this._side(from) : 0, close = !from || Math.hypot(from.x - line.x - line.w, from.y - line.y) < NEAR;
+        if (from && (!side || !close || arm && arm.side !== side)) { if (arm) arm.hold = 0; }
         else if (!arm)
-            this.shoot({at: () => [this.line.x + this.line.w + 12, this.line.y + this.line.h + (this.shy ? 26 : 7)], hold: Infinity, fat: .6, tag: 'under', root: 3, more: {tips: Array(FINGERS).fill(9), waves: [], bob: 0, push: 0}});
+            this.shoot({at: () => [this.line.x + this.line.w + 12, side < 0 ? this.line.y - 24 : this.line.y + this.line.h + (side ? 26 : 7)], hold: Infinity, fat: .6, tag: 'under', root: 3, more: {side, tips: Array(FINGERS).fill(9), waves: [], bob: 0, push: 0}});
         this.tap();
-        if (this.tease <= 0 && line.w > 40) { this.tease = 9 + 7 * this.rand(); this.cover(); }
+        if (from && side && close && this.tease <= 0 && line.w > 40) { this.tease = 3.5 + 3 * this.rand(); this.prank(side); }
     }
 
-    // Badannya di bawah baris yang sedang diketik, jadi tentakelnya tidak perlu melintasi tulisan.
-    _below({y}) { return y > this.line.y + this.line.h + 40; }
+    // Sisi baris tempat badannya berada: 1 di bawah, -1 di atas, 0 bila badannya sedang menimpa tulisannya.
+    _side({x, y}) {
+        const {line: l} = this, mid = y >= l.y + l.h / 2 ? 1 : -1;
+        return Math.abs(y - l.y - l.h / 2) > 48 || x > l.x + l.w + 90 || x < l.x - 90 ? mid : 0;
+    }
+    // Menjaga satu titik tentakel tetap di luar tulisan pengguna. Melandai di kedua ujung barisnya, jadi lengkungnya tidak patah.
+    _clear(p, side) {
+        const {line: l} = this, out = Math.max(l.x - 4 - p.x, p.x - l.x - l.w - 10, 0); if (out >= 40) return;
+        const gap = 16 - out / 40 * (l.h + 60);
+        p.y = side > 0 ? Math.max(p.y, l.y + l.h + gap) : Math.min(p.y, l.y - gap);
+    }
+
+    // Usil di sekitar tulisan pengguna, tidak pernah di atasnya: mencolek kursornya, menghadang di depan lalu kabur, menelusuri barisnya, atau mengerumuninya.
+    prank(side = 1, kind = null) {
+        const {rand} = this, all = ['colek', 'hadang', 'telusur', 'kerumun'].filter(k => k !== this.trick), t0 = this.t + .4, l = () => this.line, edge = () => l().x + l().w, y = far => side > 0 ? l().y + l().h + far : l().y - far;
+        this.trick = kind ?? all[Math.floor(rand() * all.length)]; this.pranks++;
+        if (this.trick === 'kerumun') { this.cover(side); return; }
+        const more = {side}, base = {tag: 'usil', fat: .55, root: 1, splay: 8, more};
+        if (this.trick === 'colek') this.shoot({...base, hold: 2.6, at: () => [edge() + 24, y(26 - 22 * Math.abs(Math.sin((this.t - t0) * 5.5)))]});
+        else if (this.trick === 'telusur') this.shoot({...base, hold: 3.2, at: () => [l().x + l().w * (.5 + .5 * Math.cos((this.t - t0) * 2)), y(20 + 3 * Math.sin(this.t * 9))]});
+        else { // menunggu tempat huruf berikutnya akan muncul; begitu tulisannya mendekat ia tersentak dan pindah lebih jauh
+            const s = {x: edge() + 78, want: edge() + 78, runs: 0, t: this.t};
+            more.tune = q => { if (s.want - edge() < 34) { s.want = edge() + 74 + 26 * rand(); s.runs++; q.jolt = 1.4; } s.x += (s.want - s.x) * (1 - Math.exp(-(this.t - s.t) * 10)); s.t = this.t; };
+            this.shoot({...base, hold: 5.5, at: () => [s.x, l().y + l().h / 2 + 6 * Math.sin(this.t * 6)], until: () => s.runs > 3 || this.t - this.lastKey > 2.4});
+        }
+    }
 
     // Satu huruf, satu ketukan: satu jari menekan hurufnya, ujungnya tersentak, dan getarannya merambat ke pangkal.
     tap() {
@@ -102,14 +133,13 @@ export class Reach {
         q.waves.push(0); if (q.waves.length > 5) q.waves.shift();
     }
 
-    // Menutupi tulisan: menempel di satu titik, lalu sulurnya merambat ke dua arah dengan kecepatan masing-masing.
-    cover() {
+    // Mengerumuni tulisan dari satu sisi: menempel di dekatnya, lalu sulurnya merambat sepanjang baris ke dua arah dengan kecepatan masing-masing.
+    cover(side = 1) {
         if (!this.line) return;
-        this.covers++;
-        const {rand} = this, spot = {...this.line}, web = Array.from({length: Math.round(Math.min(64, 26 + spot.w / 9))}, (_, i) => sprig(rand, i)), at = [spot.x + spot.w * .64, spot.y + spot.h / 2];
+        const {rand} = this, spot = {...this.line}, web = Array.from({length: Math.round(Math.min(64, 26 + spot.w / 9))}, (_, i) => sprig(rand, i, {lane: beside(side, i)})), at = [spot.x + spot.w * .64, side > 0 ? spot.y + spot.h * 2.5 : spot.y - spot.h * 1.5];
         // Tempat menempelnya tetap. Hanya panjang tulisannya yang diikuti, selama pengguna masih di baris itu.
         const box = () => { if (Math.abs(this.line.y - spot.y) < 4 && Math.abs(this.line.x - spot.x) < 4) spot.w = this.line.w; return spot; };
-        this.shoot({at: () => at, hold: 3.6 + 2.2 * rand(), tag: 'cover', more: {web, box, spot, edge: null, flinch: 0}});
+        this.shoot({at: () => at, hold: 3.6 + 2.2 * rand(), tag: 'cover', more: {side, web, box, spot, edge: null, flinch: 0}});
     }
 
     // Tiap sulur memanjang sendiri mengejar ujung tulisan. Tulisan yang bertambah juga menumbuhkan tunas baru dari sulur yang sudah menempel.
@@ -119,7 +149,7 @@ export class Reach {
         while (going && q.open > .5 && right - q.edge > 14) {
             const old = q.web.filter(s => s.side > 0 && s.len > 26 && (s.base?.base ?? null) === null), base = old[Math.floor(rand() * old.length)];
             q.edge += 14;
-            for (let n = 0; base && n < 2 && q.web.length < 104; n++) q.web.push(sprig(rand, q.web.length, {side: 1, base, off: base.len * (.72 + .22 * rand()), span: 40 + 60 * rand(), late: 0, from: 0}));
+            for (let n = 0; base && n < 2 && q.web.length < 104; n++) q.web.push(sprig(rand, q.web.length, {side: 1, lane: beside(q.side, q.web.length), base, off: base.len * (.72 + .22 * rand()), span: 40 + 60 * rand(), late: 0, from: 0}));
         }
         if (!going) for (let i = q.web.length - 1; i >= 0; i--) { // surut lewat jalan yang sama: tunasnya dulu, dan induknya menunggu sampai tunasnya habis
             const s = q.web[i], deep = s.base ? s.base.base ? 2 : 1 : 0, grow = Math.max(0, Math.min(1, deep ? (q.open - .7 + .2 * (2 - deep)) / (.1 + .2 * (2 - deep)) : q.open * 1.42 - s.late)), g = grow * grow * (3 - 2 * grow);
@@ -188,7 +218,7 @@ export class Reach {
             q.held += dt; q.hold -= dt;
             if (q.web) { q.open = q.hold > 0 ? Math.min(1, q.open + dt / 1.1) : q.open - dt / .75; q.flinch *= 1 - ease(7); this._creep(q, dt); } // merambat pelan, dan surutnya juga sulur demi sulur
             else q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease({seize: 5, lontar: 9, ronta: 9}[q.tag] ?? 2.5);
-            if (q.tag === 'under' && (this.t - this.lastKey > 1.6 || this.shy && !this._below(c))) q.hold = 0;
+            if (q.tag === 'under' && (this.t - this.lastKey > 1.6 || q.side && this._side(c) !== q.side)) q.hold = 0;
             if (q.until?.() || q.rest && Math.hypot(to[0] - q.rest[0], to[1] - q.rest[1]) > 14) q.hold = 0;
             if (q.hold <= 0 && !(q.web && q.open > 0)) { q.left = [...q.aim]; q.phase = 'back'; q.k = 1; q.open = Math.max(0, q.open); }
         } else {
@@ -219,10 +249,10 @@ export class Reach {
             p[i].x = a * c.x + b * x1 + e * x2 + g * tx; p[i].y = a * c.y + b * y1 + e * y2 + g * ty;
             if (path) [p[i].x, p[i].y] = path(t);
             if (q.waves?.length) { let w = 0; const u = i / (NODES - 1); for (const g of q.waves) w += Math.exp(-(((u - 1 + g * 2.3) / .09) ** 2)) * (1 - 2 * g); w *= 8 * Math.min(1, (1 - u) * 6) * Math.min(1, u * 4); p[i].x -= uy * w; p[i].y += ux * w; }
-            if (this.shy && q.tag === 'under' && this._below(c)) p[i].y = Math.max(p[i].y, this.line.y + this.line.h + 16); // lengkungnya pun tidak naik ke tulisannya
             if (i) long += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
         }
         if (!path && !q.even && !q.tips && !q.web) long = this._whip(q, dt, d, ux, uy);
+        if (q.side) for (const o of p) this._clear(o, q.side); // lengkung dan cambukannya pun tidak menyentuh tulisan pengguna
         q.long = long;
     }
 }

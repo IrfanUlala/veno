@@ -100,7 +100,7 @@ export class Watcher {
     }
     // Sebuah benda di layar. Bagian yang jauh dari badan menyusul terlambat, seperti benda yang punya bobot.
     _place(q, {name, from, big: z}, v, b) {
-        const c = v.spine[2], s = PROPS[name](this.clock - from, -q.up, this), w = s.w * z, x = clamp(c.x, b.x + w + 6, b.x + b.width - w - 6), y = c.y + q.up * ((s.gap ?? 54) + s.h) * z + 1.5 * Math.sin(this.clock * 1.6), far = Math.max(60, Math.abs(y - c.y) + s.h * z), sx = clamp(q.sway[0], b.x + w + 4 - x, b.x + b.width - w - 4 - x), sy = q.sway[1]; // ayunannya tidak membawanya keluar layar
+        const c = v.spine[2], s = PROPS[name](this.clock - from, -q.up, this), w = s.w * z, x = clamp(c.x, b.x + w + 6, b.x + b.width - w - 6), y = clamp(c.y + q.up * ((s.gap ?? 54) + s.h) * z + 1.5 * Math.sin(this.clock * 1.6), b.y + s.h * z + 6, b.y + b.height - s.h * z - 6), far = Math.max(60, Math.abs(y - c.y) + s.h * z), sx = clamp(q.sway[0], b.x + w + 4 - x, b.x + b.width - w - 4 - x), sy = q.sway[1]; // ayunannya tidak membawanya keluar layar
         const put = p => { const X = x + p[0] * z, Y = y + p[1] * z, k = clamp((Y - c.y) * q.up / far, 0, 1.2) ** 1.4; return [X + sx * k, Y + sy * k * .6]; };
         return {z, sweep: s.sweep, arms: s.arms.map(a => { const [rx, ry] = a.root ?? [0, 0]; return {...a, p: [[c.x + rx * z, c.y + ry * z], ...a.p.map(put)]}; }), fill: s.fill.map(p => p.map(put)), ink: s.ink.map(l => ({...l, p: l.p.map(put)}))};
     }

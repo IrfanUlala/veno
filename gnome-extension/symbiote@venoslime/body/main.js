@@ -33,7 +33,7 @@ const send = o => out.write_all(new TextEncoder().encode(`${JSON.stringify(o)}\n
 let head, speaker, voice = null; // kepala yang berbicara, dan suara yang sedang dibunyikan jendela Veno
 const talk = new Talk(), clock = () => GLib.get_monotonic_time() / 1e6;
 let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], before = null, hand = null, frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [], shown = null;
-let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'intip', startle: true, social: true, lang: 'id', voice: 'kita'};
+let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'usil', startle: true, social: true, lang: 'id', voice: 'kita'};
 let home = null; // jendela Veno yang terlihat dan letak widgetnya
 const watcher = Object.assign(new Watcher(), {roams: true}), PACE = {jarang: .35, sedang: 1, sering: 2.5};
 
@@ -86,7 +86,7 @@ const DO = {
     // Menyapa orangnya: baru kembali, atau sudah terlalu lama bekerja.
     greet: what => { if (!watcher.on) veno.bond.greet(veno, what, what === 'istirahat' ? 'meregang' : 'gembira'); },
     tickle: () => veno.bond.tickle(veno),
-    typed: line => { if (!onScreen(line.x + line.w, line.y)) return; if (cfg.typing === 'diam' && !typing()) return; veno.type(line.x + line.w, line.y, line.x); if (veno.sleeping && !typing()) return; if (watcher.on && !typing()) return; if (cfg.typing !== 'usil' || typing()) reach.tease = Math.max(reach.tease, 4); reach.typed(line, typing() ? null : veno.spine[3]); },
+    typed: line => { if (!onScreen(line.x + line.w, line.y)) return; if (cfg.typing === 'diam' && !typing()) return; veno.type(line.x + line.w, line.y, line.x); if (veno.sleeping && !typing()) return; if (watcher.on && !typing()) return; veno.curious = cfg.typing === 'usil' && !typing(); if (!veno.curious) reach.tease = Math.max(reach.tease, 4); reach.typed(line, typing() ? null : veno.spine[3]); },
     // Veno sendiri yang mengetik, satu kali per huruf. area: jendelanya, dipakai bila letak kursor teksnya tidak diketahui.
     tap: area => {
         ours = veno.t + .8; work();
@@ -151,7 +151,7 @@ function step(q) {
     if (veno.grab) { veno.grab.x = pointer[0]; veno.grab.y = pointer[1]; }
     const hidden = reach.carrying || !cfg.startle && cfg.social === false, from = hidden ? null : before ?? pointer;
     before = hidden ? null : pointer;
-    const covers = reach.covers, n = Math.max(1, Math.min(5, Math.round(q.dt / FRAME)));
+    const pranks = reach.pranks, n = Math.max(1, Math.min(5, Math.round(q.dt / FRAME)));
     for (let i = 0; i < n; i++) {
         const t = FRAME * cfg.speed;
         if (veno.mode === 'nest') veno.left -= t * (PACE[cfg.outings] - 1);
@@ -189,7 +189,7 @@ function step(q) {
     if (hits.length) { reply.hits = hits; hits = []; }
     if (veno.news) { reply.news = veno.news; veno.news = null; }
     if (says) { reply.say = says; says = null; }
-    if (reach.covers > covers) { reply.news = 'usil'; veno.mood.feel('usil', 2.6); }
+    if (reach.pranks > pranks) { reply.news = 'usil'; veno.mood.feel('usil', 2.6); reach.tease += 6; } // di desktop orangnya sedang bekerja: lebih jarang daripada di pratinjau
     return reply;
 }
 

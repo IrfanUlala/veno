@@ -2,7 +2,7 @@
 // Setiap ruas: {x0,y0,x1,y1,r0,r1,s}; `s` adalah jarak dari pangkal, dipakai untuk pertumbuhan.
 export const NEST = 340;     // sisi kanvas sarang
 export const LAIR = 82;      // jarak tempat berdiam dari kedua tepi layar
-export const WEAVE = 9.5, SWALLOW = 7.5; // detik menganyam dan menelannya
+export const WEAVE = 12.5, SWALLOW = 7.5; // detik menganyam dan menelannya
 const CORDS = 12;     // urat utama
 const THROW = .24, BITE = .3; // bagian awal sebuah urat: tentakel melempar; dan saat ditelan: menggigit dan menarik sebelum tercabut
 const REST = 1.3;     // detik sampai urat yang baru menempel atau dipetik tenang lagi
@@ -33,7 +33,7 @@ export class Nest {
         this.corner = corner;
         this.grow = 0;
         this.eaten = 0; // 0 utuh .. 1 habis tersedot
-        Object.assign(this, {rand, t: 0, live: -9, mouth: [LAIR, LAIR], seen: 0, itch: 5});
+        Object.assign(this, {rand, t: 0, live: -9, news: [], mouth: [LAIR, LAIR], seen: 0, itch: 5});
         this.segs = this._weave(rand);
         // gone: putus, age: sejak putus, q: panjang yang tampak, d: geseran kedua ujung (kini dan tujuan)
         for (const s of this.segs) Object.assign(s, {gone: false, age: 0, lag: [0, 0], q: 1, d: [0, 0, 0, 0], to: [0, 0, 0, 0]});
@@ -102,7 +102,10 @@ export class Nest {
     // Hasil: true selama masih ada yang tersisa. Yang runtuh jatuh dan mencair.
     step(dt) {
         this.quiet += dt; this.t += dt;
-        if (this.seen !== this.grow + this.eaten) { this.seen = this.grow + this.eaten; this.live = this.t; for (const c of this.cords) if (c.landed < 0 && this.grow >= c.at + c.span) c.landed = this.t; }
+        if (this.seen !== this.grow + this.eaten) { this.seen = this.grow + this.eaten; this.live = this.t; for (const c of this.cords) if (c.landed < 0 && this.grow >= c.at + c.span) { // mendarat: urat di sebelahnya ikut bergetar
+            c.landed = this.t; if (c.kind === 'main' && this.grow < 1) { this.news.push(c); for (const o of this.cords) if (o.kind === 'main' && o.i === c.i - 1 && this.t - o.landed > .6) this.twang(o); }
+        } }
+        for (const c of this.cords) if (c.pull > 0 && !c.held) { c.pull = c.pull < .02 ? 0 : c.pull * Math.exp(-dt * 16); this.live = this.t; }
         if (!this.busy) return true;
         this.busy = this.fall > 0;
         if (this.fall > 0) this.fall += dt;
@@ -136,7 +139,7 @@ export class Nest {
     // Koordinat (u, v) dihitung dari pojok ke arah dalam layar. Urutan uratnya sama dengan urutan menganyam; menelannya dari yang terakhir.
     // Tiap urat: pts titik-titiknya saat tenang, at dan span: kapan dan berapa lama ia dibuat (menurut grow), eat dan chew: ditelan (menurut eaten).
     _weave(rand) {
-        const cords = [], add = (kind, pts, r, at, span, eat, chew, more = {}) => { const c = {kind, pts, r, at, span, eat, chew, seed: rand() * 9, front: false, landed: -9, pluck: -9, ...more}; cords.push(c); return c; };
+        const cords = [], add = (kind, pts, r, at, span, eat, chew, more = {}) => { const c = {kind, pts, r, at, span, eat, chew, seed: rand() * 9, front: false, landed: -9, pluck: -9, pull: 0, held: false, ...more}; cords.push(c); return c; };
         for (const flip of [0, 1]) { // kerak: daging tebal yang merembes di kedua tepi layar
             const pts = [], r = []; for (let d = 0; d <= 238; d += 14) { const w = 1 + 3 * rand(); pts.push(flip ? [w, d] : [d, w]); r.push((24 * (1 - d / 262) ** 1.3 + 2) * (.8 + .4 * rand())); }
             add('crust', pts, r, 0, .3, .64, .36);
@@ -178,11 +181,15 @@ export class Nest {
         const [a, b] = [c.pts[0], c.pts.at(-1)], u = clamp((this.grow - c.at) / c.span, 0, 1), t = smooth((u - THROW) / (1 - THROW)), o = 1 - t, m = this.mouth, x = 1.5 * m[0] - .25 * (a[0] + b[0]), y = 1.5 * m[1] - .25 * (a[1] + b[1]);
         return [o * o * a[0] + 2 * o * t * Math.max(8, x) + t * t * b[0], o * o * a[1] + 2 * o * t * Math.max(8, y) + t * t * b[1]];
     }
+    // Ujung kerak yang sedang dioleskan sepanjang salah satu tepi layar.
+    smear(flip) { const c = this.cords.filter(q => q.kind === 'crust')[flip], n = c.pts.length - 1, far = (1 - (1 - clamp((this.grow - c.at) / c.span, 0, 1)) ** 1.6) * n, [u, v] = c.pts[Math.min(n, Math.round(far))]; return flip ? [u + 9, far * 14 + 8] : [far * 14 + 8, v + 9]; }
+    // Tengah urat yang sedang diuji kekuatannya.
+    middle(c) { const p = c.pts[7]; return [p[0] + 17 * c.pull, p[1] + 17 * c.pull]; } // selalu menjauhi pojok
     // Tengah urat yang sedang ditarik ke mulut.
     grip(c) { const p = c.pts[7], t = smooth((this.eaten - c.eat) / c.chew / BITE), m = this.mouth; return [p[0] + (m[0] - p[0]) * t, p[1] + (m[1] - p[1]) * t]; }
 
     // Tidak berubah lagi sampai ada yang mengganggunya, jadi gambarnya boleh disimpan.
-    settled(c) { return c.landed >= 0 && this.grow >= c.at + c.span && this.t - c.landed > REST && this.t - c.pluck > REST && !(this.eaten > c.eat); }
+    settled(c) { return !c.pull && c.landed >= 0 && this.grow >= c.at + c.span && this.t - c.landed > REST && this.t - c.pluck > REST && !(this.eaten > c.eat); }
     // Dipetik: bergetar sebentar.
     twang(c) { c.pluck = this.t; this.live = this.t; }
 
@@ -199,11 +206,11 @@ export class Nest {
             if (g < 1) { // ditarik: tegang dari titik tempelnya ke ujung tentakel, makin panjang makin tipis
                 if (g <= THROW) return null;
                 const E = this.tip(c), dx = E[0] - A[0], dy = E[1] - A[1], d = Math.hypot(dx, dy) || 1, thin = clamp(Math.sqrt(70 / (d + 20)), .55, 1.2);
-                return [c.pts.map((_, i) => { const u = i / n, w = Math.sin(Math.PI * u) * (4 * Math.sin(t * 17 + u * 5) * (1 - g) + 5); return [A[0] + dx * u - dy / d * w * (c.i % 2 ? 1 : -1), A[1] + dy * u + dx / d * w * (c.i % 2 ? 1 : -1), (2.3 + 5 * (1 - u) ** 5 + 1.6 * u ** 4) * thin]; })];
+                return [c.pts.map((_, i) => { const u = i / n, w = Math.sin(Math.PI * u) * (4 * Math.sin(t * 17 + u * 5) * (1 - g) + 5); return [A[0] + dx * u - dy / d * w * (c.i % 2 ? 1 : -1), A[1] + dy * u + dx / d * w * (c.i % 2 ? 1 : -1), (2.3 + (5 + 4 * Math.exp(-9 * Math.max(0, g - THROW))) * (1 - u) ** 5 + 1.6 * u ** 4) * thin * (1 + .55 * Math.exp(-(((u - (t * 1.5 + c.seed) % 1.3 + .15) / .1) ** 2)))]; })]; // gumpalan bahannya mengalir dari badan ke ujung urat
             }
             if (!e) { // baru menempel: melecut, lalu mengendur ke bentuk tenangnya
                 const a = c.landed < 0 ? 0 : t - c.landed, b = t - c.pluck, slack = a > REST ? 1 : 1 - Math.exp(-4.6 * a) * Math.cos(13 * a), hum = b > REST ? 0 : 6 * Math.exp(-3.6 * b) * Math.sin(21 * b);
-                return [c.pts.map((p, i) => { const u = i / n, m = Math.sin(Math.PI * u) * hum, x = A[0] + (B[0] - A[0]) * u, y = A[1] + (B[1] - A[1]) * u; return [x + (p[0] - x) * slack - (B[1] - A[1]) / len * m, y + (p[1] - y) * slack + (B[0] - A[0]) / len * m, c.r[i]]; })];
+                return [c.pts.map((p, i) => { const u = i / n, m = Math.sin(Math.PI * u) * hum, splash = 1 + (a > REST ? 0 : 1.3 * Math.exp(-5 * a) * u ** 6), give = Math.sin(Math.PI * u) ** 1.5 * 17 * c.pull, x = A[0] + (B[0] - A[0]) * u, y = A[1] + (B[1] - A[1]) * u; return [x + (p[0] - x) * slack - (B[1] - A[1]) / len * m + give, y + (p[1] - y) * slack + (B[0] - A[0]) / len * m + give, c.r[i] * splash]; })];
             }
             // Ditelan: tengahnya digigit dan ditarik ke mulut, ujungnya tercabut satu per satu, lalu kedua kakinya terseruput sambil melecut.
             const M = this.grip(c), mid = c.pts[7], out = [];

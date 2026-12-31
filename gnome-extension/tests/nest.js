@@ -14,7 +14,7 @@ const seeded = s => () => (s = s * 16807 % 2147483647) / 2147483647;
         const rand = seeded(700 + corner), v = new Symbiote(500, 350, rand), r = new Reach(rand), world = {pointer: [-999, -999], rects: [], bounds: {x: 0, y: 0, width: 1000, height: 700}};
         v.corner = corner; v.goHome();
         const step = () => { v.step(.04, world); r.step(.04, v); }, hold = {weave: 0, eat: 0}, old = new Map();
-        let jump = 0, loose = 0, off = 0, calm = false, same = true;
+        let jump = 0, loose = 0, off = 0, calm = false, same = true, tested = 0;
         for (let i = 0; i < 2500 && !(v.mode === 'roam' && hold.eat); i++) {
             step();
             const n = v.nest; if (!n) continue;
@@ -32,12 +32,12 @@ const seeded = s => () => (s = s * 16807 % 2147483647) / 2147483647;
             if (v.mode === 'nest') {
                 calm ||= !n.stirring;
                 if (calm && same === true) { for (const front of [false, true]) { const a = drawNest(n, front).px.slice(), b = drawNest(Object.create(n), front).px; same = same && a.every((x, k) => x === b[k]); } same = same ? 'sama' : false; }
-                if (calm && same) v.eat();
+                tested = Math.max(tested, ...n.cords.map(c => c.pull)); if (calm && same && (corner % 2 ? tested > .5 : n.proof > 1 && !n.testing && !n.stirring)) v.eat(); // separuhnya disela di tengah pengujian uratnya
             }
         }
         ok(hold.weave > 40 && hold.eat > 15, `tentakelnya yang menganyam dan menelan (${hold.weave}, ${hold.eat})`);
         ok(jump < 26, `uratnya tidak melompat (${jump.toFixed(1)})`); ok(!loose, `tidak ada akar yang melayang (${loose})`); ok(!off, `badannya tidak terjepit di pojok (${off})`);
-        ok(calm, 'sarangnya tenang lagi, jadi gambarnya bisa dihemat'); ok(same === 'sama', 'gambar tersimpan sama dengan gambar penuh'); ok(v.mode === 'roam' && !v.nest, 'sarangnya habis tertelan');
+        ok(tested > .9 || corner % 2 && tested > .5, `uratnya diuji sesudah jadi (${tested.toFixed(2)})`); ok(calm, 'sarangnya tenang lagi, jadi gambarnya bisa dihemat'); ok(same === 'sama', 'gambar tersimpan sama dengan gambar penuh'); ok(v.mode === 'roam' && !v.nest, 'sarangnya habis tertelan');
     }
 }
 

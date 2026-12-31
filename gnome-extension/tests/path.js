@@ -3,6 +3,8 @@ import System from 'system';
 import {route, signAt} from '../symbiote@venoslime/path.js';
 import {Reach, press, vineAt} from '../preview/reach.js';
 import {Symbiote} from '../preview/symbiote.js';
+import {Mass} from '../preview/mass.js';
+import {draw} from '../preview/mass-draw.js';
 
 let bad = 0, n = 0;
 const ok = (c, name) => { n++; if (!c) { bad++; print(`GAGAL ${name}`); } };
@@ -64,19 +66,28 @@ r.carry(() => hand, null); run(r, 1); r.drop(); run(r, 8); ok(!r.arms.length, 'l
     run(q, 1); ok(Math.abs(arm('under').bob) < .5 && !arm('under').waves.length, 'kembali tenang'); ok(near([arm('carry').p.at(-1).x, arm('carry').p.at(-1).y], [400, 50]) < 1, 'ketikan tidak menggoyang tentakel mouse');
     ok(press(0) === 0 && press(.055) === 1 && press(1) === 0, 'jari turun lalu naik');
 
-    // Pengguna yang mengetik: tentakelnya selalu di bawah barisnya, dan badannya menyingkir dari tulisan.
-    let over = 0, seen = 0, stuck = 0, runs = 0;
+    // Pengguna yang mengetik: Veno datang, ikut mengetuk, dan usil, tetapi tidak satu piksel pun menimpa tulisannya.
+    const tricks = new Set(); let inked = 0, frames = 0, stuck = 0, runs = 0, met = 0, slowest = 0;
     for (let k = 1; k <= 16; k++) {
         const rand = seeded(k * 977), text = {x: 300 + 500 * rand(), y: k % 4 === 0 ? 700 : 120 + 560 * rand(), w: 30, h: 18}, bounds = {x: 0, y: 32, width: 1366, height: 736};
-        const v = new Symbiote(text.x + (k % 2 ? 40 : 500 * (rand() - .5)), clamp(text.y + (k % 2 ? 10 : 400 * (rand() - .5)), 80, 720), rand), e = new Reach(rand); v.left = 60; v.next = 1;
-        for (let i = 0; i < 260; i++) {
-            if (i % 5 === 0) { text.w = Math.min(320, text.w + 7); v.type(text.x + text.w, text.y, text.x); e.tease = 9; e.typed({...text}, v.spine[3]); }
-            v.step(.04, {pointer: [-999, -999], rects: [{id: 1, x: 250, y: 90, width: 800, height: 640}], bounds}); e.step(.04, v);
-            for (const q of e.arms) if (q.tag === 'under' && q.p && q.phase !== 'back') { seen++; if (q.p.some(p => p.x > text.x - 4 && p.x < text.x + text.w + 6 && p.y > text.y - 6 && p.y < text.y + text.h + 5)) over++; }
-            if (i > 120) { runs++; if (v.spine.some(p => p.x > text.x - 20 && p.x < text.x + text.w + 20 && Math.abs(p.y - text.y - 9) < 45)) stuck++; }
+        const v = new Symbiote(k % 2 ? text.x + 40 : 1366 * rand(), k % 2 ? clamp(text.y + 10, 80, 720) : 80 + 640 * rand(), rand), e = new Reach(rand), m = new Mass(v, rand); v.left = 60; v.next = 1; v.curious = true;
+        let first = Infinity;
+        for (let i = 0; i < 330; i++) {
+            if (i % 5 === 0) { text.w = Math.min(330, text.w + 5); v.type(text.x + text.w, text.y, text.x); e.typed({...text}, v.spine[3]); if (e.trick) tricks.add(e.trick); }
+            v.step(.04, {pointer: [-999, -999], rects: [{id: 1, x: 250, y: 90, width: 800, height: 640}], bounds}); e.step(.04, v); m.step(.04, e.drawn);
+            if (first === Infinity && e.arms.some(q => q.tag === 'under' && q.phase === 'hold')) first = i * .04;
+            if (i > 150) { runs++; if (v.spine.some(p => p.x > text.x - 20 && p.x < text.x + text.w + 20 && Math.abs(p.y - text.y - 9) < 45)) stuck++; }
+            if (i > 150 && i % 9 === 0) { // tulisannya sendiri, dari huruf pertama sampai kursornya
+                const o = draw(m, e, bounds); let ink = 0; frames++;
+                for (let y = Math.max(0, Math.ceil(text.y - o.y)); y < Math.min(o.height, text.y + text.h - o.y); y++) for (let x = Math.max(0, Math.ceil(text.x - o.x)); x < Math.min(o.width, text.x + text.w - o.x); x++) if (o.px[(y * o.width + x) * 4 + 3] > 40) ink++;
+                if (ink) { inked++; if (ARGV[0]) print(k, i, ink, e.arms.map(q => `${q.tag} ${q.phase} ${q.side}`).join(', '), v.spine[2].x - text.x | 0, v.spine[2].y - text.y | 0, text.w); }
+            }
         }
+        if (first < Infinity) met++; slowest = Math.max(slowest, first);
     }
-    ok(seen > 200 && !over, `tentakelnya tidak pernah melintasi tulisan (${over} dari ${seen})`); ok(stuck < .01 * runs, `badannya tidak menutupi tulisan yang sedang diketik (${stuck} dari ${runs})`);
+    ok(met === 16, `ia selalu ikut mengetik (${met} dari 16, paling lambat ${slowest.toFixed(1)} dtk)`); ok(tricks.size === 4, `semua keusilannya muncul (${[...tricks]})`);
+    ok(!inked, `tulisannya tidak pernah tertutup (${inked} dari ${frames} gambar)`); ok(stuck < .01 * runs, `badannya tidak menutupi tulisan yang sedang diketik (${stuck} dari ${runs})`);
+    print(`mengetik: tentakelnya ikut paling lambat ${slowest.toFixed(1)} dtk, ${frames} gambar diperiksa`);
 
     // Penutup teks: merambat bertahap, bertahan beberapa detik walau terus diketik, lalu surut.
     const c = new Reach(seeded(8)); c.tease = 99; c.typed({...line, w: 300}); run(c, 1); c.cover(); const lid = () => c.arms.find(a => a.tag === 'cover');

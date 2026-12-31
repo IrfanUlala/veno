@@ -185,12 +185,12 @@ function vine(points, seed, lit = .9) {
 }
 
 // Ujung yang mengetik: lima jari berbuku. Jari yang mengetuk menjulur ke huruf yang baru muncul.
-function hand(q, mass, shy) {
+function hand(q, mass) {
     const tip = q.p[NODES - 1], [cx, cy] = q.aim, k = q.open;
     if (k < .03) return;
     q.tips.forEach((age, i) => {
         const hit = press(age), side = i - 2, rx = tip.x + side * 9.5, ry = tip.y + 1 - 7 * press(age - .16) + Math.abs(side) * 2.5 + 1.4 * Math.sin(mass.veno.t * 3 + i * 1.9);
-        const ex = tip.x + (rx + (cx - (shy ? 9 : 15) - rx) * hit - tip.x) * k, ey = tip.y + (ry + (cy - (shy ? 4 : 13) - ry) * hit - tip.y) * k; // hurufnya di kiri atas ujung tentakel; shy: menunjuk dari bawah, tanpa menyentuh hurufnya
+        const ex = tip.x + (rx + (cx - (q.side ? 6 : 15) - rx) * hit - tip.x) * k, ey = tip.y + (ry + (cy + (q.side > 0 ? -7 : q.side ? 9 : -13) - ry) * hit - tip.y) * k; // hurufnya di kiri atas ujung tentakel; side: mengetuk di samping tulisan pengguna, tanpa menyentuh hurufnya
         const mx = (tip.x + ex) / 2 + side * 4, my = Math.min(tip.y, ey) - 9 + 6 * hit, pts = []; // buku jarinya terangkat, ujungnya menunjuk ke bawah
         for (let j = 0; j <= 7; j++) { const u = j / 7, s = 1 - u; pts.push([s * s * tip.x + 2 * s * u * mx + u * u * ex, s * s * tip.y + 2 * s * u * my + u * u * ey, 9 + 5 * Math.sin(Math.PI * u) + 3 * hit, 3.5 - 1.9 * u + (j === 7 ? .6 + 1.1 * hit : 0)]); }
         vine(pts, i * 1.7 + q.seed, .95);
@@ -229,9 +229,9 @@ function splat(q, b) {
         vine(pts, i + q.seed, .85);
     }
 }
-// Sulur yang merambat di atas tulisan: tiap sulur punya jalur, jangkauan, dan kelambatannya sendiri.
+// Sulur yang merambat di sisi tulisan: tiap sulur punya jalur, jangkauan, dan kelambatannya sendiri.
 function creep(q, mass) {
-    const b = q.box(), t = mass.veno.t, open = q.open;
+    const b = q.box(), t = mass.veno.t, open = q.open, off = p => { for (const o of p) o[1] = q.side > 0 ? Math.max(o[1], b.y + b.h + 5) : Math.min(o[1], b.y - 5); return p; }; // off: tidak ada yang menyentuh tulisannya
     if (open <= 0) return;
     splat(q, b);
     q.web.forEach((s, i) => {
@@ -240,16 +240,16 @@ function creep(q, mass) {
         const n = Math.max(4, Math.min(48, Math.ceil(long / 8))), jerk = 2.2 * q.flinch * Math.sin(t * 46 + i), pts = [];
         const at = d => { const [x, y] = vineAt(q, s, d, t); return [x, y + jerk * Math.min(1, d / 34)]; };
         for (let j = 0; j <= n; j++) { const v = j / n, [x, y] = at(v * long); pts.push([x, y, 6 + 3 * Math.sin(v * long / 24 + s.seed) - 2 * v, s.r * (s.base ? .8 : 1) * (1.25 - .75 * v) * (j === n ? 1.25 : 1) + .3]); } // ujungnya menggembung: bagian yang sedang mencari jalan
-        vine(pts, s.seed, .85);
+        vine(off(pts), s.seed, .85);
         const side = (long - s.fork * first) / 40; // cabang tumbuh setelah sulur induknya lewat
         if (s.fork && side > 0) {
             const [x, y] = at(s.fork * first), l = (9 + 13 * s.curl) * Math.min(1, side), c = [];
             for (let j = 0; j <= 7; j++) { const u = j / 7, a = s.out * (1.1 - 1.7 * u * s.curl); c.push([x + s.side * l * u * Math.cos(a) * 1.2, y + l * u * Math.sin(a) + 1.2 * Math.sin(u * 6 + s.seed), 7 - 3 * u, s.r * .72 * (1 - .75 * u) + .25]); }
-            vine(c, s.seed * 1.3, .85);
+            vine(off(c), s.seed * 1.3, .85);
         }
         if (s.drip && open > .75) { // lendirnya menetes setelah cukup lama menempel
             const [x, y] = at(Math.min(long, first * .7)), l = s.drip * smoothly((open - .75) * 4) * (.8 + .2 * Math.sin(t * 1.3 + s.seed));
-            vine([[x, y, 5, 1.7], [x + .5, y + l * .6, 4, 1], [x, y + l, 4, 1.9]], s.seed, .9);
+            vine(off([[x, y, 5, 1.7], [x + .5, y + l * .6, 4, 1], [x, y + l, 4, 1.9]]), s.seed, .9);
         }
     });
 }
@@ -281,6 +281,13 @@ function flesh(mass) {
             const u = k / (d || 1), v = 1 - u, r = Math.max(1.1, (wide * v ** .8 + 1.8) * thin); step = Math.max(1.6, r * .7);
             balls.push([v * v * ax + 2 * v * u * mx + u * u * c.x, v * v * ay + 2 * v * u * my + u * u * c.y, r, Math.min(.9, step / (r / BLOB) * .85)]);
         }
+    }
+    // Tapak: ujung lidah yang baru menempel memipih melintang, lalu menyatu lagi dengan jarinya. Selalu bersambung dengan jarinya, jadi tidak pernah tampak sebagai bercak.
+    for (const c of mass.clumps) {
+        const hit = c.hit ?? 0; if (!c.lobe || c.tow || c.state !== 'tempel' || hit < .05 || c.aft > .3) continue;
+        const f = c.fibres[0], ex = c.x - f.mx, ey = c.y - f.my, d = Math.hypot(ex, ey) || 1, ux = ex / d, uy = ey / d, r = 1.8 + 2.6 * Math.sin(Math.PI * Math.min(1, hit * 1.1) ** .8);
+        for (let k = 0; k <= 4; k++) { const w = (k - 2) * r * .75, back = Math.abs(k - 2) * r * .5; balls.push([c.x - ux * (back + r * .6) - uy * w, c.y - uy * (back + r * .6) + ux * w, r * (1 - .16 * Math.abs(k - 2)), .7]); }
+        balls.push([c.x - ux * r * 2, c.y - uy * r * 2, r * .9, .7], [c.x - ux * r * 3.4, c.y - uy * r * 3.4, r * .75, .7]);
     }
     if (balls.length) goo(balls, 7, 1, 3, .8);
 }
@@ -361,7 +368,7 @@ export function draw(mass, reach, view, head = null) {
     x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
     begin(x0, y0, x1 - x0, y1 - y0);
     slime(mass); body(mass);
-    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); twigs(q, mass.veno.t); pad(q, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass, reach.shy); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
+    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); twigs(q, mass.veno.t); pad(q, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
     if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep}); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4), keep: speaks ? keep : null};
 }

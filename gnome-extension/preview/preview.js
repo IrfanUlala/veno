@@ -216,7 +216,8 @@ app.connect('activate', () => {
         for (const one of list) flow.append(button(title, one, keep));
         side.append(flow);
     };
-    const free = () => { task = null; if (watcher.on) watcher.stop(); watcher.result = null; hearing = false; watcher.listen(false); route = null; follow = false; veno.rage = 0; veno.sleeping = false; veno.food = null; veno._leave(9); veno.mode = 'roam'; veno.left = 30; veno.rect = null; };
+    let script = null; // yang sedang diketikkan sendiri
+    const free = () => { task = null; script = null; veno.typing = -9; veno.dodge = null; /* perintah didahulukan daripada menunggui tulisan */ if (watcher.on) watcher.stop(); watcher.result = null; hearing = false; watcher.listen(false); route = null; follow = false; veno.rage = 0; veno.sleeping = false; veno.food = null; veno._leave(9); veno.mode = 'roam'; veno.left = 30; veno.rect = null; };
     // Tanda akhirnya tetap diperagakan walau tidak ada tugas yang sedang berjalan.
     const halt = (ok = true) => { task = null; if (!watcher.on) phase('jawab'); const secs = watcher.t, last = watcher.stop(ok); veno.watching = false; veno.mood.remember(ok, secs); say(last ?? (ok === 'sebagian' ? 'Belum tuntas.' : pick(lines('id', ok ? 'selesai' : 'gagal')))); };
     const phase = name => { route = null; hearing = false; watcher.listen(false); follow = false; veno.sleeping = false; if (!watcher.on) watcher.start(); watcher.stage = name; bubble.visible = false; mute = 0; };
@@ -279,6 +280,13 @@ app.connect('activate', () => {
         ['Ikuti mouse', () => { free(); follow = true; say('Gerakkan mouse. Kita ikuti.'); if (test) pointer = veno.x > 500 ? [120, 420] : [860, 420]; }, () => Math.hypot(veno.x - pointer[0], veno.y - pointer[1]) < 90, 25],
         ['Bebas', () => { free(); veno.next = .3; }, moved(40), 25], ['Ke sarang', () => { free(); veno.goHome(); say(veno.nest ? 'Kita pulang.' : 'Kita buat sarang dulu.'); }, () => veno.mode === 'nest' && veno.nest?.grow >= 1, 60],
         ['Telan sarang', () => { if (veno.nest?.grow >= 1) { route = null; follow = false; veno.eat(); } else { free(); veno.goHome(); say('Sarangnya belum jadi. Kita buat dulu.'); } }, s => s.nest ? veno.mode === 'eat' : bubble.visible]]);
+    // Mengetik sungguhan di kolom catatan, huruf demi huruf, supaya reaksinya bisa dilihat tanpa mengetik sendiri. kind: keusilan yang diminta.
+    const write = kind => {
+        const w = find('catatan'); if (w) raise(w); else windows.push(fresh(make.catatan()));
+        free(); entry.text = ''; script = {left: [...'Hari ini kita menulis bersama Veno, huruf demi huruf.'], kind, next: veno.t + (w ? .1 : .8)};
+    };
+    const prank = kind => () => reach.trick === kind && reach.arms.some(q => (q.tag === 'usil' || q.tag === 'cover') && q.phase === 'hold');
+    group('Saat mengetik', [['⌨ Mengetik bersama', () => write(null), () => reach.pranks > 0 && reach.arms.some(q => q.tag === 'under' && q.phase === 'hold'), 20], ...[['Mencolek', 'colek'], ['Menghadang', 'hadang'], ['Menelusuri', 'telusur'], ['Mengerumuni', 'kerumun']].map(([n, k]) => [n, () => write(k), prank(k), 20])]);
     const attached = () => veno.act?.attached;
     group('Di jendela terdepan', [['Menempel', 'tempel'], ['Mengetuk', 'ketuk'], ['Bergantung', 'gantung'], ['Mencengkeram', 'cengkeram'], ['Memanjat', 'panjat']].map(([n, k]) => [n, () => visit(k), () => veno.act?.kind === k && attached(), 30]));
     group('Di batas layar', [['Bersandar', 'tempel'], ['Bergantung', 'gantung'], ['Mencengkeram', 'cengkeram']].map(([n, k]) => [n, () => visit(k, true), () => veno.act?.kind === k && attached(), 30]));
@@ -300,16 +308,18 @@ app.connect('activate', () => {
     order.connect('activate', () => { if (run(order.text)) order.text = ''; });
 
     // Hanya letak tulisan yang diteruskan ke Veno, bukan isinya.
-    entry.connect('changed', () => {
+    const noticed = () => {
         const inner = entry.get_delegate(), length = entry.text_length;
         if (!length || veno.sleeping) return;
         const [a] = inner.compute_cursor_extents(0), [b] = inner.compute_cursor_extents(inner.get_position());
         const [, p] = inner.compute_point(stage, point(a.get_x(), a.get_y())), [, q] = inner.compute_point(stage, point(b.get_x(), b.get_y()));
         const left = windows.find(w => w.id === 1).x + 30;
         veno.type(q.x, q.y, Math.max(left, p.x));
-        reach.tease = 9; // seperti pilihan bawaan di desktop: tidak menutupi tulisan
+        veno.curious = true; const before = reach.pranks;
         reach.typed({x: Math.max(left, p.x), y: q.y, w: Math.max(0, q.x - Math.max(left, p.x)), h: b.get_height()}, veno.spine[3]);
-    });
+        if (reach.pranks > before) { veno.mood.feel('usil', 2.6); if (Math.random() < .5) say(pick(['Kita bosan.', 'Tulis tentang kita.', 'Lama sekali mengetiknya.'])); }
+    };
+    entry.connect('changed', noticed);
 
     const motion = new Gtk.EventControllerMotion({propagation_phase: Gtk.PropagationPhase.CAPTURE});
     motion.connect('motion', (_c, x, y) => { pointer = [x, y]; if (tearing) tear(x, y); if (veno.grab) { veno.grab.x = x; veno.grab.y = y; } });
@@ -369,6 +379,10 @@ app.connect('activate', () => {
         const note = windows.find(w => w.id === 1);
         entry.visible = !!note && note.size >= 1;
         if (entry.visible) field.move(entry, note.x + note.ox + 24, note.y + note.oy + 230);
+        if (script && veno.t >= script.next && entry.visible) { // satu huruf, dengan jeda yang tidak sama seperti orang mengetik
+            const ch = script.left.shift(); if (!ch) script = null; else { entry.insert_text(ch, -1, entry.text_length); entry.set_position(-1); noticed(); script.next = veno.t + (ch === ' ' ? .3 : .12 + .14 * Math.random()); }
+            if (script?.kind) { reach.tease = 9; const arm = reach.arms.find(q => q.tag === 'under' && q.phase === 'hold'); if (arm && !reach.arms.some(q => q.tag === 'usil' || q.tag === 'cover')) { reach.prank(arm.side, script.kind); script.kind = null; } }
+        }
         while (task?.left.length && veno.t - task.from >= task.left[0][0]) { const now = task; now.left.shift()[1](); if (task === null && now.left.length) task = now; }
         speaker.before(room(), !!watcher.result && !talk.on); watcher.still = !!speaker.spot;
         if (follow || route || veno.slit) { veno.pause = 0; veno.walk = 9; veno.next = 9; veno.left = Math.max(veno.left, 9); }

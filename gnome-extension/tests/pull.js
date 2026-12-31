@@ -10,10 +10,10 @@ const notes = [], ok = (c, name) => { n++; notes.push(name); if (!c) { bad++; pr
 const seeded = s => () => (s = s * 48271 % 2147483647) / 2147483647;
 const DT = .04, bounds = {x: 0, y: 32, width: 1366, height: 736}, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// Berjalan ke banyak arah.
+// Berjalan ke banyak arah, tanpa melesat; gerak cepatnya diperiksa tersendiri di bawah.
 let drag = 0, fixed = 0, rolled = 0, stuck = 0, all = 0, across = 0, reach = [], grips = 0, side = 0, slid = 0, moving = 0, held = 0, idle = 0, far = 0;
-for (let k = 1; k <= 12; k++) {
-    const rand = seeded(k * 7919), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand), was = v.tows.map(() => null), spot = m.clumps.map(() => null);
+for (let k = 1; k <= 30; k++) {
+    const rand = seeded(k * 7919), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand), was = v.tows.map(() => null), spot = m.clumps.map(() => null); v.gait.swift = false;
     for (let i = 0; i < 500; i++) {
         if (i % 120 === 0) v.feed(80 + 1200 * rand(), 90 + 620 * rand());
         v.left = 60; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds}); r.step(DT, v); m.step(DT, r.drawn);
@@ -160,6 +160,22 @@ for (let k = 1; k <= 8; k++) {
     ok(swung > .7, `melawan saat akan dilempar ${k} (${swung.toFixed(2)})`);
     v.release(); go(2.5); ok(v.fight < .05 && !v.clings.length && !r.arms.some(q => q.tag === 'ronta' && q.phase !== 'back'), `reda setelah dilepas ${k}`);
     ok(v.spine.every(p => Number.isFinite(p.x + p.y + p.vx + p.vy)), `angkanya wajar ${k}`);
+}
+
+// Berpindah cepat: tentakel berikutnya sudah menempel sebelum tumpuan lama dilepas, jadi lajunya tidak putus di antaranya.
+{
+    let joins = 0, slow = Infinity, late = 0, back = 0, drag = 0, feet = 0; const trail = [];
+    for (let k = 1; k <= 8; k++) {
+        const rand = seeded(k * 4241), b = {x: 0, y: 0, width: 1900, height: 900}, v = new Symbiote(200, 200 + 60 * k, rand), r = new Reach(rand), m = new Mass(v, rand), spot = m.clumps.map(() => null); v.feed(1750, 450); let line = null, next = null;
+        for (let i = 0; i < 260 && v.food; i++) {
+            v.left = 60; v.next = 9; v.step(DT, {pointer: [20, 60], rects: [], bounds: b}); r.step(DT, v); m.step(DT, r.drawn); const g = v.gait;
+            m.clumps.forEach((q, j) => { const on = g.slinging && m.flow > .4 && q.k === 1 && !q.tow, w = spot[j]; spot[j] = on ? [q.x, q.y] : null; if (on) { const [x, y] = m.at(q.s, q.w); trail.push(Math.hypot(q.x - x, q.y - y)); } if (on && w) { feet++; if (Math.hypot(q.x - w[0], q.y - w[1]) > .01) drag++; } });
+            if (next && g.line === next && g.phase === 'tarik') { joins++; if (!next.hit) late++; slow = Math.min(slow, v.pace); if (line && r.arms.some(q => q.tag === 'lontar' && q.phase === 'back')) back++; }
+            line = g.line; next = g.ahead;
+        }
+    }
+    ok(joins >= 8, `tentakelnya menyambung (${joins} kali)`); ok(slow > 120, `lajunya tidak putus saat berganti tumpuan (paling lambat ${slow.toFixed(0)} px/s)`); ok(!late && back > .8 * joins, `tumpuan lama dilepas sesudah yang baru menempel (${back} dari ${joins})`);
+    trail.sort((x, y) => x - y); const long = trail[Math.floor(trail.length * .95)]; ok(drag < .002 * feet, `saat melesat pun titik tempelnya tidak terseret (${drag} dari ${feet})`); ok(long < 90, `yang tertinggal saat melesat tetap pendek (${long?.toFixed(0)} px)`);
 }
 
 // Sasaran yang ngawur, misalnya letak kursor teks yang salah, tidak boleh melarkan belalainya keluar layar.

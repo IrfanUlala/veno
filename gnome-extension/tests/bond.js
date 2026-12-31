@@ -145,7 +145,7 @@ const scare = w => { w.pointer = [w.v.x + 300, w.v.y]; w.go(.08); w.pointer = [w
 
 // Menyapa, mencolek, malu ditatap, dan penunjuk yang tidak ada.
 {
-    const w = make(); w.v.pause = 0; w.v.bond.greet(w.v, 'kembali'); let arms = 0; w.go(2, () => { arms += w.r.arms.length; });
+    const w = make(); w.v.pause = 0; w.v.bond.greet(w.v, 'kembali'); let arms = 0; w.go(2, () => { arms += w.r.arms.filter(q => q.tag !== 'lontar').length; }); // belalai penarik yang sedang pulang bukan lambaian
     ok(w.said.includes('kembali') && !arms, 'menyapa masih dengan lambaian');
     const z = make(); z.v.sleeping = true; z.v.bond.greet(z.v, 'kembali'); z.go(1); ok(!z.said.length && z.v.sleeping, 'menyapa sambil tidur');
     const n = make(); n.v.bond.nudge = 0; n.go(7, () => { n.v.pause = 9; n.v.walk = 9; }); n.pointer = [n.v.x + 150, n.v.y]; n.go(8, () => { n.v.pause = 9; n.v.walk = 9; }); ok(n.said.includes('colek'), 'tidak mencolek');
