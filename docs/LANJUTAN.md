@@ -43,6 +43,10 @@ Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-ING
   - Urutan yang disarankan: (1) popup lampiran dan tombol dengan dua switch, (2) percakapan tanpa mengulang "hi Veno" dan ucapan yang diterima selama Veno bekerja, (3) persetujuan lewat suara
   - Saran, belum diputuskan pengguna: izin biasa cukup dijawab "ya"; menghapus, mengirim, dan membayar tetap lewat tombol di layar
   - Kerjakan bersama popup lampiran di branch tampilan terpisah
+- [ ] Tombol di bawah setiap pesan obrolan (permintaan pengguna 2026-12-31). Kerjakan bersama tombol di kotak tulis, di branch tampilan yang sama:
+  - Pesan Veno dan pesan pengguna: gambar speaker (membacakan pesan itu) dan salin
+  - Hanya pesan pengguna: edit
+  - Hanya pesan Veno: regenerate (membuat ulang jawabannya)
 - [ ] Suara tiruan bahasa Inggris: menunggu pengguna menyetujui syarat model resmi Kyutai di Hugging Face
 - [ ] Gambar Veno di landing page masih kasar. Kodenya di branch `veno-interaktif` di veno-website, hanya ada di laptop pengguna; jangan di-push tanpa diminta
 - [ ] Sisa kelemahan tugas sulit: perilaku lama yang ikut hilang saat kode diubah (`cari` di `migrasi`), dan aturan yang tertulis di dalam berkas kodenya sendiri (`jadwal`)
