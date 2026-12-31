@@ -2,7 +2,7 @@
 
 Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-INGATAN.md` bagian 41 sampai 46.
 
-**Bila pengguna menulis "lanjutkan":** tidak ada pekerjaan yang tertinggal setengah jalan. Contoh Veno berbicara akan dikirim pengguna di sesi lain (2026-12-31). Bila sudah ada, kerjakan gerak ke tengah layar, kepalanya, dan bahasa celetukan sekaligus, supaya pengguna cukup sekali keluar dan masuk ke GNOME. Bila belum ada, tanyakan dulu.
+**Bila pengguna menulis "lanjutkan":** tidak ada pekerjaan yang tertinggal setengah jalan. Kepala Veno yang berbicara menunggu penilaian pengguna di pratinjau. Sesudah dinilai, sambungkan ke desktop bersama gerak ke tengah layar dan bahasa celetukan, supaya pengguna cukup sekali keluar dan masuk ke GNOME.
 
 ## Sudah beres (terpasang dan di `main`)
 
@@ -37,8 +37,7 @@ Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-ING
 - [ ] Pengguna menilai suaranya langsung di Veno
 - [ ] Celetukan di desktop baru mengikuti pilihan bahasa setelah `install-symbiote.sh` dan masuk ulang, karena ekstensi punya salinan skema sendiri
 - [ ] Gerak saat berbicara (permintaan pengguna 2026-12-30): selama membacakan jawaban, Veno keluar dari sarang dan berada di sekitar tengah layar. Setelah selesai atau dihentikan ia **tidak** langsung pulang: geraknya benar-benar bebas, apa pun yang ia bisa. Jangan dibatasi pada daftar gerak tertentu. Mengubah tubuh di `gnome-extension/`, jadi perlu `install-symbiote.sh` dan masuk ulang ke GNOME; kerjakan di branch tampilan terpisah. Pasang sekalian dengan pilihan bahasa untuk celetukan
-- [ ] **Sedang dinilai pengguna (2026-12-31), cabang `tampilan-kepala-veno`:** contohnya sudah dikirim dan kepalanya sudah jadi di pratinjau (grup "Berbicara"). Belum disambungkan ke desktop: `agent/pocket.js` harus mengirim jejak dari `lips.js` dan letak suaranya ke ekstensi, `install-symbiote.sh` harus ikut menyalin `head talk lips`, dan petunjuk "tanpa wajah" di `agent.js` diperbarui. Satu gambar dengan kepala sekitar 20 ms, badan saja 5 ms; ringankan dulu sebelum dipasang di GNOME Shell
-- [ ] Kepala saat berbicara (lanjutan dari gerak di atas): selama berbicara, Veno mengeluarkan kepala yang berbicara ke arah layar. **Tunggu contoh tampilan dari pengguna; jangan dirancang sebelum contohnya ada.** Ini mengubah aturan "Tubuh Veno tidak punya wajah" di `AGENTS.md` dan "tanpa wajah" di petunjuk `apps/gnome/agent/agent.js`; perbarui keduanya saat dikerjakan
+- [ ] **Sedang dinilai pengguna (2026-12-31), cabang `tampilan-kepala-veno`:** contohnya sudah dikirim dan kepalanya sudah jadi di pratinjau (grup "Berbicara"). Belum disambungkan ke desktop: `agent/pocket.js` harus mengirim jejak dari `lips.js` dan letak suaranya ke ekstensi, `install-symbiote.sh` harus ikut menyalin `head talk lips`, dan petunjuk "tanpa wajah" di `agent.js` diperbarui. Satu gambar dengan kepala sekitar 18 ms, badan saja 4,5 ms, dari jatah 40 ms. Tubuh di desktop digambar proses terpisah (`host.js`), jadi GNOME Shell tidak ikut tertahan. Biaya sisanya tersebar di sekitar 4.400 segitiga kecil dan pewarnaannya; pola kulitnya sudah dihitung sekali saja. Warna putih: matanya kurang kontras
 - [ ] Suara tiruan bahasa Inggris: menunggu pengguna menyetujui syarat model resmi Kyutai di Hugging Face
 - [ ] Gambar Veno di landing page masih kasar. Kodenya di branch `veno-interaktif` di veno-website, hanya ada di laptop pengguna; jangan di-push tanpa diminta
 - [ ] Sisa kelemahan tugas sulit: perilaku lama yang ikut hilang saat kode diubah (`cari` di `migrasi`), dan aturan yang tertulis di dalam berkas kodenya sendiri (`jadwal`)

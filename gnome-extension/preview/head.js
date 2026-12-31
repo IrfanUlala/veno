@@ -65,7 +65,7 @@ function teeth(n, edge, dir, long, jaw) {
 }
 teeth(17, upper, 1, .27, 0); teeth(15, lower, -1, .2, 1);
 
-const COUNT = V.x.length, F = Object.fromEntries(Object.entries(V).map(([k, v]) => [k, Float32Array.from(v)])), TRI = Uint16Array.from(T), KIND = Uint8Array.from(MAT);
+const COUNT = V.x.length, F = Object.fromEntries(Object.entries(V).map(([k, v]) => [k, Float32Array.from(v)])), TRI = Uint16Array.from(T), KIND = Uint8Array.from(MAT), {u: FU, v: FV} = F;
 const [PX, PY, PZ, QX, QY, QZ] = Array.from({length: 6}, () => new Float32Array(COUNT));
 let W = 0, H = 0, depth = new Float32Array(0), who = new Int16Array(0), across = new Float32Array(0), down = new Float32Array(0);
 
@@ -75,8 +75,15 @@ const TOP = [[.17, .09], [.3, -.05], [.5, -.2], [.7, -.34], [.9, -.5], [1.14, -.
 const along = (t, x) => { let i = 0; while (i < t.length - 2 && x > t[i + 1][0]) i++; const [a, b] = [t[i], t[i + 1]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
 const EYE0 = .17, EYE1 = 1.14, FINE = 96, lowAt = Float32Array.from({length: FINE + 2}, (_, i) => along(LOW, EYE0 + (EYE1 - EYE0) * i / FINE)), topAt = Float32Array.from({length: FINE + 2}, (_, i) => along(TOP, EYE0 + (EYE1 - EYE0) * i / FINE));
 
-// Kulitnya menutup dari belakang ke wajah; matanya terakhir.
-const grown = (u, v, cover) => .12 + .5 * smooth(1.1 - Math.abs(u)) * smooth((.5 - v) / .5) + .16 * (1 + Math.sin(u * 7 + Math.sin(v * 9) * 2) * Math.sin(v * 13 - u * 4)) <= cover;
+// Pola kulit yang tidak pernah berubah, dihitung sekali untuk tiap petak (u, v): BX dan BY lekuk ototnya, GLOW letak kilapnya, GROW urutan menutupnya.
+const TU = 1024, TV = 384, V0 = -1.12, KU = (TU - 1) / (2 * PI), KV = (TV - 1) / 2.2, [BX, BY, GLOW, GROW] = Array.from({length: 4}, () => new Float32Array(TU * TV));
+for (let j = 0, o = 0; j < TV; j++) for (let i = 0; i < TU; i++, o++) {
+    const u = i / KU - PI, v = j / KV + V0, a = Math.abs(u), calm = a < .5 && v < .1 ? .3 + .7 * a / .5 : 1; // lebih halus di antara mata
+    const f = Math.sin(u * 10 + 2.2 * Math.sin(v * 4.3) + v * 3), g = Math.sin(v * 17 + 3 * Math.sin(u * 3.1)), q = Math.sin(u * 30 + 2.4 * Math.sin(v * 3.7)), k = Math.sin(v * 7 + u * 5 + 1.5 * f);
+    BX[o] = .34 * calm * f; BY[o] = .26 * calm * g * (.4 + .6 * f); GLOW[o] = .1 + (q > .1 && k > -.3 ? .95 * q * (k + .3) : 0);
+    GROW[o] = .12 + .5 * smooth(1.1 - a) * smooth((.5 - v) / .5) + .16 * (1 + Math.sin(u * 7 + Math.sin(v * 9) * 2) * Math.sin(v * 13 - u * 4)); // dari belakang ke wajah; matanya terakhir
+}
+const spotOn = (u, v) => { const i = (u + PI) * KU + .5 | 0, j = (v - V0) * KV + .5 | 0; return (j < 0 ? 0 : j >= TV ? TV - 1 : j) * TU + (i < 0 ? 0 : i >= TU ? TU - 1 : i); };
 // Warna satu titik. Kulitnya memakai rumus yang sama dengan serat badan, supaya warna pilihan pengguna juga berlaku di sini.
 function shade(mat, nx, ny, nz, u, v, squint) {
     let l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz + 1e-9); nx *= l; ny *= l; nz *= l;
@@ -93,11 +100,10 @@ function shade(mat, nx, ny, nz, u, v, squint) {
             }
             if (d > -.07) { rim = .35 + .65 * (-d / .07); ny += .5 * (1 - rim) * (v < hi ? -1 : 1); }
         }
-        // Otot dan urat di bawah kulit, lebih halus di antara mata.
-        const calm = a < .5 && v < .1 ? .3 + .7 * a / .5 : 1, f = Math.sin(u * 10 + 2.2 * Math.sin(v * 4.3) + v * 3), g = Math.sin(v * 17 + 3 * Math.sin(u * 3.1));
-        nx += .34 * calm * f; ny += .26 * calm * g * (.4 + .6 * f); l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= l; ny *= l; nz *= l;
+        const o = spotOn(u, v); // otot dan urat di bawah kulit
+        nx += BX[o]; ny += BY[o]; l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= l; ny *= l; nz *= l;
         const dif = nx * LX + ny * LY + nz * LZ, lit = (dif > 0 ? dif : 0) * .62 * rim + .04; let s = nx * HX + ny * HY + nz * HZ, wet = 0;
-        if (s > .6) { s *= s; s *= s; s *= s; s *= s; const q = Math.sin(u * 30 + 2.4 * Math.sin(v * 3.7)), k = Math.sin(v * 7 + u * 5 + 1.5 * f); wet = Math.min(.68, s * (.1 + (q > .1 && k > -.3 ? .95 * q * (k + .3) : 0)) * rim); }
+        if (s > .6) { s *= s; s *= s; s *= s; s *= s; wet = Math.min(.68, s * GLOW[o] * rim); }
         const edge = nz < .35 ? (.35 - nz) * .22 : 0; // tepi yang tersapu cahaya dari belakang
         return (rim < 1 ? 0xfe000000 : 0xff000000) | (10.5 + 72 * lit + 232 * wet + 60 * edge) << 16 | (5.5 + 35 * lit + 202 * wet + 40 * edge) << 8 | (4.5 + 23 * lit + 176 * wet + 30 * edge);
     }
@@ -129,18 +135,20 @@ function render(talk, size, view, cover) {
         const a = TRI[t], b = TRI[t + 1], c = TRI[t + 2], mat = KIND[n];
         if (mat !== SKIN && mouth <= 0) continue;
         const ax = PX[a], ay = PY[a], bx = PX[b], by = PY[b], qx = PX[c], qy = PY[c], area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
-        if (Math.abs(area) < .01 || mat === SKIN && cover >= 1 && QZ[a] < -.15 && QZ[b] < -.15 && QZ[c] < -.15) continue;
+        if (Math.abs(area) < .01 || (mat === TOOTH || mat === SKIN && cover >= 1) && QZ[a] < -.15 && QZ[b] < -.15 && QZ[c] < -.15) continue;
         const inv = 1 / area, x0 = Math.max(0, Math.ceil(Math.min(ax, bx, qx))), x1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, qx))), y0 = Math.max(0, Math.ceil(Math.min(ay, by, qy))), y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, qy)));
-        const du = (by - qy) * inv, dv = (qy - ay) * inv, za = PZ[a], zb = PZ[b], zc = PZ[c], dz = (za - zc) * du + (zb - zc) * dv, veil = hollow && mat === SKIN, top = Math.max(za, zb, zc);
+        const du = (by - qy) * inv, dv = (qy - ay) * inv, za = PZ[a], zb = PZ[b], zc = PZ[c], dz = (za - zc) * du + (zb - zc) * dv, veil = hollow && mat === SKIN;
         for (let j = y0; j <= y1; j++) {
-            let u = ((bx - x0) * (qy - j) - (by - j) * (qx - x0)) * inv, v = ((qx - x0) * (ay - j) - (qy - j) * (ax - x0)) * inv;
+            let u = ((bx - x0) * (qy - j) - (by - j) * (qx - x0)) * inv, v = ((qx - x0) * (ay - j) - (qy - j) * (ax - x0)) * inv, lo = 0, hi = x1 - x0;
+            // Rentang baris ini yang di dalam segitiganya: u, v, dan w harus sama-sama tidak negatif.
+            if (du > 1e-9) lo = Math.max(lo, (-1e-4 - u) / du); else if (du < -1e-9) hi = Math.min(hi, (-1e-4 - u) / du); else if (u < -1e-4) continue;
+            if (dv > 1e-9) lo = Math.max(lo, (-1e-4 - v) / dv); else if (dv < -1e-9) hi = Math.min(hi, (-1e-4 - v) / dv); else if (v < -1e-4) continue;
+            const dw = -du - dv, w0 = 1 - u - v; if (dw > 1e-9) lo = Math.max(lo, (-1e-4 - w0) / dw); else if (dw < -1e-9) hi = Math.min(hi, (-1e-4 - w0) / dw); else if (w0 < -1e-4) continue;
+            const from = Math.ceil(lo), end = j * W + x0 + Math.floor(hi); u += du * from; v += dv * from;
             let z = zc + (za - zc) * u + (zb - zc) * v;
-            for (let i = x0, o = j * W + x0; i <= x1; i++, o++, u += du, v += dv, z += dz) {
-                if (top <= depth[o]) continue;
-                const w = 1 - u - v;
-                if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
+            for (let o = j * W + x0 + from; o <= end; o++, u += du, v += dv, z += dz) {
                 if (z <= depth[o]) continue;
-                if (veil && !grown(F.u[a] * u + F.u[b] * v + F.u[c] * w, F.v[a] * u + F.v[b] * v + F.v[c] * w, cover)) continue;
+                if (veil) { const w = 1 - u - v; if (GROW[spotOn(FU[a] * u + FU[b] * v + FU[c] * w, FV[a] * u + FV[b] * v + FV[c] * w)] > cover) continue; }
                 depth[o] = z; who[o] = n; across[o] = u; down[o] = v;
             }
         }
@@ -151,7 +159,7 @@ function render(talk, size, view, cover) {
 function pixel(o, squint) {
     const n = who[o]; if (n < 0) return 0;
     const t = n * 3, a = TRI[t], b = TRI[t + 1], c = TRI[t + 2], u = across[o], v = down[o], w = 1 - u - v;
-    return shade(KIND[n], QX[a] * u + QX[b] * v + QX[c] * w, QY[a] * u + QY[b] * v + QY[c] * w, QZ[a] * u + QZ[b] * v + QZ[c] * w, F.u[a] * u + F.u[b] * v + F.u[c] * w, F.v[a] * u + F.v[b] * v + F.v[c] * w, squint);
+    return shade(KIND[n], QX[a] * u + QX[b] * v + QX[c] * w, QY[a] * u + QY[b] * v + QY[c] * w, QZ[a] * u + QZ[b] * v + QZ[c] * w, FU[a] * u + FU[b] * v + FU[c] * w, FV[a] * u + FV[b] * v + FV[c] * w, squint);
 }
 
 const HIGH = 74; // kepala berada di atas semua serat badan
