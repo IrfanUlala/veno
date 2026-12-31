@@ -67,15 +67,19 @@ export function recent(turn) {
 }
 
 // Pemadatan otomatis di tengah tugas. Begitu isinya melewati FULL, hasil alat yang lama dipendekkan sekaligus sampai di bawah LEAN, dan pilihannya diingat di cut.
-// Sekaligus, bukan sedikit demi sedikit: setiap perubahan di bagian lama membuat cache penyedianya tidak berlaku lagi.
+// Sekaligus, bukan sedikit demi sedikit: setiap perubahan di bagian lama membuat cache penyedianya tidak berlaku lagi. Karena itu pula pemadatan berikutnya menunggu
+// isinya bertambah FULL - LEAN lagi (batasnya di cut.next), juga bila LEAN tidak tercapai karena yang terbaru saja sudah besar.
+// Yang selalu utuh: dua hasil terbaru, dan sampai FRESH bila jumlah hurufnya masih dalam dua pertiga FULL.
 const FULL = 90000, LEAN = 45000, FRESH = 6;
 export function compact(turn, cut, onCut = () => {}, full = FULL, lean = LEAN) {
     const slim = m => cut.has(m.id) ? {...m, text: `${m.text.slice(0, 500)}\n… (${m.text.length} huruf, dipadatkan karena sudah lama; jalankan lagi bila isinya masih perlu)`} : m, weigh = m => m.text?.length + JSON.stringify(m.calls ?? '').length;
     let size = turn.reduce((n, m) => n + weigh(slim(m)), 0);
-    if (size > full) {
+    if (size > Math.max(full, cut.next ?? 0)) {
         const tools = turn.filter(m => m.role === 'tool'), was = cut.size;
-        for (const m of tools.slice(0, -FRESH)) { if (size <= lean) break; if (cut.has(m.id) || m.text.length < 1200) continue; size -= m.text.length; cut.add(m.id); size += slim(m).text.length; }
-        if (cut.size > was) onCut();
+        let fresh = 0;
+        for (let sum = 0; fresh < Math.min(FRESH, tools.length); fresh++) { sum += tools.at(-1 - fresh).text.length; if (fresh >= 2 && sum > full * 2 / 3) break; }
+        for (const m of tools.slice(0, tools.length - fresh)) { if (size <= lean) break; if (cut.has(m.id) || m.text.length < 1200) continue; size -= m.text.length; cut.add(m.id); size += slim(m).text.length; }
+        if (cut.size > was) { cut.next = size + full - lean; onCut(); }
     }
     return cut.size ? turn.map(m => m.role === 'tool' ? slim(m) : m) : turn;
 }
