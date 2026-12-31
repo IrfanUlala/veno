@@ -11,7 +11,7 @@ const seeded = s => () => (s = s * 48271 % 2147483647) / 2147483647;
 const DT = .04, bounds = {x: 0, y: 32, width: 1366, height: 736}, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Berjalan ke banyak arah.
-let drag = 0, fixed = 0, rolled = 0, stuck = 0, long = [], reach = [], grips = 0, side = 0, slid = 0, moving = 0, held = 0, idle = 0, far = 0;
+let drag = 0, fixed = 0, rolled = 0, stuck = 0, all = 0, across = 0, reach = [], grips = 0, side = 0, slid = 0, moving = 0, held = 0, idle = 0, far = 0;
 for (let k = 1; k <= 12; k++) {
     const rand = seeded(k * 7919), v = new Symbiote(683, 400, rand), m = new Mass(v, rand), r = new Reach(rand), was = v.tows.map(() => null), spot = m.clumps.map(() => null);
     for (let i = 0; i < 500; i++) {
@@ -29,7 +29,7 @@ for (let k = 1; k <= 12; k++) {
 m.clumps.forEach((q, j) => {
             const w = spot[j], go = speed > 25 && free && !q.tow && q.state === 'tempel', ahead = q.s < 2.2; // sesudah itu ia membentang ke belakang sampai sejajar
             spot[j] = go ? [q.x, q.y, q.s] : null;
-            if (go && w) { const [x, y] = m.at(q.s, q.w); fixed++; if (Math.hypot(q.x - w[0], q.y - w[1]) > .01) drag++; rolled += q.s - w[2]; (q.probe || q.sticky || !ahead ? reach : long).push(Math.hypot(q.x - x, q.y - y)); } else if (go) stuck++;
+            if (go && w) { const [x, y] = m.at(q.s, q.w); fixed++; if (Math.hypot(q.x - w[0], q.y - w[1]) > .01) drag++; rolled += q.s - w[2]; const [nx, ny] = m.norm[Math.round(q.s)]; reach.push(Math.hypot(q.x - x, q.y - y)); if (!q.probe) { const d = Math.hypot(q.x - x, q.y - y); all++; if (d > 60 && Math.abs((q.x - x) * nx + (q.y - y) * ny) > .75 * d) across++; } } else if (go) stuck++;
         });
     }
 }
@@ -38,10 +38,10 @@ ok(side / grips < .03, `selalu menempel di depan kepala (${side} dari ${grips} d
 ok(slid < .01, `ujung yang menempel tidak bergeser (${slid.toFixed(2)} px)`);
 ok(far < 160, `jangkauannya masuk akal (${far.toFixed(0)} px)`);
 ok(held / moving > .7, `sebagian besar jalan karena ditarik (${(100 * held / moving).toFixed(0)}%)`);
-long.sort((a, b) => a - b); const top = long[Math.floor(long.length * .95)];
+
 ok(drag < .002 * fixed, `titik tempelnya diam sampai seratnya lepas (bergeser ${drag} dari ${fixed} bingkai)`);
 ok(rolled / stuck > 1.1, `badannya menggulung melewati ujung yang menempel (${(rolled / stuck).toFixed(2)} ruas)`);
-ok(top < 75, `yang samping tetap pendek, bukan dayung (${top.toFixed(0)} px)`);
+ok(across / all < .1, `yang panjang searah badannya, bukan melintang seperti dayung atau kaki (${(100 * across / all).toFixed(1)}%)`);
 reach.sort((a, b) => a - b); const most = reach[Math.floor(reach.length * .95)];
 ok(most < TRAIL && reach.at(-1) < 1.45 * TRAIL, `yang tertinggal di belakang melar sewajarnya (${most.toFixed(0)} px, terjauh ${reach.at(-1).toFixed(0)})`);
 
@@ -76,7 +76,7 @@ ok(most < TRAIL && reach.at(-1) < 1.45 * TRAIL, `yang tertinggal di belakang mel
             const s = ((p[0] - (a.x + b.x) / 2 - m.off.x) * nx + (p[1] - (a.y + b.y) / 2 - m.off.y) * ny) * side;
             if (hard < .1) shift.lurus.push(Math.abs(s)); else if (hard > .7) shift[v.pace > 100 ? 'cepat' : 'pelan'].push(s);
             const open = a.x > 150 && a.x < 1216 && a.y > 182 && a.y < 618; // di dekat batas layar ujungnya menempel di tepi
-            if (hard > .7 && open) for (const c of m.clumps) if (!c.tow && c.state === 'tempel' && Math.abs(c.w) > .3 && c.s < 2.4) { const [x, y] = m.at(c.s, c.w); (Math.sign(c.w) === side ? inner : outer).push(Math.hypot(c.x - x, c.y - y)); }
+            if (hard > .7 && open) for (const c of m.clumps) if (!c.tow && c.state === 'tempel' && Math.abs(c.w) > .3 && c.s < 2.4) { const [x, y] = m.at(c.s, c.w); if ((c.x - x) * m.dx + (c.y - y) * m.dy < 0) continue; (Math.sign(c.w) === side ? inner : outer).push(Math.hypot(c.x - x, c.y - y)); }
         }
     }
     const [slow, fast, line] = [shift.pelan, shift.cepat, shift.lurus].map(mean);
@@ -96,8 +96,8 @@ ok(most < TRAIL && reach.at(-1) < 1.45 * TRAIL, `yang tertinggal di belakang mel
             v.pause = 0; v.walk = v.next = v.left = 9; v.gait.plan = false; v.mood.feel('netral', 9); v.step(DT, {pointer: [20, 60], rects: [], bounds}); v.cast.length = 0; m.step(DT);
             for (const c of m.clumps) if (c.probe && c.state === 'sembur' && !was.has(c)) { was.add(c); probes++; } else if (!c.probe) was.delete(c);
             { // serat yang lepas selagi berjalan: seberapa menyimpang ia dari arah badannya
-                const [ax, ay] = m.at(4, 0), [tx, ty] = m.at(5, 0), l = Math.hypot(tx - ax, ty - ay) || 1, steady = m.flow > .6 && Math.abs(v.bend) < .5;
-                for (const c of m.clumps) { if (held.get(c) === 'tempel' && c.state === 'serap' && steady && !c.probe && c.s > 1.5) { const [x, y] = held.at.get(c), [rx, ry] = m.at(c.s, c.w), ex = x - rx, ey = y - ry; Math.abs(Math.atan2(ex * (ty - ay) - ey * (tx - ax), ex * (tx - ax) + ey * (ty - ay))) < .55 && c.s > 4 ? behind++ : aside++; } held.set(c, c.state); held.at.set(c, [c.x, c.y]); }
+                const steady = m.flow > .6 && Math.abs(v.bend) < .5;
+                for (const c of m.clumps) { if (held.get(c) === 'tempel' && c.state === 'serap' && steady && !c.probe && c.s > 1.5) { const [x, y] = held.at.get(c), [rx, ry] = m.at(c.s, c.w), ex = x - rx, ey = y - ry, [nx, ny] = m.norm[Math.round(c.s)]; Math.abs(Math.atan2(ex * nx + ey * ny, ey * nx - ex * ny)) < .55 ? behind++ : aside++; } held.set(c, c.state); held.at.set(c, [c.x, c.y]); }
             }
             for (const q of m.slime) trail = Math.max(trail, Math.hypot(q.x - q.ax, q.y - q.ay));
             run = v.gait.phase === 'jalan' && v.gait.boost <= 0 && Math.abs(v.bend) < .3 ? run + 1 : 0;

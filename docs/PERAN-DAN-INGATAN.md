@@ -807,9 +807,14 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
 - **Pemeriksaan:** `gjs -m gnome-extension/tests/pasang.js` memasang ke folder sementara, memastikan tidak ada modul yang tertinggal dan tiap kelompok tombol punya pemicu di desktop, lalu menjalankan tubuh hasil pasangan itu. `preview.js --uji <folder> [1/2]` memencet semua tombol dan memeriksa reaksinya satu per satu.
 - **Sengaja tidak ada:** kepala di akuarium jendela Veno, karena menggambarnya di sana akan menahan jendelanya.
 - **Putaran ketiga (2026-12-31, revisi pengguna sesudah melihat pratinjau):**
-  - Titik tempel tidak pernah digeser. Serat samping menyebar, menempel, lalu tertinggal sampai membentang sejajar dengan badannya (sekitar 17 derajat, sedikit lebih longgar bila sudah sangat melar), baru lepas. Di tikungan yang dihitung jejak yang dilalui badannya. Terukur: titiknya bergeser pada kurang dari 0,01% bingkai, sebelumnya disisir ke garis ekor.
-  - Seratnya keluar searah ekor dulu, baru melengkung ke titik tempelnya, supaya tidak tampak seperti kaki belakang.
+  - Titik tempel tidak pernah digeser. Seratnya baru lepas setelah sejajar dengan badannya; di tikungan yang dihitung jejak yang dilalui badannya.
+  - Percobaan pertama menggiring semua pangkal serat ke satu titik di ekor, sehingga mekar seperti sapu atau ekor burung. Pengguna menilainya aneh; jangan diulang.
   - Lendir melekat pada serat yang membentang itu: tebal di pangkal, menipis berbutir, tertinggal sekejap saat seratnya lepas, lalu ditarik pulang. Menggantikan lapisan yang mengikuti ekor.
   - Pangkal leher tenggelam di bawah serat badan dan muncul berangsur; ujung tabungnya yang datar tidak terlihat lagi.
   - Mengamuk dan cara bicaranya sudah disetujui pengguna; jangan diubah.
+- **Putaran keempat (2026-12-31, "senatural mungkin seperti Venom di film"):**
+  - Saat berjalan serat menjulur serong ke depan dan menempel dekat jalur badannya (`_reachOut`), bukan tegak lurus ke samping. Badannya mengalir melewatinya, seratnya tersapu merapat di sisi badan, lalu membentang di belakang.
+  - Pangkalnya tetap di sisi badan dan kelima seratnya berpangkal tersebar, jadi jaring tipis dan bukan satu batang. Yang melintang meluncurkan pangkalnya ke belakang (`_trail`).
+  - Serat yang lepas mulai pelan, meluncur, lalu melambat saat menyatu. Sentakan terbesar di tengah serat 11,5 px, versi sebelum revisi 17 px.
+  - Tepi badan merembes lebih bebas dan ekornya meruncing. Cakram hitam di pangkal tentakel depan hilang (`trunk` tidak lagi lebih gemuk dari badannya).
 - **Belum:** dipasang ke desktop. Menunggu penilaian pengguna di pratinjau.

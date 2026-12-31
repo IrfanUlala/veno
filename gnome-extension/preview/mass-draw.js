@@ -104,6 +104,7 @@ function trunk(q, mass, t) {
         const bulge = 1 + .07 * Math.sin(u * long * .05 - t * 3.4 + q.seed);
         const near = u * long, root = q.even ? 13 * Math.exp(-near / 30) : 15 * Math.exp(-near / 20) + 8 * Math.exp(-near / 58); // pangkalnya menggunung dari badan, lalu meruncing terus sampai ujung
         rad.push(q.even ? (base * .5 * bulge + 1.6 + root * q.fat * mass.size) * grow : ((base * 1.06 * (1 - .93 * u ** .8) * bulge + .9) * mix(1, q.thin ?? 1, Math.min(1, near / 70)) + root * q.fat * mass.size) * grow);
+        if (!q.even) rad[i] = Math.min(rad[i], (.8 * mass.half(q.root ?? 0) + .12 * near) * (1 + .1 * Math.sin(near * .11 + q.seed))); // pangkalnya tidak pernah lebih gemuk dari badan tempatnya tumbuh
     }
     const z = i => 9 + 12 * Math.exp(-i / last * long / 45);
     for (let i = 0; i < last; i++) tube(p[i].x, p[i].y, z(i) - rad[i], rad[i] * .86, p[i + 1].x, p[i + 1].y, z(i + 1) - rad[i + 1], rad[i + 1] * (q.even && i === last - 1 ? .35 : .86), .22, 0);
