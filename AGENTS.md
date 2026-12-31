@@ -1,6 +1,6 @@
 # Petunjuk untuk agen koding
 
-Kode jendela ada di `apps/gnome`, tubuh di `gnome-extension/preview`, dan penyambungnya ke desktop di `gnome-extension/symbiote@venoslime`. Semuanya GJS tanpa tahap build. Tubuh Veno tidak punya wajah.
+Kode jendela ada di `apps/gnome`, tubuh di `gnome-extension/preview`, dan penyambungnya ke desktop di `gnome-extension/symbiote@venoslime`. Semuanya GJS tanpa tahap build. Tubuh Veno tidak punya wajah, kecuali selama berbicara: kepalanya keluar dari badan (`preview/head.js`, `talk.js`, `lips.js`), sejauh ini baru di pratinjau.
 
 ## Memeriksa
 
@@ -10,6 +10,7 @@ Jalankan hanya tes yang terkait dengan berkas yang diubah: `gjs -m <berkas>`. Ja
 |---|---|
 | `preview/tint.js`, warna, `style.css`, teks | `apps/gnome/tests/test.js` |
 | gerak di `preview/` | `gnome-extension/tests/` `physics`, `pull`, `path`, `bond`, `visit`, `play` |
+| kepala dan mulut saat berbicara | `gnome-extension/tests/talk.js` |
 | alat dan izin di `agent/` | `apps/gnome/tests/` `gate`, `loop`, `agent` |
 | proyek dan riwayat | `apps/gnome/tests/proyek.js` |
 

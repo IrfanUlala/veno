@@ -1,9 +1,15 @@
 // Jendela pratinjau: gjs -m gnome-extension/preview/preview.js
 import Gdk from 'gi://Gdk?version=4.0';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 import GObject from 'gi://GObject';
+import Gst from 'gi://Gst?version=1.0';
 import Gtk from 'gi://Gtk?version=4.0';
+import {Head} from './head.js';
+import {listen} from './lips.js';
+import {Talk} from './talk.js';
+import {voiceOf, quiet as quietVoice} from './voice.js';
 import {parseCommand} from '../veno@venoslime/commands.js';
 import {Symbiote} from './symbiote.js';
 import {Mass} from './mass.js';
@@ -17,7 +23,8 @@ import {Visit} from './visit.js';
 import {TINT, tint} from './tint.js';
 
 const W = 1010, HT = 590, SIDE = 290;
-const veno = new Symbiote(620, 160), reach = new Reach(), mass = new Mass(veno), watcher = new Watcher();
+const veno = new Symbiote(620, 160), reach = new Reach(), mass = new Mass(veno), watcher = new Watcher(), talk = new Talk(), head = new Head(talk);
+Gst.init(null);
 const test = ARGV[0] === '--uji' ? ARGV[1] : null; // memencet semua tombolnya sendiri dan menyimpan gambarnya ke folder ini
 const rect = (x, y, width, height) => new Graphene.Rect().init(x, y, width, height);
 const point = (x, y) => new Graphene.Point().init(x, y);
@@ -42,7 +49,7 @@ const area = w => ({x: w.x + w.ox, y: w.y + w.oy, width: w.width, height: w.heig
 const closeAt = w => [w.x + w.ox + w.width - 20, w.y + w.oy + 17];
 const buttonAt = (w, b) => [w.x + w.ox + b[1] + 48, w.y + w.oy + b[2] + 17];
 const find = q => windows.findLast(w => !w.closing && (!q || w.name.toLowerCase().includes(q)));
-const upload = o => { const px = tint(o.px, color0) ?? o.px; return Gdk.MemoryTexture.new(o.width, o.height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new GLib.Bytes(new Uint8Array(px.buffer, px.byteOffset, o.width * o.height * 4)), o.width * 4); };
+const upload = o => { const px = tint(o.px, color0, o.keep) ?? o.px; return Gdk.MemoryTexture.new(o.width, o.height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new GLib.Bytes(new Uint8Array(px.buffer, px.byteOffset, o.width * o.height * 4)), o.width * 4); };
 
 const Stage = GObject.registerClass(class Stage extends Gtk.Widget {
     _text(s, text, x, y, c) {
@@ -97,7 +104,7 @@ app.connect('activate', () => {
     field.put(entry, 0, 0); air.put(bubble, 0, 0);
     const layers = new Gtk.Overlay({child: stage, overflow: Gtk.Overflow.HIDDEN});
     for (const w of [field, new Skin({can_target: false}), air]) layers.add_overlay(w);
-    const order = new Gtk.Entry({placeholder_text: 'Beri perintah: tekan simpan · fokus terminal · tutup catatan · buka catatan · tidur', margin_start: 10, margin_end: 10, margin_top: 8});
+    const order = new Gtk.Entry({placeholder_text: 'Beri perintah: tekan simpan · fokus terminal · tutup catatan · buka catatan · katakan halo · tidur', margin_start: 10, margin_end: 10, margin_top: 8});
     const info = new Gtk.Label({margin_top: 6, margin_bottom: 8, wrap: true});
     const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
     for (const w of [layers, order, info]) box.append(w);
@@ -153,6 +160,7 @@ app.connect('activate', () => {
         reach.seize(live, () => { yank(w, 260); reach.strike(...closeAt(w), () => { w.closing = true; }); }, 1);
     };
     const run = text => {
+        const words = text.trim().match(/^(?:katakan|ucapkan) (.+)$/is); if (words) { speech(words[1], 'id'); return true; }
         const m = text.trim().toLowerCase().match(/^(?:tekan|klik|pencet) (.+)$/);
         if (m) {
             for (const w of windows.toReversed()) {
@@ -206,6 +214,33 @@ app.connect('activate', () => {
     const walk = (...points) => { free(); const {width: w, height: h} = room(); route = points.map(([x, y]) => [x * w, y * h]); };
     const visit = (kind, wall = false) => { free(); veno.act = new Visit({...veno.world, kinds: [kind]}, veno.spine[2], null, Math.random, null, wall); };
     const FULL = [[0, () => { const w = find('veno'); if (w) raise(w); phase('pikir'); }], [6, () => { phase('cari'); bring('peramban'); }], [10, () => phase('baca')], [15, () => phase('pikir')], [19, () => phase('perintah')], [23, () => phase('tulis')], [27, () => phase('jawab')], [31, () => bring('veno')], [33.5, () => halt()]];
+    // Berbicara: suaranya disiapkan dulu, kepalanya keluar, lalu suara dan mulutnya jalan bersama. Letak yang terdengar ditanyakan ke pemutarnya.
+    let player = null, making = null, spot0 = null;
+    const silence = () => { making?.cancel(); making = null; player?.set_state(Gst.State.NULL); player = null; };
+    const speech = async (text, lang) => {
+        silence(); talk.stop(); task = null; if (watcher.on) halt();
+        const cancel = making = new Gio.Cancellable();
+        say('Menyiapkan suara…'); mute = Infinity;
+        let voice = null;
+        try { voice = await voiceOf(text, lang, cancel); } catch (e) { if (cancel.is_cancelled()) return; making = null; say(`Suaranya gagal: ${e.message}`); return; }
+        if (making !== cancel) return;
+        making = null; bubble.visible = false; mute = 0;
+        const play = player = Gst.ElementFactory.make('playbin', null), {width: w, height: h} = room(); let over = false;
+        play.uri = Gio.File.new_for_path(voice.path).get_uri(); play.set_state(Gst.State.PAUSED);
+        free(); spot0 = [w * .5, h * .74]; veno.feed(...spot0); // berlari ke tengah; kepalanya baru keluar setelah ada ruang di atas badannya
+        for (let i = 0; i < 40 && Math.hypot(veno.spine[2].x - spot0[0], veno.spine[2].y - spot0[1]) > 70; i++) { await new Promise(ok => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => { ok(); return GLib.SOURCE_REMOVE; })); if (player !== play) return; }
+        veno.food = null;
+        talk.start(listen(voice.pcm, voice.rate), {
+            begin: () => play.set_state(Gst.State.PLAYING),
+            clock: () => {
+                if (over || player !== play) return null;
+                const bus = play.get_bus(); if (bus.pop_filtered(Gst.MessageType.EOS | Gst.MessageType.ERROR)) { over = true; return null; }
+                const [ok, at] = play.query_position(Gst.Format.TIME); return ok ? at / 1e9 : 0;
+            },
+            end: () => { spot0 = null; if (player === play) silence(); veno.left = 30; veno.next = .5; }});
+    };
+    group('Berbicara', [['🗣 Berbicara', () => speech('Kita adalah Veno. Dengarkan baik-baik. Semua pekerjaanmu sudah kita periksa, dan ada satu kesalahan besar di sana. Tenang saja. Kita bisa memperbaikinya sekarang juga. Mau kita mulai?', 'id')],
+        ['Bahasa Inggris', () => speech('We are Veno. Listen closely. We have checked all of your work, and there is one big mistake in there. Relax. We can fix it right now. Shall we begin?', 'en')], ['Berhenti bicara', () => { silence(); if (talk.on) talk.stop(); else spot0 = null; }]]);
     group('Bekerja', [['▶ Tugas lengkap', () => { task = {from: veno.t, left: [...FULL]}; }], ['Berpikir', () => { task = null; phase('pikir'); }], ...[['Membaca', 'baca'], ['Mencari', 'cari'], ['Menulis', 'tulis'], ['Perintah', 'perintah'], ['Menjawab', 'jawab'], ['Meringkas', 'ringkas'], ['Minta izin', 'izin']].map(([n, k]) => [n, () => { task = null; phase(k); if (k === 'izin') say(watcher.ask()); }]),
         ['Buka peramban', () => bring('peramban')], ['Kembali ke Veno', () => bring('veno')], ['Selesai', () => halt()], ['Gagal', () => halt(false)]]);
     group('Berjalan', [['Lewati jendela', () => walk([.1, .92], [.3, .5], [.6, .55], [.8, .4], [.9, .85])], ['Susuri tepi layar', () => walk([.5, .97], [.97, .9], [.97, .1], [.5, .03], [.03, .1], [.03, .9])], ['Ikuti mouse', () => { free(); follow = true; }], ['Bebas', () => { free(); veno.next = .3; }], ['Ke sarang', () => { route = null; follow = false; veno.goHome(); }], ['Telan sarang', () => veno.eat()]]);
@@ -219,6 +254,7 @@ app.connect('activate', () => {
     side.append(new Gtk.Label({xalign: 0, wrap: true, css_classes: ['caption'], label: ['Seret badannya: ia meronta dan berpegangan. Lepas sambil mengayun: terlempar.', 'Putar mouse mengelilinginya: ia mengajak main dan mengejar.', 'Gerakkan mouse cepat ke arahnya: kaget. Terlalu sering: merajuk.', 'Diamkan mouse di atasnya: malu. Diamkan di dekatnya: dicolek.', 'Gulir di atas badannya: kegelian.', 'Klik kanan: beri makan.', 'Klik jendela: jendelanya maju, dan ia menyusul.', 'Ctrl+klik: tentakelnya menyambar titik itu.', 'Ctrl+seret di sarangnya: merobek.', 'Ketik di jendela Catatan: tentakelnya ikut mengetik, lalu menutupi.'].map(t => `• ${t}`).join('\n')}));
     const goal = veno._goal.bind(veno);
     veno._goal = world => {
+        if (spot0 && !veno.food) return spot0;
         if (follow && pointer[0] > -900 && !veno.food) return pointer;
         if (route?.length && !veno.food) { const h = veno.trail?.[0] ?? veno.spine[0]; if (Math.hypot(route[0][0] - h.x, route[0][1] - h.y) < 48) route.shift(); if (route.length) return route[0]; route = null; }
         return goal(world);
@@ -289,6 +325,7 @@ app.connect('activate', () => {
         entry.visible = !!note && note.size >= 1;
         if (entry.visible) field.move(entry, note.x + note.ox + 24, note.y + note.oy + 230);
         while (task?.left.length && veno.t - task.from >= task.left[0][0]) { const now = task; now.left.shift()[1](); if (task === null && now.left.length) task = now; }
+        if (spot0) { const c = veno.spine[2], here = Math.hypot(c.x - spot0[0], c.y - spot0[1]) < 60; veno.pause = here ? 9 : 0; veno.walk = veno.next = 9; veno.left = Math.max(veno.left, 9); } // berbicara di tengah layar
         if (follow || route) { veno.pause = 0; veno.walk = 9; veno.next = 9; veno.left = Math.max(veno.left, 9); }
         veno.watching = watcher.on;
         if (watcher.on) { const text = watcher.step(.04); if (text) say(text); if (!veno.sleeping && !veno.grab && !veno.food && !veno.bond.busy) { veno.attend(); veno.mood.feel(watcher.mood, .3); } }
@@ -296,10 +333,11 @@ app.connect('activate', () => {
         veno.step(.04, {pointer: follow ? [-999, -999] : pointer, rects: windows.toReversed().map(w => ({id: w.id, ...area(w)})), bounds: {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}});
         reach.step(.04, veno);
         mass.step(.04, reach.drawn);
-        const calm = (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
-        const core = veno.spine[2], still = !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && !veno.lively && Math.hypot(core.vx, core.vy) < 6;
+        talk.step(.04, mass, room());
+        const calm = !talk.on && (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
+        const core = veno.spine[2], still = !talk.on && !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && !veno.lively && Math.hypot(core.vx, core.vy) < 6;
         if (frame % (calm ? 3 : still ? 2 : 1) === 0) { // mendekam atau tidur: digambar sepertiga waktu; berhenti sejenak: separuh
-        spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT});
+        spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}, head);
         texture = upload(spot);
         }
         const nest = veno.ruin ?? veno.nest, stage70 = nest ? Math.floor(nest.grow * 70 + nest.eaten * 90) : -1, stir = !!nest?.busy;
@@ -322,7 +360,7 @@ app.connect('activate', () => {
         stage.queue_draw(); skin.queue_draw();
         return GLib.SOURCE_CONTINUE;
     });
-    win.connect('close-request', () => { GLib.source_remove(tick); return false; });
+    win.connect('close-request', () => { GLib.source_remove(tick); silence(); quietVoice(); return false; });
     win.present();
     if (test) { // satu tombol tiap saat, dengan potret jendelanya
         let i = 0;

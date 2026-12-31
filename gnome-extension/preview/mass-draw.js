@@ -3,14 +3,14 @@
 import {NEST, LAIR} from './nest.js';
 import {NODES, press, vineAt} from './reach.js';
 
-let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0), whole = new Uint32Array(0);
+let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0), whole = new Uint32Array(0), keep = new Uint8Array(0); // keep: bagian yang punya warna sendiri, seperti gigi dan mata
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Arah cahaya dari kiri atas, dan arah pantulannya ke mata.
 const LX = -.46, LY = -.62, LZ = .635, HX = -.255, HY = -.343, HZ = .904;
 
 function begin(x, y, w, h) {
     X0 = x; Y0 = y; W = w; H = h;
-    if (depth.length < w * h) { depth = new Float32Array(w * h); out = new Uint8ClampedArray(w * h * 4); whole = new Uint32Array(out.buffer); }
+    if (depth.length < w * h) { depth = new Float32Array(w * h); out = new Uint8ClampedArray(w * h * 4); whole = new Uint32Array(out.buffer); keep = new Uint8Array(w * h); }
     depth.fill(-1e3, 0, w * h); whole.fill(0, 0, w * h);
 }
 
@@ -252,8 +252,8 @@ function body(mass) {
     }
 }
 
-// Menggambar tubuh beserta semua tentakelnya. Hasil: {x, y, width, height, px}, dibatasi di dalam `view`.
-export function draw(mass, reach, view) {
+// Menggambar tubuh beserta semua tentakelnya. Hasil: {x, y, width, height, px, keep}, dibatasi di dalam `view`. head: kepala yang sedang berbicara (head.js).
+export function draw(mass, reach, view, head = null) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const add = (x, y, m) => { x0 = Math.min(x0, x - m); y0 = Math.min(y0, y - m); x1 = Math.max(x1, x + m); y1 = Math.max(y1, y + m); };
     const extras = new Map();
@@ -261,12 +261,14 @@ export function draw(mass, reach, view) {
     for (const p of mass.veno.spine) add(p.x, p.y, 54);
     for (const c of mass.clumps) add(c.x, c.y, 16);
     for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.2 * q.open + (q.tips ? 40 : 14)); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
+    const speaks = !!head?.on; if (speaks) head.bounds(add);
     x0 = Math.floor(clamp(x0, view.x, view.x + view.width - 1)); y0 = Math.floor(clamp(y0, view.y, view.y + view.height - 1));
     x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
     begin(x0, y0, x1 - x0, y1 - y0);
     body(mass);
     for (const q of reach.arms) { trunk(q, mass, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
-    return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4)};
+    if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep, tube, vine}); }
+    return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4), keep: speaks ? keep : null};
 }
 
 // Sarang dianyam dari serat yang sama. Hanya digambar saat tumbuh; setelah jadi teksturnya dipakai ulang.
