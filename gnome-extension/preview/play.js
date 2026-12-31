@@ -2,7 +2,8 @@
 // Hanya letak widgetnya yang diketahui, bukan isinya. Semuanya gambar: tidak ada tombol yang benar-benar ditekan dan tidak ada token yang dipakai.
 import {Visit} from './visit.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const OFF = 50;    // jarak badan dari widget yang dimainkannya
+const NEAR = 50;   // jarak badan dari widget yang dimainkannya
+const AWAY = 66;   // dari kartu izin lebih jauh lagi, supaya tidak tertutup
 const JUMP = 260;  // jendelanya meloncat sejauh ini: permainannya bubar
 const CLEAR = 46;  // sejauh ini badannya dari tombol, supaya tetap bisa ditekan
 // Permainan, dan widget yang cocok untuk masing-masing.
@@ -36,7 +37,7 @@ export class Play {
         if (this.phase === 'datang') {
             if (this.age > 14) this.over = true;
             if (d < 26) { this.phase = 'main'; this.age = 0; this._start(veno); }
-            return [...this.spot, clamp(d * .7, 80, 200)];
+            return [...this.spot, this.kind === 'tunjuk' ? clamp(d * .9, 120, 260) : clamp(d * .7, 80, 200)];
         }
         if ((this.left -= dt) <= 0) this.over = true;
         if (this.kind === 'ketuk' && this.left > .8 && (this.beat -= dt) <= 0) { // tiga ketukan, jeda, lalu lagi
@@ -50,8 +51,8 @@ export class Play {
             return [clamp(to, Math.min(lo, hi), Math.max(lo, hi)), this.spot[1] + 7 * Math.sin(this.age * 3), 105];
         }
         // Di tempat pun badannya tidak membeku: ia berputar kecil di sekitar tempatnya berdiri.
-        const a = this.age * 1.1 * this.dir;
-        return [this.spot[0] + 24 * Math.cos(a), this.spot[1] + 10 * Math.sin(a), 38];
+        const a = this.age * 1.1 * this.dir, wide = this.kind === 'tunjuk' ? 10 : 24; // kartu izinnya harus tetap terbaca
+        return [this.spot[0] + wide * Math.cos(a), this.spot[1] + 10 * Math.sin(a), 38];
     }
 
     // Titik di widgetnya, u dan w dari 0 sampai 1. Selalu menurut letaknya sekarang.
@@ -71,7 +72,7 @@ export class Play {
 // flat: hanya di atas atau di bawahnya.
 // Tempat berdiri di sisi widgetnya: di dalam jendela, jauh dari penunjuk, dan tidak menutupi tombol. null bila tidak ada.
 export function stand(host, p, {bounds: b, pointer}, core, rand, flat = false) {
-    const r = host.rect, x0 = Math.max(r.x, b.x) + 34, x1 = Math.min(r.x + r.width, b.x + b.width) - 34, y0 = Math.max(r.y, b.y) + 34, y1 = Math.min(r.y + r.height, b.y + b.height) - 34;
+    const r = host.rect, OFF = p === host.places.kartu ? AWAY : NEAR, x0 = Math.max(r.x, b.x) + 34, x1 = Math.min(r.x + r.width, b.x + b.width) - 34, y0 = Math.max(r.y, b.y) + 34, y1 = Math.min(r.y + r.height, b.y + b.height) - 34;
     let best = null, least = 1500;
     for (let i = 0; i < 32; i++) {
         const side = flat ? i % 2 * 2 : i % 4, u = .08 + .84 * rand(), x = side === 1 ? p.x + p.width + OFF : side === 3 ? p.x - OFF : p.x + p.width * u, y = side === 0 ? p.y - OFF : side === 2 ? p.y + p.height + OFF : p.y + p.height * u;
@@ -83,13 +84,20 @@ export function stand(host, p, {bounds: b, pointer}, core, rand, flat = false) {
     return best;
 }
 
+// Ada kartu yang menunggu jawaban: yang lain ditinggalkan, ia segera ke sana dan menunjuknya. host: jendela Veno saat ini. Hasil: ada kartunya atau tidak.
+export function urge(host, veno) {
+    if (!host?.places.kartu || veno.quiet || veno.work > veno.t) return false;
+    if (veno.act && veno.act.kind !== 'tunjuk') veno.act.over = true;
+    if (!veno.act) { veno.next = Math.min(veno.next, .1); veno.pause = Math.min(veno.pause, .1); }
+    return true;
+}
 // Kegiatan berikutnya di jendela Veno: bermain dengan widgetnya, atau menempel dan memanjat di tepinya.
 export function next(host, stage, veno, world, rand) {
     const h = host();
     if (!h || veno.work > veno.t) return null;
     const core = veno.spine[2], play = (kind, name) => { const at = h.places[name] && stand(h, h.places[name], world, core, rand, kind === 'lari'); return at ? new Play(host, kind, name, at, rand) : null; };
     if (!veno.quiet) {
-        if (h.places.kartu && rand() < .8) { const p = play('tunjuk', 'kartu'); if (p) return p; }
+        if (h.places.kartu) { const p = play('tunjuk', 'kartu'); if (p) return p; }
         if (rand() < .72) {
             const all = Object.keys(GAMES).filter(k => k !== veno.lastAct).flatMap(k => LIKES[stage]?.includes(k) ? [k, k, k] : [k]);
             for (let i = 0; i < 5; i++) { const kind = all[Math.floor(rand() * all.length)], names = GAMES[kind], p = play(kind, names[Math.floor(rand() * names.length)]); if (p) return p; }

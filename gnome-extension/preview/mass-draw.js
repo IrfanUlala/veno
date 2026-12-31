@@ -81,7 +81,7 @@ function trunk(q, mass, t) {
         rad.push((base * (q.even ? .5 : (1 - u) ** .62) * bulge + 1.6 + 13 * q.fat * mass.size * Math.exp(-u * long / 30)) * grow);
     }
     const z = i => 9 + 12 * Math.exp(-i / last * long / 45);
-    for (let i = 0; i < last; i++) tube(p[i].x, p[i].y, z(i) - rad[i], rad[i] * .86, p[i + 1].x, p[i + 1].y, z(i + 1) - rad[i + 1], rad[i + 1] * .86, .22, 0);
+    for (let i = 0; i < last; i++) tube(p[i].x, p[i].y, z(i) - rad[i], rad[i] * .86, p[i + 1].x, p[i + 1].y, z(i + 1) - rad[i + 1], rad[i + 1] * (q.even && i === last - 1 ? .35 : .86), .22, 0);
     const bx = -ny[0], by = nx[0], tip = p[last];
     for (const s of q.strands) {
         let lx = 0, ly = 0, lz = 0, lr = 0, lg = 0, has = false, along = 0;
@@ -150,10 +150,10 @@ function flood(pts) {
 }
 
 // Isi benda yang sedang diperagakan: bidang gelapnya, lalu tulisan dan bagian-bagiannya.
-function decor({on, z, fill, ink}, f) {
-    const k = on * clamp(f * 1.6 - .6, 0, 1);
+function decor({on, z, fill, ink, thin = 1}, f) { // thin: selagi berganti bentuk, bidang gelapnya menghilang sebentar
+    const k = Math.min(on > 0 ? 1 : 0, clamp(f * 1.6 - .6, 0, 1));
     if (k <= 0) return;
-    if (k > .3) for (const p of fill) flood(p);
+    if (on > .75 && thin > .8) for (const p of fill) flood(p);
     for (const {p, r, r1 = r, lit = 1, z: high = 10} of ink) for (let i = 0, n = Math.max(1, p.length - 1); i < n; i++) {
         const a = p[i], b = p[Math.min(p.length - 1, i + 1)], w = u => Math.max(.7, (r + (r1 - r) * u) * k * Math.max(z, .6)), g = lit > 1.4 ? .18 : .5 * glint(i * 9 + r * 40, r * 7) + .1;
         tube(a[0], a[1], high, w(i / n), b[0], b[1], high, w((i + 1) / n), lit, g);

@@ -21,11 +21,13 @@ export function tint(px, name, keep = null) {
     const m = TINT[name];
     if (!m) return px;
     const [[a, b, c], [d, e, f], [g, h, i]] = m, [u, v, w] = LIFT[name] ?? [0, 0, 0];
-    for (let n = 0; n < px.length; n += 4) {
+    for (let n = 0, end = px.length; n < end; n += 4) {
         const al = px[n + 3];
         if (!al) continue;
-        const r = px[n], s = px[n + 1], t = px[n + 2], own = keep ? keep[n >> 2] / 255 : 0, o = 1 - own;
-        px[n] = Math.min(al, al * u + r * a + s * d + t * g) * o + r * own; px[n + 1] = Math.min(al, al * v + r * b + s * e + t * h) * o + s * own; px[n + 2] = Math.min(al, al * w + r * c + s * f + t * i) * o + t * own;
+        const own = keep ? keep[n >> 2] : 0;
+        if (own === 255) continue; // gigi dan mata tetap warnanya sendiri
+        const r = px[n], s = px[n + 1], t = px[n + 2], k = own / 255, o = 1 - k;
+        px[n] = Math.min(al, al * u + r * a + s * d + t * g) * o + r * k; px[n + 1] = Math.min(al, al * v + r * b + s * e + t * h) * o + s * k; px[n + 2] = Math.min(al, al * w + r * c + s * f + t * i) * o + t * k;
     }
     return px;
 }

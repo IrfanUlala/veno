@@ -71,8 +71,8 @@ export const Tank = GObject.registerClass({
         const w = this._watcher, lang = this._settings.get_string('language');
         w.lang = lang === 'ikut' ? 'id' : lang; w.voice = this._settings.get_string('voice');
         if (on) { w.start(); return; }
-        const last = w.stop(ok);
-        this.feel(ok ? 'gembira' : 'sedih', 3);
+        const secs = w.t, last = w.stop(ok);
+        if (!this._veno.sleeping) this._veno.mood.remember(ok, secs);
         this._speak(last);
     }
     get watched() { return this._watcher.on; }

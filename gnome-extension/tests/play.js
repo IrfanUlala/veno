@@ -3,7 +3,7 @@ import {Symbiote} from '../preview/symbiote.js';
 import {Mass} from '../preview/mass.js';
 import {Reach} from '../preview/reach.js';
 import {Watcher} from '../preview/watcher.js';
-import {Play, next} from '../preview/play.js';
+import {Play, urge, next} from '../preview/play.js';
 const DT = .04, bounds = {x: 0, y: 32, width: 1366, height: 736};
 let seed = 5, count = 0;
 const rand = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
@@ -25,7 +25,7 @@ function scene(home) {
             k.far = !!h && (c.x < h.rect.x - 60 || c.x > h.rect.x + h.rect.width + 60 || c.y < h.rect.y - 60 || c.y > h.rect.y + h.rect.height + 60);
             if (!h && v.act?.home) v.act.over = true;
             v.step(DT, {pointer: w.pointer, rects: h ? [{id: h.id, ...h.rect}] : [], bounds}); r.step(DT, v); m.step(DT, r.drawn);
-            k.step(DT); if (k.showing) k.act(v, bounds, DT); if (k.on) v.attend();
+            k.card = !!h && k.on && urge(h, v); k.step(DT); if (k.showing) k.act(v, bounds, DT); if (k.on) v.attend();
             if (k.prop) w.props.add(k.prop.name);
             if (v.act !== last) { last = v.act; if (last) w.kinds[last.kind] = (w.kinds[last.kind] ?? 0) + 1; }
             if (!v.spine.every(p => Number.isFinite(p.x + p.y) && p.x >= 15 && p.x <= 1351 && p.y >= 47 && p.y <= 753)) throw new Error('keluar layar atau NaN');
@@ -69,7 +69,7 @@ const free = w => !(w.v.act instanceof Play);
     const h = JSON.parse(JSON.stringify(homes.biasa)); h.places.kartu = {x: 510, y: 470, width: 640, height: 110}; h.places.pesan = h.places.kartu;
     const w = scene(h); w.k.stage = 'izin'; let over = 0, all = 0; const q = h.places.kartu;
     w.go(120, () => { const a = w.v.act; if (!(a instanceof Play && a.attached)) return; all++; if (w.v.x > q.x - 20 && w.v.x < q.x + q.width + 20 && w.v.y > q.y - 20 && w.v.y < q.y + q.height + 20) over++; });
-    ok(w.kinds.tunjuk > 1, 'kartu izinnya tidak ditunjuk'); ok(over < all * .05, `menutupi kartu izinnya: ${over}/${all}`);
+    ok(w.kinds.tunjuk > 1, 'kartu izinnya tidak ditunjuk'); { const s = scene(homes.biasa); s.k.stage = 'tulis'; s.go(20); s.home = h; s.k.stage = 'izin'; let first = null; s.go(12, t => { if (s.v.act?.kind === 'tunjuk' && s.v.act.attached) first ??= t; }); ok(first !== null && first < 9, `lama sekali baru menunjuk kartunya: ${first}`); } ok(over < all * .05, `menutupi kartu izinnya: ${over}/${all}`);
 }
 { const w = scene(homes.biasa); w.k.stage = 'baca'; w.go(20); w.k.stop(true); w.go(2); ok(w.props.has('selesai'), 'tanpa tanda selesai'); w.go(10); ok(free(w) && !w.r.arms.some(q => q.tag === 'main' || q.tag === 'benda'), 'masih bermain sesudah selesai'); }
 print(`Bermain di jendela: ${count} lulus`);

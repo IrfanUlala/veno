@@ -10,7 +10,7 @@ import {Reach} from './reach.js';
 import {draw, drawNest} from './mass-draw.js';
 import {tint} from './tint.js';
 import {Watcher} from './watcher.js';
-import {next} from './play.js';
+import {next, urge} from './play.js';
 
 const FRAME = .04;
 const dir = `${GLib.get_user_runtime_dir()}/veno-symbiote-${GLib.uuid_string_random()}`;
@@ -73,7 +73,7 @@ const DO = {
         else if (!reach.line || reach.t - reach.lastKey >= 1.2) reach.typed({x: area.x + area.width / 2 - 60, y: area.y + area.height * .8, w: 60, h: 16});
     },
     // Agent sedang bekerja: Veno keluar dari sarangnya dan menirukan pekerjaannya.
-    watch: (on, ok = true) => { if (on) { watcher.start(); return; } const last = watcher.stop(ok); if (last) veno.mood.feel(ok ? 'bangga' : 'sedih', 3.5); says = last ?? says; },
+    watch: (on, ok = true) => { if (on) { watcher.start(); return; } const secs = watcher.t, was = watcher.on, last = watcher.stop(ok); if (was && secs > 6) veno.mood.remember(ok, secs); says = last ?? says; },
     stage: name => { watcher.stage = name; },
     asked: () => { says = watcher.ask(); veno.mood.feel('penasaran', 3); },
     // Ctrl ditekan di layar: merobek bila di atas sarang, selain itu tentakel menyambar titik itu.
@@ -101,6 +101,7 @@ function watch(dt) {
     if (!host && veno.act?.home) veno.act.over = true;
     veno.plan = host ? world => next(() => home, watcher.stage, veno, world, Math.random) : null;
     watcher.far = !!host && Math.hypot(Math.max(host.rect.x - c.x, 0, c.x - host.rect.x - host.rect.width), Math.max(host.rect.y - c.y, 0, c.y - host.rect.y - host.rect.height)) > 60;
+    watcher.card = !!host && urge(host, veno);
     if (watcher.showing && !battery) watcher.act(veno, bounds, dt);
     if (!watcher.on || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
     if (!battery) veno.attend();
@@ -153,7 +154,7 @@ function step(q) {
         reply.nest = [slot, at.left, at.top];
     }
     grown = key; stirred = stir;
-    if (veno.t > power) { power = veno.t + 10; battery = onBattery(); }
+    if (veno.t > power) { power = veno.t + 10; battery = onBattery(); const now = new Date(); veno.mood.hour = now.getHours() + now.getMinutes() / 60; }
     Object.assign(reply, {
         at: [veno.x, veno.y], sleeping: veno.sleeping, mode: veno.mode, battery, prop: watcher.prop?.up ?? 0,
         calm: (veno.sleeping || veno.mode === 'nest' && !stir && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !tearing && !veno.lively,

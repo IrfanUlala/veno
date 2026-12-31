@@ -34,7 +34,7 @@ const make = (x = 683, y = 400) => {
 
 // Tiap tahap punya bendanya sendiri: terbentuk, tetap di layar, bertahan selama tahapnya, dan berhenti bersama tugasnya dengan ceklis atau silang.
 const inside = p => p.x > -2 && p.x < 1368 && p.y > 30 && p.y < 770, held = w => w.r.arms.filter(q => q.tag === 'benda' && q.phase === 'hold');
-for (const [n, stage] of ['pikir', 'baca', 'cari', 'tulis', 'perintah', 'jawab', 'ringkas', 'izin', 'entah'].entries()) for (const [x, y] of [[60, 80], [683, 400], [1300, 720]]) {
+for (const [n, stage] of ['pikir', 'baca', 'cari', 'tulis', 'perintah', 'jawab', 'ringkas', 'layar', 'izin', 'entah'].entries()) for (const [x, y] of [[60, 80], [683, 400], [1300, 720]]) {
     const w = make(x, y), k = new Watcher(rand), good = n % 2 === 0; let on = 0, all = 0, out = 0, drawn = 0, move = 0, from = null;
     k.start(); k.stage = stage; const each = () => { k.step(DT); w.v.watching = k.on; if (k.on) w.v.mood.feel(k.mood, 1); if (k.showing) k.act(w.v, bounds, DT); };
     w.go(3, each); from = [w.v.x, w.v.y];
@@ -44,6 +44,16 @@ for (const [n, stage] of ['pikir', 'baca', 'cari', 'tulis', 'perintah', 'jawab',
     ok(on > all * .9, `${stage} terputus-putus: ${on}/${all}`); ok(drawn > 5, `${stage} tidak tergambar`); ok(out < on * .15, `${stage} keluar layar: ${out}/${on}`); ok(move < 60, `${stage} sambil berjalan: ${move}`);
     k.stop(good); let sign = 0; const seen = new Set(); w.go(3, () => { each(); if (k.prop) seen.add(k.prop.name); sign += held(w).length ? 1 : 0; }); ok(sign > 30 && seen.has(good ? 'selesai' : 'gagal') && !seen.has(good ? 'gagal' : 'selesai'), `tanda akhir ${stage}: ${[...seen]} ${sign}`);
     w.go(3, each); ok(!k.showing && !w.r.arms.some(q => q.tag === 'benda'), `${stage} masih tertinggal`);
+}
+// Benda berganti dengan meleleh, tanpa kembali ke badan dulu dan tanpa melompat; yang gagal sebagian punya tandanya sendiri; dan ia berhenti mendengarkan saat diminta.
+{
+    const w = make(683, 500), k = new Watcher(rand), each = () => { k.step(DT); if (k.showing) k.act(w.v, bounds, DT); }; let gone = 0, jump = 0, old = null, mixed = 0;
+    k.start(); k.stage = 'baca'; w.go(4, each);
+    for (const s of ['tulis', 'layar', 'izin', 'cari']) { k.stage = s; w.go(3.2, () => { each(); const a = w.r.arms.find(q => q.tag === 'benda' && q.extra); if (!a || !held(w).length) { gone++; old = null; return; } const p = a.p[16]; if (old) jump = Math.max(jump, Math.hypot(p.x - old[0], p.y - old[1])); old = [p.x, p.y]; if (k.prop?.old) mixed++; }); ok(k.prop.name === s, `${s} tidak muncul: ${k.prop.name}`); }
+    ok(!gone && mixed > 30 && jump < 30, `pergantiannya terputus: ${gone} kosong, ${mixed} berganti, lompatan ${jump.toFixed(0)} px`);
+    const seen = new Set(), see = () => { each(); if (k.prop) seen.add(k.prop.name); };
+    k.stop('sebagian'); w.go(3, see); ok(seen.has('sebagian') && !seen.has('selesai'), `tanda sebagian: ${[...seen]}`); w.go(4, each); ok(!k.showing, 'tandanya tertinggal');
+    k.listen(true, .8); w.go(8, see); ok(k.prop?.name === 'dengar' && held(w).length, 'telinganya tidak bertahan'); k.listen(false); w.go(4, each); ok(!k.showing && !w.r.arms.some(q => q.tag === 'benda'), 'telinganya tertinggal');
 }
 // Semua benda sah di setiap saat, di atas maupun di bawah badan, dalam keempat bahasa.
 for (const [name, f] of Object.entries(PROPS)) for (const dn of [1, -1]) for (const lang of Object.keys(LANGS)) for (let t = 0; t < 12; t += .13) {
@@ -77,6 +87,16 @@ for (const [name, f] of Object.entries(PROPS)) for (const dn of [1, -1]) for (co
     w.go(8, () => w.v.type(400, 300)); ok(w.v.gait.throws === 0, 'melempar belalai saat pengguna mengetik');
 }
 
+// Ingatan: gagal berkali-kali membuatnya lesu dan lambat, tugas besar lama dibanggakan, keduanya terlupakan; larut malam ia melambat; dan ia meregang saat disambut.
+{
+    const tally = f => { const w = make(), n = {}; f(w.v.mood); w.go(40, () => { w.v.next = 9; w.v.left = 60; n[w.v.mood.name] = (n[w.v.mood.name] ?? 0) + 1; }); return [w, n, k => k.reduce((a, q) => a + (n[q] ?? 0), 0) / 1000]; };
+    const [low, a, share] = tally(m => { for (let i = 0; i < 3; i++) m.remember(false); }); ok(share(['lesu', 'sedih', 'bosan', 'capek', 'menguap', 'ngantuk']) > .9 && low.v.mood.pace < .8, `sesudah tiga kali gagal: ${JSON.stringify(a)}`);
+    const [, b, proud] = tally(m => m.remember(true, 300)); ok(proud(['bangga']) > .3 && !b.lesu, `sesudah tugas besar: ${JSON.stringify(b)}`);
+    const [, c, small] = tally(m => m.remember(true, 10)); ok(small(['bangga']) < proud(['bangga']), `sesudah tugas kecil: ${JSON.stringify(c)}`);
+    low.v.mood.remember(true); ok(low.v.mood.luck > 0 && low.v.mood.fails === 0, 'keberhasilan tidak menghiburnya'); low.v.mood.luck = -1; for (let i = 0; i < 12000; i++) low.v.mood.step(DT, low.v, false); ok(low.v.mood.luck === 0, 'tidak pernah lupa');
+    const m = make().v.mood, late = h => { m.hour = h; return m.late; }; ok(late(12) === 0 && late(20) === 0 && late(0) === 1 && late(3) === 1 && late(7) === 0 && late(22.5) > .3 && late(22.5) < .7, 'jam malamnya salah'); m.hour = 1; ok(m.pace < .75, 'larut malam tetap cepat');
+    const g = make(); g.v.bond.greet(g.v, 'kembali'); g.go(.5); ok(g.v.mood.name === 'meregang', 'tidak meregang saat disambut'); g.go(2.5); ok(g.v.mood.name === 'gembira', `sesudah meregang: ${g.v.mood.name}`);
+}
 // Suasana hati: semuanya bisa digambar, dan bentuknya berbeda dari yang netral.
 for (const name of Object.keys(BODY)) {
     const w = make(); w.go(1.6, () => { w.v.pause = 9; w.v.mood.feel(name, 1); });

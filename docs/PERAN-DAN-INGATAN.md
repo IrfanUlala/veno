@@ -785,3 +785,15 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 - **Yang tidak bisa dibedakan:** suara orang lain di ruangan yang sama. Karena itu yang menghapus, mengirim, memakai internet, atau menyangkut rahasia tidak pernah bisa disetujui lewat suara.
 - **Dua bahasa:** bahasa ucapan pendek sering salah dikenali ("Iya, boleh" menjadi "Yeah, I'm gonna"), jadi ucapan di bawah 5 detik ditulis dalam keduanya. Penolakan di salah satunya menang.
 - **Ubah dan buat ulang:** pesan itu dan semua sesudahnya diganti. Bila ada pesan sesudahnya atau berkas yang berubah, ditanyakan dulu, dan berkasnya bisa ikut dikembalikan (`giliran` di pesan dan di `jejak`). Bila tidak ada jawaban baru, percakapan lamanya kembali. Gambar tidak pernah disimpan di riwayat, jadi sesudah obrolannya dibuka ulang gambarnya harus dilampirkan lagi.
+
+## 47. Gerak, kepala, bentuk, dan perilaku seperti symbiote (2026-12-31, branch `tampilan-kepala-veno`)
+
+Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop menunggu penilaiannya.
+
+- **Jalan** (`symbiote.js`, `gait.js`, `mass.js`, `touch.js`): denyutnya hampir hilang (laju ±104% menjadi ±24%, panjang ±17% menjadi ±3%, tebal ±8% menjadi ±3%). Makin cepat badannya makin panjang dan tipis, ia meraba dulu sebelum berangkat, menipis untuk lewat celah antarjendela, dan meninggalkan bekas basah yang hilang dalam sekitar satu detik.
+- **Kepala** (`head.js`, `talk.js`): wajah seperti topeng tanpa tengkorak bulat, leher tebal yang tertinggal oleh gerak kepalanya, mulut lebar bergigi ramping. Muncul pelan pertama kali (2,5 detik), singkat untuk jawaban berikutnya. Sesudah bicara mulutnya menutup, ia mendengarkan 4 detik, lalu terserap.
+- **Bentuk** (`watcher.js`, `props.js`): isinya mengalir dari garis luarnya, meleleh langsung menjadi bentuk berikutnya, berayun menyusul, dan terserap ke badan. Bentuk baru: `dengar`, `layar`, `sebagian`.
+- **Perilaku** (`mood.js`): `remember(ok, detik)` menyimpan kejadian; gagal tiga kali membuatnya lesu dan lambat sekitar tiga menit, tugas lebih dari satu menit yang beres dibanggakan lama. `hour` diisi pemakainya; mulai pukul 21.30 ia melambat. Saat disambut ia meregang dulu.
+- **Kartu izin** (`urge` di `play.js`): begitu kartunya ada, kegiatan lain ditinggalkan dan ia menunjuk kartunya dari jarak yang tidak menutupi tulisannya.
+- **Pratinjau**: penghitung geraknya dulu merebut giliran GTK, jadi saat berbicara sebagian gambar tidak pernah tampil. Sekarang tiap gambar tampil dan geraknya mengikuti waktu sebenarnya. Saat berbicara satu gambar sekitar 45 ms (22 per detik), selain itu sekitar 10 ms.
+- **Belum disambungkan:** desktop belum mengirim suara orang ke bentuk mendengarkan, belum punya hasil `sebagian`, dan kepalanya belum dipasang di `body/main.js`.

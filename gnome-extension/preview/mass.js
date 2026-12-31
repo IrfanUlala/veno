@@ -126,7 +126,7 @@ export class Mass {
         const tail = Math.max(0, c.s - 2.2) / 2.6; // arah terhadap hadapan tubuh
         c.a = front ? c.w * 1.7 + (rand() - .5) * .5 : Math.sign(c.w) * (.75 + .5 * rand() + 1.2 * tail + .75 * flow * (.4 + tail)); // yang belakang terseret mengikuti arah jalannya
         c.len = (26 + 38 * rand() ** 1.6) * (this.veno.curl > .5 ? Math.max(.7, this.spread) : this.spread) * (v > 12 ? .88 * (1 - (this.veno.lean * c.w > 0 ? .55 : .25) * this.veno.lean * Math.sign(c.w)) : 1) * // di tikungan: sisi dalam pendek jadi tumpuan, sisi luar menjulur menahan
-             (1 - .15 * this.veno.curl) * (1 + .3 * (this.veno.brace ?? 0));
+             (1 - .15 * this.veno.curl) * (1 + .3 * Math.max(this.veno.brace ?? 0, this.veno.load?.[1] > this.veno.t ? this.veno.load[0] * .8 : 0));
         // Meraba dulu: beberapa rumpun depan menjulur jauh ke arah tujuannya dan menempel, baru badannya menyusul.
         const probe = this.veno.gait.feel(this.veno); c.probe = false;
         if (!loose0(this.veno) && probe > 0 && rand() < probe * (v > 12 ? .5 : .4)) {
@@ -241,7 +241,7 @@ export class Mass {
             } else if (c.state === 'tempel') { // ujungnya diam di permukaan
                 c.grow += (1 - c.grow) * ease(8); c.lift *= .6; c.live -= dt * (v > 12 ? .4 : 1) * (veno.sleeping ? .15 : 1);
                 const under = veno.curl > .8 && Math.hypot(c.x - this.cx, c.y - this.cy) < Math.hypot(rx - this.cx, ry - this.cy) + 8; // tertindih tubuh yang meringkuk
-                if (over || under || d > (v > 12 ? (c.sticky && c.s > 2 ? Math.min(90, c.len * 1.9 + 20) : c.len * 1.45 + 14 - 16 * Math.max(0, this.veno.lean * Math.sign(c.w))) : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
+                if (over || under || d > (v > 12 ? (c.sticky && c.s > 2 ? Math.min(90, c.len * 1.9 + 20) : Math.min(c.probe ? 108 : Infinity, c.len * 1.45 + 14 - 16 * Math.max(0, this.veno.lean * Math.sign(c.w)))) : c.len * 1.75 + 14) || // saat berjalan ia dilepas sebelum meregang: yang menarik hanya tentakel depan
                     c.len > (c.probe ? 96 : 78 * now.spread) || c.live < 0 || rand() < dt * now.restless * .5) { c.state = 'serap'; c.u = 0; c.time = c.sticky && d > 60 ? .13 : clamp(42 / (v + 70), .16, .6) * (.8 + .5 * rand()); c.ox = d; if (v > 14 && (c.sticky || rand() < .35)) this._stain(c, rx, ry); }
             } else { // terserap: ditarik masuk, makin lama makin cepat
                 c.u = Math.min(1, c.u + dt / c.time);

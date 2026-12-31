@@ -23,7 +23,7 @@ export function along(pts) {
 // Garis tertutup dibagi dua tentakel: keduanya mulai dari titik terdekat ke badan dan bertemu di seberangnya.
 function halves(loop, dn) {
     let k = 0, best = Infinity;
-    loop.forEach(([x, y], i) => { const d = Math.hypot(x, y - dn * 300); if (d < best) { best = d; k = i; } });
+    loop.forEach(([x, y], i) => { const d = Math.hypot(x, y - dn * 300) - x * .05; /* condong ke satu sisi, supaya pangkalnya tidak berpindah-pindah saat bendanya digoyang */ if (d < best) { best = d; k = i; } });
     const ring = [...loop.slice(k), ...loop.slice(0, k), loop[k]], at = along(ring), n = 24, over = Math.min(.04, 5 / at.long);
     const go = s => Array.from({length: n + 1}, (_, i) => { const u = (.5 + over) * i / n; return at(s > 0 ? u : 1 - u); });
     return [{p: go(1)}, {p: go(-1)}];
@@ -109,6 +109,22 @@ export const PROPS = {
     izin: (t, dn) => { // 🔒 terkunci: sesekali digoyang, menunggu dibukakan
         const k = t % 2.4, sh = k < .5 ? 3.2 * Math.sin(k * 38) * (1 - k / .5) : 0, body = box(-29 + sh, -6, 29 + sh, 36, 7), bow = [[-29 + sh, 14], [-26 + sh, -4], [-19, -7], ...arc(0, -18, 19, 19, Math.PI, TAU, 10), [19, -7], [19, 2]];
         return {w: 32, h: 38, arms: [{p: halves(body, dn).flatMap((a, i) => i ? a.p.toReversed() : a.p)}, {p: bow, fat: .62}], fill: [body], ink: [{p: arc(sh, 10, 3.4, 3.4, 0, TAU, 7), r: 3, lit: 2.5, z: 14}, {p: [[sh, 13], [sh, 25]], r: 2.4, r1: 3.6, lit: 2.5, z: 14}]};
+    },
+    dengar: (t, dn, {level = 0}) => { // telinga: seratnya bergetar mengikuti suara yang datang
+        const buzz = (i, k = 1) => (.6 + 5 * level) * k * Math.sin(t * 27 - i * 1.1), shape = [[2, 38], [-9, 31], [-13, 19], [-17, 6], [-24, -8], [-24, -24], [-14, -37], [3, -41], [19, -36], [28, -22], [27, -5], [19, 9], [14, 22], [11, 33]], loop = shape.map(([x, y], i) => [x + buzz(i) * .35, y]);
+        const wave = [0, 1, 2].map(i => { const k = (t * .9 + i / 3) % 1, r = 50 - 34 * k; return {p: arc(-26, -4, r, r * 1.05, Math.PI * .8, Math.PI * 1.2, 7).map(([x, y], j) => [x + buzz(j + i, .5), y]), r: 1.2 + (1.4 + 2.2 * level) * Math.sin(Math.PI * k), lit: 2.4, z: 14}; });
+        return {w: 78, h: 42, gap: 50, sweep: -.25, arms: halves(loop, dn), fill: [loop], ink: [{p: [[-14, -8], [-14, -22], [-5, -31], [8, -30], [17, -20], [16, -7], [8, 3], [5, 14]].map(([x, y], i) => [x + buzz(i, .8), y]), r: 3, r1: 1.6, lit: 1.7, z: 14},
+            {p: [[-9, 12], [-2, 6], [2, -4], [0, -14], [-6, -17]].map(([x, y], i) => [x + buzz(i + 3), y]), r: 2.4, r1: 1.2, lit: 2, z: 15}, ...wave]};
+    },
+    layar: (t, dn) => { // layar dengan kursor yang bergerak ke sebuah tombol lalu mengekliknya
+        const T = 2.8, k = t % T, spots = [[-30, -14], [26, 6], [-12, 16], [30, -16]], n = Math.floor(t / T), a = spots[n % 4], b = spots[(n + 1) % 4], go = soft(k / 1.3), hit = clamp((k - 1.6) / .5, 0, 1), press = k > 1.45 && k < 1.75 ? 3 : 0;
+        const x = a[0] + (b[0] - a[0]) * go + 9 * Math.sin(Math.PI * go) * (n % 2 ? 1 : -1), y = a[1] + (b[1] - a[1]) * go - 7 * Math.sin(Math.PI * go) + press, screen = box(-56, -32, 56, 28, 6), cursor = [[0, 0], [0, 17], [4.5, 13], [8, 20], [11, 18.5], [7.6, 11.8], [13, 11.6], [0, 0]].map(([p, q]) => [x + p, y + q]);
+        const ink = [{p: [[-49, -23], [49, -23]], r: 1.2, lit: 1.6, z: 10}, ...[0, 1, 2].map(i => ({p: [[-48 + i * 7, -28], [-47.6 + i * 7, -28]], r: 1.7, lit: 2.4, z: 11})), {p: [[0, 29], [0, 38]], r: 4, z: 9}, {p: [[-18, 39], [18, 39]], r: 3, z: 10}, {p: box(b[0] - 13, b[1] - 5, b[0] + 13, b[1] + 6, 3), r: 1.1 + (hit > 0 && hit < 1 ? 1.2 : 0), lit: 1.8, z: 10}];
+        return {w: 62, h: 42, gap: 44, sweep: x / 60, arms: halves(screen, dn), fill: [screen], ink: [...ink, {p: cursor, r: 2, lit: 2.7, z: 20}, ...spark(x, y, hit, 8, 15)]};
+    },
+    sebagian: t => { // ceklis yang belum utuh: goresan panjangnya berusaha sampai, lalu turun lagi
+        const k = .6 + .05 * Math.sin(t * 2.2) + .1 * Math.max(0, Math.sin(t * 2.2 - .6)) ** 6, at = u => [-12 + 54 * u, 28 - 64 * u];
+        return {w: 46, h: 36, arms: [{p: [[-12, 28], [-24, 14], [-40, -2]], fat: 1}, {p: [[-12, 28], at(k * .5), at(k)], fat: 1}], fill: [], ink: [.8, .92, 1.04].map((u, i) => { const c = at(u); return {p: [c, [c[0] + .4, c[1] - .4]], r: 2.4 - .4 * i + .5 * Math.sin(t * 3 - i), lit: 1.8, z: 12}; })};
     },
     selesai: t => { // ✓
         const k = 1 + .16 * Math.exp(-Math.max(0, t - .7) * 5) * Math.sin(Math.max(0, t - .7) * 16);

@@ -27,7 +27,8 @@ export class Bond {
     // Menyapa dengan ucapan dan suasana hati saja, tanpa menghentikan jalannya. what: kabar yang diucapkan.
     greet(v, what, mood = 'gembira') {
         if (!this.on || v.sleeping || v.grab || v.food || v.rage > 0) return;
-        v.mood.feel(mood, 2.8); v.news = what;
+        if (what === 'kembali' || what === 'pagi') v.mood.chain('meregang', 2.2, mood, 2.8); else v.mood.feel(mood, 2.8); // meregang dulu, seperti baru bangun
+        v.news = what;
     }
 
     step(dt, v, world, speed) {

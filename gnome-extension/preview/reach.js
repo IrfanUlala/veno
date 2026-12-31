@@ -143,6 +143,7 @@ export class Reach {
 
     _arm(q, dt, veno) {
         if ((q.delay -= dt) > 0) return;
+        q.tune?.(q);
         const c = veno.spine[q.root] ?? veno.spine[2], to = q.at(), b = veno.world?.bounds;
         // Sasaran yang jauh di luar layar membuat belalainya melar jadi batang lurus yang kaku.
         const goal = b ? [Math.max(b.x - EDGE, Math.min(b.x + b.width + EDGE, to[0])), Math.max(b.y - EDGE, Math.min(b.y + b.height + EDGE, to[1]))] : to;

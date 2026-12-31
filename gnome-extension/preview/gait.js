@@ -5,7 +5,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const FAR = 330;           // lebih jauh dari ini ia boleh menarik diri dengan belalai
 const ANCHOR = [190, 270]; // jarak lemparan belalainya
 // Suasana hati terbaca dari langkahnya.
-const PACE = {capek: .7, ngantuk: .6, bosan: .75, sedih: .55, merajuk: .8, waspada: .8, senang: 1.15, gembira: 1.3, bangga: .9, penasaran: 1.1, garang: 1.15};
+const PACE = {lesu: .62, capek: .7, ngantuk: .6, bosan: .75, sedih: .55, merajuk: .8, waspada: .8, senang: 1.15, gembira: 1.3, bangga: .9, penasaran: 1.1, garang: 1.15};
 
 export class Gait {
     constructor(rand = Math.random) {
@@ -86,7 +86,7 @@ export class Gait {
         }
         // Jalannya melengkung: menyamping saat masih jauh, lurus menjelang sampai.
         const bow = hurry ? 0 : this.arc * clamp((d - 90) / 260, 0, 1), c = Math.cos(bow), s = Math.sin(bow), dx = goal[0] - lead.x, dy = goal[1] - lead.y;
-        const push = hurry ? 1 : (1 + .1 * wave + .25 * kick) * (PACE[v.mood.name] ?? 1);
+        const push = hurry ? 1 : (1 + .1 * wave + .25 * kick) * (PACE[v.mood.name] ?? 1) * v.mood.pace;
         return [lead.x + dx * c - dy * s, lead.y + dx * s + dy * c, top * push];
     }
 
