@@ -33,12 +33,13 @@ const make = (x = 683, y = 400) => {
 };
 
 // Tiap tahap punya bendanya sendiri: terbentuk, tetap di layar, bertahan selama tahapnya, dan berhenti bersama tugasnya dengan ceklis atau silang.
+// Pangkal yang masih di dalam badannya sendiri tidak dihitung: badan yang menempel di tepi boleh sedikit terpotong.
 const inside = p => p.x > -2 && p.x < 1368 && p.y > 30 && p.y < 770, held = w => w.r.arms.filter(q => q.tag === 'benda' && q.phase === 'hold');
 for (const [n, stage] of ['pikir', 'baca', 'cari', 'tulis', 'perintah', 'jawab', 'ringkas', 'layar', 'izin', 'entah'].entries()) for (const [x, y] of [[60, 80], [683, 400], [1300, 720]]) {
     const w = make(x, y), k = new Watcher(rand), good = n % 2 === 0; let on = 0, all = 0, out = 0, drawn = 0, move = 0, from = null;
     k.start(); k.stage = stage; const each = () => { k.step(DT); w.v.watching = k.on; if (k.on) w.v.mood.feel(k.mood, 1); if (k.showing) k.act(w.v, bounds, DT); };
     w.go(3, each); from = [w.v.x, w.v.y];
-    w.go(9, () => { each(); all++; const a = held(w); if (!a.length) return; on++; for (const q of a) for (const p of q.p) if (!inside(p)) out++; if (all % 25 === 0) { const e = a.find(q => q.extra).extra(); if (e.on === 1 && draw(w.m, w.r, bounds).width > 60) drawn++; } });
+    w.go(9, () => { each(); all++; const a = held(w); if (!a.length) return; on++; for (const q of a) for (const p of q.p) if (!inside(p) && Math.hypot(p.x - w.v.x, p.y - w.v.y) > 45) out++; if (all % 25 === 0) { const e = a.find(q => q.extra).extra(); if (e.on === 1 && draw(w.m, w.r, bounds).width > 60) drawn++; } });
     move = Math.hypot(w.v.x - from[0], w.v.y - from[1]);
     if (stage === 'entah') { ok(!on, 'tahap yang tidak dikenal diperagakan'); continue; }
     ok(on > all * .9, `${stage} terputus-putus: ${on}/${all}`); ok(drawn > 5, `${stage} tidak tergambar`); ok(out < on * .15, `${stage} keluar layar: ${out}/${on}`); ok(move < 60, `${stage} sambil berjalan: ${move}`);

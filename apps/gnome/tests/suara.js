@@ -5,6 +5,8 @@ import Soup from 'gi://Soup?version=3.0';
 import {exit} from 'system';
 import {hush, player, speak, voiceId} from '../agent/voice.js';
 import * as pocket from '../agent/pocket.js';
+import {lend, mouth} from '../agent/mulut.js';
+import {fine} from '../../../gnome-extension/preview/lips.js';
 import {sleep} from '../agent/run.js';
 
 let n = 0, code = 1;
@@ -30,6 +32,18 @@ async function main() {
     status = 401; const bad = await speak('Halo', 'id', cloud); await sleep(200); ok(bad?.status === 401 && !bad.message.includes('k1') && read(spoke).includes('Halo'), `kunci ditolak: suara lokal, ${bad?.message}`);
     status = 200; GLib.unlink(spoke); got = null; await speak('Lokal', 'id', {pocket: {dir: '/tidak/ada'}}); await sleep(200); ok(!got && read(spoke).includes('Lokal'), 'tanpa suara terpasang tidak ada yang dikirim'); GLib.unlink(spoke);
     const t0 = GLib.get_monotonic_time(), long = speak('Panjang', 'id', {...cloud, argv: ['sh', '-c', 'cat > /dev/null; exec sleep 20']}); await sleep(400); hush(); ok(await long === null && GLib.get_monotonic_time() - t0 < 3e6 && !read(spoke), 'dihentikan di tengah: diam, bukan pindah ke suara lokal');
+    // Kepala di desktop: tiap potong suara menunggu kepalanya siap, letaknya dikabarkan, dan bisa dihentikan. Tanpa bunyi: pemutarnya fakesink.
+    const body = {alive: true, log: [], ready: true, async speak(t) { this.log.push(fine(t) ? 'ucap' : 'rusak'); await sleep(150); this.log.push('siap'); return this.ready; }, heard(at) { this.log.push(at); }, quiet() { this.log.push('diam'); }};
+    ok(await mouth() === null, 'tanpa tubuh di desktop, suaranya dibunyikan seperti biasa'); lend(body, 'fakesink sync=true'); const utter = await mouth();
+    if (utter) {
+        const pcm = new Uint8Array(Int16Array.from({length: 22050 * 1.6}, (_, i) => 8000 * Math.sin(i * .2)).buffer), t1 = GLib.get_monotonic_time(); await utter(pcm, 22050, new Gio.Cancellable()); const took = (GLib.get_monotonic_time() - t1) / 1e6;
+        ok(body.log[0] === 'ucap' && body.log[1] === 'siap' && body.log.slice(2).length >= 1 && body.log.slice(2).every(a => a > 0 && a < 1.7) && took > 1.6 && took < 3, `kepalanya: ${body.log} ${took.toFixed(2)}`);
+        body.log = []; body.ready = false; await utter(pcm.slice(0, 22050), 22050, new Gio.Cancellable()); ok(body.log.join() === 'ucap,siap', 'kepalanya tidak terlihat: tetap dibunyikan, tanpa kabar letak'); body.ready = true;
+        body.log = []; const c = new Gio.Cancellable(), cut1 = utter(pcm, 22050, c).then(() => null, e => e); await sleep(500); c.cancel(); ok(await cut1 && body.log.at(-1) === 'diam', 'dihentikan di tengah: kepalanya ikut diam');
+        if (['ffmpeg', 'espeak-ng'].every(p => GLib.find_program_in_path(p))) { body.log = []; got = null; await speak('Halo', 'id', {pocket: {dir: '/tidak/ada'}}); ok(!got && body.log[0] === 'ucap' && !GLib.file_test(spoke, GLib.FileTest.EXISTS), 'suara eSpeak diucapkan kepalanya'); }
+        body.alive = false; ok(await mouth() === null, 'tubuhnya mati: kembali ke cara biasa');
+    }
+    lend(null);
     // Pocket TTS sungguhan, bila terpasang di komputer ini
     for (const lang of ['id', 'en']) if (pocket.ready(lang)) {
         const wav = {id: 'Halo. Semua tesnya lolos.', en: 'Hello. All the tests have passed.'}, more = {argv: cloud.argv, idle: 1}, t = GLib.get_monotonic_time();

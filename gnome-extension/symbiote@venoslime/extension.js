@@ -376,6 +376,14 @@ export default class SymbioteExtension extends Extension {
         try { t.run(); } catch (e) { logError(e, 'Veno'); t.fail?.('Aksinya gagal dijalankan.'); this._notify('Aksi gagal dijalankan.'); }
     }
 
+    // Satu potong suara: done(true) saat kepalanya sudah keluar dan suaranya boleh dibunyikan. Tidak terlihat atau terlalu lama: suaranya tetap dibunyikan, tanpa kepala.
+    speak(track, done) {
+        if (this._stopped || this._hidden || !this._state) return done(false, 'Tubuhnya tidak terlihat.');
+        const id = this._next++, late = () => { this._tasks.delete(id); this._do('quiet', true); done(false, 'Kepalanya terlambat keluar.'); return GLib.SOURCE_REMOVE; };
+        this._tasks.set(id, {run: () => done(true, ''), fail: text => done(false, text), timer: GLib.timeout_add(GLib.PRIORITY_DEFAULT, 14000, late)});
+        this._do('speak', id, track);
+    }
+
     // done(berhasil, keterangan) dipanggil sekali, saat aksinya benar-benar selesai atau batal.
     dispatch(c, done = () => {}) {
         if (this._stopped) return done(false, 'Veno sedang dihentikan.');

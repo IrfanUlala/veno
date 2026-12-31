@@ -19,7 +19,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), soft = x => { x = clamp(
 const evenly = (p, n) => { const at = along(p.length > 1 ? p : [p[0], p[0]]); return Array.from({length: n}, (_, i) => at(i / (n - 1))); };
 
 export class Watcher {
-    constructor(rand = Math.random) { Object.assign(this, {rand, lang: 'id', voice: 'kita', on: false, t: 0, next: 0, last: '', _stage: '', since: 0, wait: 0, owed: null, until: 0, clock: 0, prop: null, result: null, left: 0, hearing: false, level: 0, card: false, roams: false, far: false, playing: false, turn: 0}); }
+    constructor(rand = Math.random) { Object.assign(this, {rand, lang: 'id', voice: 'kita', on: false, t: 0, next: 0, last: '', _stage: '', since: 0, wait: 0, owed: null, until: 0, clock: 0, prop: null, result: null, left: 0, hearing: false, level: 0, card: false, still: false, roams: false, far: false, playing: false, turn: 0}); }
     get stage() { return this._stage; }
     // Alat yang selesai dalam sekejap tetap ditirukan sekali, sesudah tahapnya lewat.
     set stage(name) { if (name === this._stage) return; if (PROPS[name] && name !== 'pikir') { this.owed = name; this.until = this.t + OWED; } this._stage = name; this.since = this.t; }
@@ -27,6 +27,7 @@ export class Watcher {
     start() { if (this.on) return; this.on = true; this.result = null; this.t = 0; this.next = 2; this._stage = ''; this.since = 0; this.owed = null; this.playing = this.roams; this.turn = 1.5; }
     // Hasil: ucapan penutup; tugas singkat tidak perlu dikomentari.
     stop(ok = true) { const long = this.on && this.t > 6; if (this.on) { this.result = ok === 'sebagian' ? ok : ok ? 'selesai' : 'gagal'; this.left = LAST; } this.on = false; this._stage = ''; this.owed = null; return long && ok !== 'sebagian' ? this._pick(ok ? 'selesai' : 'gagal') : null; }
+    // still: tubuhnya sedang dipakai berbicara, jadi tidak ada yang diperagakan.
     // Mendengarkan orangnya: bentuk telinganya bertahan sampai dimatikan. level: kerasnya suara, 0 sampai 1.
     listen(on, level = 0) { this.hearing = on; this.level = clamp(level, 0, 1); }
     ask() { return this._pick('izin'); }
@@ -65,8 +66,8 @@ export class Watcher {
         if (this.prop && this.prop.seen < this.clock - .3) this.prop = null; // tentakelnya sudah masuk lagi
         const age = this.prop ? this.clock - this.prop.from : 0;
         if (this.owed && this.prop?.name === this.owed && age > STAY) this.owed = null;
-        const p = this.prop, want = this.hearing ? 'dengar' : this.playing ? null : this.on ? this.owed ?? (PROPS[this._stage] ? this._stage : null) : this.result;
-        if (p && p.name !== want && !p.over && (age > STAY || !this.on || this.playing || this.hearing)) {
+        const p = this.prop, want = this.still ? null : this.hearing ? 'dengar' : this.playing ? null : this.on ? this.owed ?? (PROPS[this._stage] ? this._stage : null) : this.result;
+        if (p && p.name !== want && !p.over && (age > STAY || !this.on || this.playing || this.hearing || this.still)) {
             if (want && p.ready && (!p.old || this.clock - p.from > MORPH)) this._turn(p, want, v, b); // langsung meleleh menjadi benda berikutnya
             else if (!want) { p.over = true; p.end = this.clock; }
         }
@@ -99,7 +100,7 @@ export class Watcher {
     }
     // Sebuah benda di layar. Bagian yang jauh dari badan menyusul terlambat, seperti benda yang punya bobot.
     _place(q, {name, from, big: z}, v, b) {
-        const c = v.spine[2], s = PROPS[name](this.clock - from, -q.up, this), w = s.w * z, x = clamp(c.x, b.x + w + 6, b.x + b.width - w - 6), y = c.y + q.up * ((s.gap ?? 54) + s.h) * z + 1.5 * Math.sin(this.clock * 1.6), far = Math.max(60, Math.abs(y - c.y) + s.h * z), [sx, sy] = q.sway;
+        const c = v.spine[2], s = PROPS[name](this.clock - from, -q.up, this), w = s.w * z, x = clamp(c.x, b.x + w + 6, b.x + b.width - w - 6), y = c.y + q.up * ((s.gap ?? 54) + s.h) * z + 1.5 * Math.sin(this.clock * 1.6), far = Math.max(60, Math.abs(y - c.y) + s.h * z), sx = clamp(q.sway[0], b.x + w + 4 - x, b.x + b.width - w - 4 - x), sy = q.sway[1]; // ayunannya tidak membawanya keluar layar
         const put = p => { const X = x + p[0] * z, Y = y + p[1] * z, k = clamp((Y - c.y) * q.up / far, 0, 1.2) ** 1.4; return [X + sx * k, Y + sy * k * .6]; };
         return {z, sweep: s.sweep, arms: s.arms.map(a => { const [rx, ry] = a.root ?? [0, 0]; return {...a, p: [[c.x + rx * z, c.y + ry * z], ...a.p.map(put)]}; }), fill: s.fill.map(p => p.map(put)), ink: s.ink.map(l => ({...l, p: l.p.map(put)}))};
     }

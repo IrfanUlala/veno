@@ -1,7 +1,7 @@
 """Telinga Veno: menunggu "hi Veno", lalu menuliskan perintahnya. Semuanya di komputer ini.
 
 Suaranya hanya ada di memori dan dibuang begitu selesai ditulis; tidak ada yang disimpan atau dikirim.
-Keluarannya satu baris JSON per kejadian: siap, bangun, teks, batal, salah. Masukannya satu per baris: "diam", "dengar",
+Keluarannya satu baris JSON per kejadian: siap, bangun, teks, batal, salah, dan keras (0 sampai 1, selama menunggu perintah). Masukannya satu per baris: "diam", "dengar",
 "lanjut 12" (dengarkan 12 detik tanpa sapaan), dan "tutup" (kembali menunggu sapaan).
 """
 import collections, json, os, re, subprocess, sys, threading, time
@@ -74,16 +74,27 @@ class Big:
 class Voice:
     """Ada orang bicara atau tidak, menurut kerasnya dibanding suara ruangan."""
 
-    def __init__(self): self.floor, self.last = .004, collections.deque(maxlen=6)
+    def __init__(self): self.floor, self.level, self.last = .004, 0, collections.deque(maxlen=6)
 
     def __call__(self, frame):
         loud = float(np.sqrt(np.mean(frame * frame)))
         self.floor = min(.03, loud if loud < self.floor else self.floor * 1.002 + 1e-7)
+        self.level = min(1, max(0, loud - self.floor) / .08) ** .5  # untuk gerak telinga Veno di layar
         self.last.append(loud > max(.006, self.floor * 3))
         return sum(self.last) >= 3
 
 
-def listen(frames, small, big, muted=lambda: False, asked=lambda: None):
+class Meter:
+    """Kerasnya suara, dikabarkan paling sering tujuh kali sedetik."""
+
+    def __init__(self): self.n, self.top = 0, 0
+
+    def __call__(self, level):
+        self.n, self.top = self.n + 1, max(self.top, level)
+        if self.n >= 5: say("keras", keras=round(self.top, 2)); self.n = self.top = 0
+
+
+def listen(frames, small, big, muted=lambda: False, asked=lambda: None, show=lambda level: None):
     voice, before, part = Voice(), collections.deque(maxlen=14), []
     quiet, mode, since, limit = 0, "tunggu", 0, WAIT  # tunggu: sapaan. lewat: bukan untuk Veno. perintah: sudah disapa
     step = FRAME / RATE
@@ -102,6 +113,7 @@ def listen(frames, small, big, muted=lambda: False, asked=lambda: None):
             part, quiet, since, limit, mode = [], 0, 0, secs, "perintah" if secs else "tunggu"
             if secs: threading.Thread(target=big.ready, daemon=True).start()
         on = voice(frame)
+        if mode in ("perintah", "sambung"): show(voice.level)
         if not part:
             before.append(frame)
             if mode == "perintah":
@@ -150,7 +162,7 @@ def main():
     mic = subprocess.Popen(["parec", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1", "--latency-msec=60", "--client-name=Veno"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     threading.Thread(target=orders, daemon=True).start()
     say("siap")
-    try: listen(chunks(mic.stdout.read), small, big, quiet.is_set, lambda: asks.popleft() if asks else None)
+    try: listen(chunks(mic.stdout.read), small, big, quiet.is_set, lambda: asks.popleft() if asks else None, Meter())
     finally: mic.terminate()
     say("salah", sebab="Mikrofonnya terputus atau tidak bisa dibuka."); return 1
 

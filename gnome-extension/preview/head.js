@@ -1,6 +1,6 @@
 // Kepala Veno saat berbicara: permukaan 3D yang diraster sendiri, lalu ditimpakan ke gambar badannya menurut kedalamannya.
 // Satuan bentuknya kira-kira setengah tinggi kepala: x ke kanan, y ke bawah, z ke arah penonton. Geraknya di talk.js.
-const PI = Math.PI, CORNER = 1.24, END = 1.34, SS = 2; // sudut bibir terhadap arah hadap; gambar kepala dua kali lebih rapat, lalu dirapatkan
+const PI = Math.PI, CORNER = 1.24, END = 1.14, SS = 2; // sudut bibir terhadap arah hadap; gambar kepala dua kali lebih rapat, lalu dirapatkan
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t;
 const smooth = x => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
 const LX = -.46, LY = -.62, LZ = .635, HX = -.255, HY = -.343, HZ = .904;
@@ -13,15 +13,15 @@ const curve = pts => y => {
     const m = j => { const l = p(j - 1), r = p(j + 1); return (r[1] - l[1]) / (r[0] - l[0]) * h; }, u2 = u * u, u3 = u2 * u;
     return (2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * m(i) + (-2 * u3 + 3 * u2) * b[1] + (u3 - u2) * m(i + 1);
 };
-// Yang padat hanya wajahnya, seperti topeng: dahi rendah, mulut lebar, lalu dagu yang meruncing menjadi bilah. Bagian belakangnya habis menjadi serat leher.
-const front = curve([[-1.1, -.42], [-1, -.12], [-.85, .24], [-.68, .52], [-.5, .7], [-.2, .83], [.05, .87], [.25, .91], [.45, .91], [.7, .85], [1, .68], [1.34, .5]]);
-const back = curve([[-1.1, 0], [-1.075, .27], [-1, .55], [-.8, .86], [-.5, 1.06], [-.2, 1.04], [.1, .86], [.5, .62], [1.05, .46], [1.34, .3]]);
-const wide = curve([[-1.1, .16], [-1, .36], [-.85, .5], [-.68, .6], [-.5, .67], [-.2, .735], [.05, .745], [.25, .72], [.45, .65], [.7, .47], [1, .2], [1.34, .02]]);
-// Mata: ujung dalamnya runcing di dekat hidung, melebar ke pelipis, sisi belakangnya bergerigi. Batas bawah dan atasnya menurut sudut.
-const LOW = [[.17, .1], [.24, .125], [.32, .115], [.4, .125], [.47, .07], [.56, .075], [.63, .0], [.72, .005], [.78, -.1], [.87, -.1], [.92, -.24], [1, -.26], [1.05, -.42], [1.14, -.66]];
-const TOP = [[.17, .1], [.3, -.06], [.5, -.22], [.7, -.37], [.9, -.51], [1.14, -.66]];
+// Satu massa licin: dahi rendah yang mengalir ke belakang, tulang pipi lebar, dan rahang berat yang tumpul. Bagian belakangnya menyatu dengan lehernya.
+const front = curve([[-1.1, -.02], [-1.04, .08], [-.88, .29], [-.68, .53], [-.5, .7], [-.2, .83], [.05, .87], [.25, .91], [.45, .92], [.7, .88], [1, .8], [1.14, .68]]);
+const back = curve([[-1.1, .02], [-1.075, .3], [-1, .58], [-.8, .9], [-.5, 1.08], [-.2, 1.06], [.1, .9], [.5, .7], [1, .52], [1.14, .36]]);
+const wide = curve([[-1.1, .03], [-1.05, .3], [-.95, .46], [-.68, .62], [-.5, .69], [-.2, .755], [.05, .765], [.25, .745], [.45, .715], [.7, .65], [1, .53], [1.14, .4]]);
+// Mata: sayatan sempit yang menukik ke hidung dan menyapu naik ke pelipis, sisi bawahnya bergerigi. Batas bawah dan atasnya menurut sudut.
+const LOW = [[.2, .07], [.28, .08], [.36, .045], [.44, .045], [.52, -.02], [.6, -.02], [.68, -.1], [.77, -.1], [.85, -.2], [.94, -.23], [1.02, -.36], [1.1, -.45], [1.22, -.72]];
+const TOP = [[.2, .07], [.34, -.07], [.54, -.2], [.74, -.33], [.96, -.49], [1.22, -.72]];
 const along = (t, x) => { let i = 0; while (i < t.length - 2 && x > t[i + 1][0]) i++; const [a, b] = [t[i], t[i + 1]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
-const EYE0 = .17, EYE1 = 1.14, FINE = 96, lowAt = Float32Array.from({length: FINE + 2}, (_, i) => along(LOW, EYE0 + (EYE1 - EYE0) * i / FINE)), topAt = Float32Array.from({length: FINE + 2}, (_, i) => along(TOP, EYE0 + (EYE1 - EYE0) * i / FINE));
+const EYE0 = .2, EYE1 = 1.22, FINE = 96, lowAt = Float32Array.from({length: FINE + 2}, (_, i) => along(LOW, EYE0 + (EYE1 - EYE0) * i / FINE)), topAt = Float32Array.from({length: FINE + 2}, (_, i) => along(TOP, EYE0 + (EYE1 - EYE0) * i / FINE));
 const hump = (x, m, w) => { const d = (x - m) / w; return d * d > 9 ? 0 : Math.exp(-d * d); };
 // Lekuk wajah di atas tengkoraknya: alis menaungi mata, moncong menonjol, tulang pipi, pelipis cekung, dan batang hidung.
 function relief(a, y) {
@@ -33,9 +33,8 @@ const skull = (a, y, k = 1) => { const c = Math.cos(a); k *= relief(a, y); retur
 const edgeOf = a => Math.min(1, Math.abs(a) / CORNER);
 const upper = a => .27 - .31 * edgeOf(a) ** 1.7; // naik ke pipi seperti seringai
 const lower = a => upper(a) + .4 * (1 - edgeOf(a) ** 2.2) + .015;
-const JOWL = 1.95, chin = a => .98 - .8 * Math.min(1, Math.abs(a) / JOWL) ** 1.3 + .34 * Math.exp(-((a / .15) ** 2)); // rahangnya miring ke engsel, ujung dagunya runcing
+const JOWL = 1.95, chin = a => .98 - .76 * Math.min(1, Math.abs(a) / JOWL) ** 1.9 + .05 * Math.exp(-((a / .5) ** 2)); // rahangnya miring ke engsel, dagunya lebar dan tumpul
 const HINGE = [.04, -.06]; // engsel rahang: y, z
-const rag = (u, v) => Math.max((-.83 + .16 * Math.min(1.4, Math.abs(u)) - v) / .16, (Math.abs(u) - 1.42 - .25 * smooth((v - .1) / .3)) / .28); // di atas nol: tepi topengnya, tempat kulitnya terurai
 
 // Semua permukaan dikumpulkan jadi satu kisi segitiga; bobot jaw menyatakan seberapa titik itu ikut rahang bawah, lip seberapa ikut bibir.
 const V = {x: [], y: [], z: [], nx: [], ny: [], nz: [], u: [], v: [], jaw: [], lip: []}, T = [], MAT = [];
@@ -56,7 +55,7 @@ const facing = (a, y) => { const p = skull(a + .02, y), q = skull(a - .02, y), u
 const near = (a, y, edge) => smooth(1 - Math.abs(y - edge) / .34) * smooth((CORNER + .25 - Math.abs(a)) / .5);
 // Atas: dari ubun-ubun ke bibir atas. Belakang: pipi, pelipis, dan tengkuk.
 grid(26, 34, SKIN, (r, c) => { const a = mix(-CORNER, CORNER, c), y = mix(-1.1, upper(a), r ** 1.25), [x, , z] = skull(a, y), lipped = 1 + .05 * smooth((r - .86) / .1) - .03 * smooth((r - .97) / .03); return [x * lipped, y, z * lipped, a, y]; }, {own: true, lip: (r, c) => { const a = mix(-CORNER, CORNER, c); return near(a, mix(-1.1, upper(a), r ** 1.25), upper(a)); }});
-for (const s of [-1, 1]) grid(16, 6, SKIN, (r, c) => { const a = s * mix(CORNER, 1.95, c), y = mix(-1.1, mix(-.025, .3, smooth(c / .7)), r ** 1.25), [x, , z] = skull(a, y); return [x, y, z, a, y]; }, {own: true});
+for (const s of [-1, 1]) grid(16, 11, SKIN, (r, c) => { const a = s * mix(CORNER, PI, c), y = mix(-1.1, mix(-.025, .42, smooth(c / .3)), r ** 1.25), [x, , z] = skull(a, y); return [x, y, z, a, y]; }, {own: true});
 // Rahang bawah, sampai melipat ke bawah dagu.
 const slope = c => JOWL * Math.sign(c * 2 - 1) * Math.abs(c * 2 - 1) ** 1.45; // lebih rapat di dagu
 grid(12, 36, SKIN, (r, c) => {
@@ -69,6 +68,8 @@ grid(9, 34, GUM, inside(upper, 1), {lip: r => 1 - r}); grid(9, 34, GUM, inside(l
 // Daging di bawah kulitnya, terbelah dua oleh mulutnya.
 grid(8, 20, FLESH, (r, c) => { const a = mix(-1.5, 1.5, c), y = mix(-.62, upper(a) + .02, r), [x, , z] = skull(a, y, .95 + .02 * Math.sin(a * 13 + y * 9)); return [x, y, z, a, y]; });
 grid(5, 20, FLESH, (r, c) => { const a = mix(-1.5, 1.5, c), y = mix(Math.min(lower(a), chin(a) - .1) - .02, chin(a) * .93, r), [x, , z] = skull(a, y, .95 + .02 * Math.sin(a * 11)); return [x, y, z, a, y]; }, {jaw: () => 1});
+// Tenggorokan: dinding gelap di belakang rongganya, supaya mulutnya tidak pernah tembus.
+grid(3, 4, GUM, (r, c) => [mix(-.4, .4, c), mix(.02, .6, r), .12 - .12 * Math.abs(c * 2 - 1), 0, 1], {jaw: r => r});
 // Selaput di sudut mulut, melar saat rahangnya membuka.
 for (const s of [-1, 1]) grid(8, 6, GUM, (r, c) => { const a = s * mix(.94, 1.38, c), top = upper(a) - .03, low = Math.max(top + .02, Math.min(lower(a), chin(a) - .03) + .04), [x, , z] = skull(a, mix(top, low, r), .93 - .05 * Math.sin(PI * r)); return [x, mix(top, low, r), z, a * 2.2, .16 + .3 * Math.sin(PI * r) + .2 * (1 - c)]; }, {jaw: r => r, lip: () => .6});
 // Lidahnya lebar di pangkal, meruncing, dan melengkung ke atas di ujung.
@@ -96,7 +97,6 @@ const COUNT = V.x.length, F = Object.fromEntries(Object.entries(V).map(([k, v]) 
 // Mulut yang menutup: kulit bibir atas mengalir turun dan bibir bawah naik sampai bertemu. SHUT: jauhnya tiap titik mengalir; LATE: tiap jalur mengalir dengan kelambatannya sendiri, seperti lendir.
 const SHUT = new Float32Array(COUNT), LATE = new Float32Array(COUNT);
 for (let i = 0; i < COUNT; i++) if (F.lip[i] && Math.abs(FU[i]) <= CORNER && KINDOF(i) === SKIN) { const a = FU[i], meet = mix(upper(a), lower(a), .8); SHUT[i] = (F.jaw[i] ? meet - lower(a) - .03 : meet - upper(a) + .03) * F.lip[i]; LATE[i] = .5 + .5 * Math.sin(a * 9 + 1.7 * Math.sin(a * 5 + 1)); }
-const RIM = new Uint8Array(TRI.length / 3); for (let n = 0; n < RIM.length; n++) if (KIND[n] === SKIN) for (let k = 0; k < 3; k++) if (rag(FU[TRI[n * 3 + k]], FV[TRI[n * 3 + k]]) > -.9) RIM[n] = 1; // segitiga yang tepinya terurai
 const [PX, PY, PZ, QX, QY, QZ] = Array.from({length: 6}, () => new Float32Array(COUNT));
 let W = 0, H = 0, depth = new Float32Array(0), who = new Int16Array(0), across = new Float32Array(0), down = new Float32Array(0);
 
@@ -140,16 +140,17 @@ function bake() {
         }
     };
     for (const s of [-1, 1]) {
-        for (let i = 0; i < 70; i++) stroke(s * (.95 + 1.5 * rand()), mix(-.85, .3, rand()), s * .9, -.12 + .3 * (rand() - .5), .02 + .035 * rand() ** 1.5, .025 + .035 * rand(), 70 + 140 * rand(), .5); // pipi dan pelipis, mengalir ke tengkuk
-        for (let i = 0; i < 40; i++) stroke(s * (.12 + 1.1 * rand()), -.62 - .3 * rand(), s * (.45 + .3 * rand()), -.5 * rand(), .018 + .03 * rand(), .014 + .022 * rand(), 60 + 100 * rand(), .5); // ubun-ubun
-        for (let i = 0; i < 34; i++) { const a = .1 + 1.2 * rand(); stroke(s * a, mix(lower(a), chin(a), .25 + .7 * rand()), s, -.62 * (.6 + .5 * rand()), .017 + .024 * rand(), .018 + .024 * rand(), 60 + 90 * rand(), .35); } // rahang
+        for (let i = 0; i < 70; i++) stroke(s * (.95 + 1.5 * rand()), mix(-.85, .3, rand()), s * .9, -.12 + .3 * (rand() - .5), .03 + .05 * rand() ** 1.5, .003 + .006 * rand(), 90 + 160 * rand(), .5); // pipi dan pelipis, mengalir ke tengkuk
+        for (let i = 0; i < 40; i++) stroke(s * (.12 + 1.1 * rand()), -.62 - .3 * rand(), s * (.45 + .3 * rand()), -.5 * rand(), .03 + .05 * rand(), .008 + .016 * rand(), 80 + 120 * rand(), .5); // ubun-ubun
+        for (let i = 0; i < 34; i++) { const a = .1 + 1.2 * rand(); stroke(s * a, mix(lower(a), chin(a), .25 + .7 * rand()), s, -.62 * (.6 + .5 * rand()), .024 + .034 * rand(), .005 + .009 * rand(), 60 + 90 * rand(), .35); } // rahang
         for (let i = 0; i < 9; i++) stroke(s * (.2 + .06 * i), .17 + .012 * i, s * .8, .06 - .05 * i, .014, .014, 70, .15); // kerut di atas bibir
     }
     for (let j = 0, o = 0; j < TV; j++) for (let i = 0; i < TU; i++, o++) {
         const u = i / KU - PI, v = j / KV + V0, a = Math.abs(u), m = free(u, v), wet = noise(u * 6 + 40, v * 9 + 40), fine = noise(u * 22 + 9, v * 26 + 80), drop = Math.max(0, noise(u * 11 + 3, v * 13 + 120) - .62);
-        hgt[o] += m * (.045 * wet + .004 * fine + .05 * drop) - .05 * hump(a, .085, .035) * hump(v, .045 + .25 * (a - .085), .028); // terakhir: lubang hidung
-        GROW[o] = rag(u, v) + 1.5 * (noise(u * 9 + 70, v * 7 + 11) - .5) + .5 * (noise(u * 26 + 7, v * 6 + 31) - .5) > 0 ? 9 : .12 + .5 * smooth(1.1 - a) * smooth((.5 - v) / .5) + .16 * (1 + Math.sin(u * 7 + Math.sin(v * 9) * 2) * Math.sin(v * 13 - u * 4)); // dari belakang ke wajah
+        hgt[o] += m * (1 - .6 * smooth((a - .9) / .4)) * (.028 * wet + .001 * fine + .024 * drop) - .05 * hump(a, .085, .035) * hump(v, .045 + .25 * (a - .085), .028); // terakhir: lubang hidung
+        GROW[o] = .12 + .5 * smooth(1.1 - a) * smooth((.5 - v) / .5) + .3 * noise(u * 3.2 + 20, v * 7 + 60) + .06 * noise(u * 12, v * 20 + 9); // dari belakang ke wajah, menjulur seperti lidah lendir
     }
+    sinew(rand);
     const row = Float32Array.from({length: 6 * TV}); for (let j = 0; j < TV; j++) { const v = Math.min(END, Math.max(-1.09, j / KV + V0)), e = .01, w = f => [f(v), (f(Math.min(END, v + e)) - f(Math.max(-1.1, v - e))) / (2 * e)]; row.set([...w(wide), ...w(front), ...w(back)], j * 6); }
     // Rincian yang lebih kecil dari satu piksel hanya menjadi bintik berkelip, jadi diratakan dulu.
     for (let n = 0; n < 2; n++) { const a = Float32Array.from(hgt); for (let o = 2 * TU; o < a.length - 2 * TU; o++) hgt[o] = (a[o] * 2 + a[o - 1] + a[o + 1] + a[o - 2] + a[o + 2] + a[o - TU] + a[o + TU] + a[o - 2 * TU] + a[o + 2 * TU]) / 10; }
@@ -163,9 +164,29 @@ function bake() {
     }
 }
 
+// Otot leher: serat panjang yang saling melilit di bawah kulitnya. Baris searah lehernya, kolom mengelilinginya; keduanya menyambung di ujungnya.
+const NU = 256, NS = 512, GRAIN = 1.4, [HA, HS, HP] = Array.from({length: 3}, () => new Float32Array(NU * NS)); // GRAIN: piksel tiap baris; HA, HS: lereng mengelilingi dan memanjang; HP: gelapnya sela
+function sinew(rand) {
+    const h = new Float32Array(NU * NS);
+    for (let i = 0; i < 64; i++) {
+        const big = i < 22, long = big ? 180 + 220 * rand() : 90 + 200 * rand(), w = big ? 13 + 13 * rand() : 4 + 6 * rand(), high = big ? 6 + 4 * rand() : 1.8 + 1.8 * rand(), a0 = big ? i / 22 * NU * 3 : NU * rand(), s0 = NS * rand(), lean = (rand() - .35) * .34, f = 2 + 2 * rand(), p = rand() * 9;
+        for (let j = 0; j < long; j++) { const u = j / long, k = Math.sin(PI * u) ** .55, a = a0 + lean * j + 7 * Math.sin(u * f * PI + p), row = (Math.floor(s0 + j) % NS) * NU, r = w * (.35 + .65 * k); for (let q = Math.ceil(a - r); q <= a + r; q++) { const o = row + (q % NU + NU) % NU, z = high * k * Math.sqrt(1 - ((q - a) / r) ** 2); if (z > h[o]) h[o] = z; } }
+    }
+    const at = (a, b) => h[(b + NS) % NS * NU + (a + NU) % NU], g = new Float32Array(NU * NS);
+    for (let b = 0, o = 0; b < NS; b++) for (let a = 0; a < NU; a++, o++) { let v = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) v += at(a + i, b + j); g[o] = v / 25; }
+    h.set(g);
+    for (let b = 0, o = 0; b < NS; b++) for (let a = 0; a < NU; a++, o++) { let v = 0; for (const i of [-14, -9, -5, 5, 9, 14]) v += at(a + i, b); HA[o] = (at(a + 1, b) - at(a - 1, b)) * NU / (4 * PI); HS[o] = (at(a, b + 1) - at(a, b - 1)) / (2 * GRAIN); HP[o] = clamp(1 + (h[o] - v / 6) * .3, .3, 1.12); }
+}
+
 let PALE = 0; // 1 untuk warna badan yang terang: kulitnya lebih cerah, dan mata serta mulutnya dibingkai hitam supaya tidak tenggelam
 let M = new Float32Array(9); // putaran kepala saat ini
 const RED = 176, GREEN = 202, BLUE = 232;
+// Kulit basah, dipakai kepala dan lehernya supaya keduanya satu bahan. Hasil: 0xBBGGRR. mask: bingkai hitam di sekitar mata dan bibir warna terang.
+function hide(nx, ny, nz, pit, ao, mask) {
+    const dif = nx * LX + ny * LY + nz * LZ, sky = .5 - .5 * ny, d = PALE ? ((dif > 0 ? dif * dif * .62 : 0) + .1 * sky) * pit * ao : ((dif > 0 ? dif * .52 : 0) + .1 * sky) * pit * ao + .015, s = Math.min(1, lit(ROOM, nx, ny) * (.35 + .65 * pit) * (.25 + .75 * ao));
+    if (mask) return Math.min(255, 12 + 28 * d + 230 * s) << 16 | Math.min(255, 9 + 23 * d + 220 * s) << 8 | Math.min(255, 9 + 22 * d + 215 * s);
+    return Math.min(255, 7 + 72 * d + BLUE * s) << 16 | Math.min(255, 4 + 36 * d + GREEN * s) << 8 | Math.min(255, 3.5 + 25 * d + RED * s);
+}
 // Warna satu titik. Kulitnya memakai perbandingan warna yang sama dengan serat badan, supaya warna pilihan pengguna juga berlaku di sini. ao: terbukanya terhadap cahaya.
 function shade(mat, nx, ny, nz, u, v, squint, ao) {
     let l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz + 1e-9); nx *= l; ny *= l; nz *= l;
@@ -188,9 +209,8 @@ function shade(mat, nx, ny, nz, u, v, squint, ao) {
         const dx = NX[o], dy = NY[o], dz = NZ[o];
         nx += M[0] * dx + M[1] * dy + M[2] * dz; ny += M[3] * dx + M[4] * dy + M[5] * dz; nz += M[6] * dx + M[7] * dy + M[8] * dz; if (nz < .02) nz = .02;
         l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= l; ny *= l; nz *= l;
-        const pit = PIT[o] * rim, dif = nx * LX + ny * LY + nz * LZ, d = PALE ? (dif > 0 ? dif * dif * .85 : 0) * pit * pit * ao : (dif > 0 ? dif * .4 : 0) * pit * ao + .025, s = Math.min(1, lit(ROOM, nx, ny) * pit * (.25 + .75 * ao)) * (mask ? 1 : 1 - .5 * PALE);
-        if (mask) return 0x1000000 | Math.min(255, 9 + 22 * d + 215 * s) | Math.min(255, 9 + 23 * d + 220 * s) << 8 | Math.min(255, 12 + 28 * d + 230 * s) << 16;
-        return (rim < 1 ? 0xfe000000 : 0xff000000) | Math.min(255, 7 + 72 * d + BLUE * s) << 16 | Math.min(255, 4 + 36 * d + GREEN * s) << 8 | Math.min(255, 3.5 + 25 * d + RED * s);
+        const c = hide(nx, ny, nz, PIT[o] * rim, ao, mask);
+        return (mask ? 0x1000000 : rim < 1 ? 0xfe000000 : 0xff000000) | c;
     }
     if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
     let r, g, b;
@@ -231,7 +251,7 @@ function render(talk, size, view, cover, maw) {
         const ax = PX[a], ay = PY[a], bx = PX[b], by = PY[b], qx = PX[c], qy = PY[c], area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
         if (area < .01 && (area > -.01 || mat === TOOTH || mat === SKIN && cover >= 1)) continue;
         const inv = 1 / area, x0 = Math.max(0, Math.ceil(Math.min(ax, bx, qx))), x1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, qx))), y0 = Math.max(0, Math.ceil(Math.min(ay, by, qy))), y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, qy)));
-        const du = (by - qy) * inv, dv = (qy - ay) * inv, za = PZ[a], zb = PZ[b], zc = PZ[c], dz = (za - zc) * du + (zb - zc) * dv, torn = mat === FLESH, veil = torn || mat === SKIN && (hollow || RIM[n] === 1), pass = hollow ? cover : 1;
+        const du = (by - qy) * inv, dv = (qy - ay) * inv, za = PZ[a], zb = PZ[b], zc = PZ[c], dz = (za - zc) * du + (zb - zc) * dv, torn = mat === FLESH, veil = torn || mat === SKIN && hollow, pass = hollow ? cover : 1;
         for (let j = y0; j <= y1; j++) {
             let u = ((bx - x0) * (qy - j) - (by - j) * (qx - x0)) * inv, v = ((qx - x0) * (ay - j) - (qy - j) * (ax - x0)) * inv, lo = 0, hi = x1 - x0;
             // Rentang baris ini yang di dalam segitiganya: u, v, dan w harus sama-sama tidak negatif.
@@ -289,21 +309,32 @@ function rope({W: w, H: h, X0, Y0, depth: deep, out, keep}, pts, seed, glow = .5
         far += len;
     }
 }
-// Inti berkasnya: gelap dan hampir seluruhnya tertutup serat, jadi cukup diisi per baris dengan satu bayangan melintang.
-function murk({W: w, H: h, X0, Y0, depth: deep, out, keep}, pts) {
-    for (let i = 1; i < pts.length; i++) {
-        const [ax, ay, az, ra] = pts[i - 1], [bx, by, bz, rb] = pts[i], dx = bx - ax, dy = by - ay, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(1.5, Math.min(ra, rb) * .16)));
-        for (let k = 0; k < n; k++) {
-            const t = k / n, x = ax + dx * t - X0, y = ay + dy * t - Y0, z = az + (bz - az) * t, q = ra + (rb - ra) * t, dim = .28 / q;
-            for (let j = Math.max(0, Math.ceil(y - q)); j <= Math.min(h - 1, Math.floor(y + q)); j++) {
-                const half = Math.sqrt(q * q - (j - y) * (j - y)), v = (y - j) * dim;
-                for (let c = Math.max(0, Math.ceil(x - half)), end = Math.min(w - 1, Math.floor(x + half)), m = j * w + c; c <= end; c++, m++) {
-                    if (z <= deep[m]) continue;
-                    const l = Math.max(.03, .16 + v + (x - c) * dim * .7), p = m * 4; out[p] = 4 + 20 * l; out[p + 1] = 5 + 30 * l; out[p + 2] = 9 + 62 * l; out[p + 3] = 255; deep[m] = z; keep[m] = 0;
-                }
-            }
+// Lehernya: satu selubung padat. Tiap baris lingkarannya dijalin ke baris berikutnya; di luar tepinya ada satu cincin tipis yang memudar, jadi pinggirnya halus.
+const RING = 20, COLS = RING + 3, VTX = new Float32Array(COLS * 80 * 9);
+function sleeve({W: w, H: h, X0, Y0, depth: deep, out, keep}, line, side, t) {
+    let s = 0; const rows = line.length;
+    for (let i = 0; i < rows; i++) {
+        const [x, y, z, r] = line[i], [sx, sy] = side[i], u = i / (rows - 1); if (i) s += Math.hypot(x - line[i - 1][0], y - line[i - 1][1]);
+        for (let c = 0; c < COLS; c++) {
+            const edge = c === 0 || c === COLS - 1, a = clamp((c - 1) / RING, 0, 1) * PI - PI / 2, twist = .9 * Math.sin(u * 3.2 + .6) + t * .02, big = r * (1 + .06 * Math.sin(2 * (a + twist) + u * 9) + .045 * Math.sin(3 * (a + twist) - u * 15 + 1)) + (edge ? 1 : 0), o = (i * COLS + c) * 9, cs = Math.sin(a);
+            VTX[o] = x + sx * cs * big - X0; VTX[o + 1] = y + sy * cs * big - Y0; VTX[o + 2] = z + Math.cos(a) * big * .86; VTX[o + 3] = a; VTX[o + 4] = a + twist; VTX[o + 5] = s; VTX[o + 6] = edge ? 0 : 1; VTX[o + 7] = i; VTX[o + 8] = big;
         }
     }
+    const tri = (a, b, c) => {
+        a *= 9; b *= 9; c *= 9; const ax = VTX[a], ay = VTX[a + 1], bx = VTX[b], by = VTX[b + 1], cx = VTX[c], cy = VTX[c + 1], area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (Math.abs(area) < 1e-3) return;
+        const inv = 1 / area, x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx))), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy))), y1 = Math.min(h - 1, Math.floor(Math.max(ay, by, cy)));
+        for (let j = y0; j <= y1; j++) for (let i = x0, m = j * w + x0; i <= x1; i++, m++) {
+            const p = ((bx - i) * (cy - j) - (by - j) * (cx - i)) * inv, q = ((cx - i) * (ay - j) - (cy - j) * (ax - i)) * inv, k = 1 - p - q; if (p < -1e-4 || q < -1e-4 || k < -1e-4) continue;
+            const z = VTX[a + 2] * p + VTX[b + 2] * q + VTX[c + 2] * k; if (z <= deep[m]) continue;
+            const th = VTX[a + 3] * p + VTX[b + 3] * q + VTX[c + 3] * k, turn = VTX[a + 4] * p + VTX[b + 4] * q + VTX[c + 4] * k, run = VTX[a + 5] * p + VTX[b + 5] * q + VTX[c + 5] * k, full = VTX[a + 6] * p + VTX[b + 6] * q + VTX[c + 6] * k, row = VTX[a + 7] * p + VTX[b + 7] * q + VTX[c + 7] * k, wideR = VTX[a + 8] * p + VTX[b + 8] * q + VTX[c + 8] * k, r0 = Math.max(0, Math.min(rows - 2, Math.floor(row))), g = row - r0, A = side[r0], B = side[r0 + 1]; let sx = A[0] + (B[0] - A[0]) * g, sy = A[1] + (B[1] - A[1]) * g; const l0 = 1 / Math.sqrt(sx * sx + sy * sy); sx *= l0; sy *= l0;
+            const o = (Math.floor(run / GRAIN) % NS) * NU + (Math.floor(turn * NU / (2 * PI)) + 2 * NU) % NU, sn = Math.sin(th), cn = Math.cos(th), da = HA[o] / wideR, ds = HS[o], ta = sn - cn * da;
+            let nx = sx * ta - sy * ds, ny = sy * ta + sx * ds, nz = cn + sn * da; if (nz < .02) nz = .02; const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+            const c0 = hide(nx * l, ny * l, nz * l, HP[o], 1, false), cov = Math.min(1, full), old = 1 - cov, n = m * 4;
+            out[n] = (c0 & 255) * cov + out[n] * old; out[n + 1] = (c0 >> 8 & 255) * cov + out[n + 1] * old; out[n + 2] = (c0 >> 16 & 255) * cov + out[n + 2] * old; out[n + 3] = 255 * cov + out[n + 3] * old;
+            if (cov > .6) { deep[m] = z; keep[m] = 0; }
+        }
+    };
+    for (let i = rows - 2; i >= 0; i--) for (let c = 0; c < COLS - 1; c++) { const a = i * COLS + c, b = a + COLS; tri(a, a + 1, b); tri(a + 1, b + 1, b); }
 }
 // Air liur: benang bening tipis yang melar di antara gigi, menebal di tengahnya.
 function drool({W: w, H: h, X0, Y0, depth: deep, out, keep}, a, b, sag, thick, alpha) {
@@ -324,17 +355,16 @@ function onSkin(a, y, k, at, size, v, open = 0) {
 }
 
 const PALES = new Set(['putih', 'perak']);
-const LOBES = 4, POINTS = 32;
+const POINTS = 56, FUSE = .34; // FUSE: selebar ini kepala dan lehernya melebur
 // color: nama warna badannya, hanya untuk membedakan yang terang.
 export class Head {
     constructor(talk, rand = Math.random) {
         this.talk = talk; this.color = 'biru';
         const list = (n, f) => Array.from({length: n}, (_, i) => f(i));
-        // Lehernya dua berkas otot, atas dan bawah, dengan dua berkas kurus yang menyeberang di antaranya. Tiap serat milik satu berkas; di antaranya terbuka rongga.
-        this.strands = list(36, i => ({lobe: i < 26 ? i % 2 : 2 + i % 2, a: 2 * PI * ((i >> 1) + rand() * .7) / (i < 26 ? 13 : 5), r: 1.2 + 2.6 * rand() ** 2, seed: rand() * 9, twist: (rand() < .5 ? -1 : 1) * (.8 + 1.6 * rand()), wide: .84 + .3 * rand(), fan: 2 * PI * i / 36, far: .5 + .5 * rand(), stop: rand() < .3 ? .8 : 1}));
-        this.loose = list(9, i => ({a: 2 * PI * rand(), r: .9 + .9 * rand(), seed: rand() * 9, from: .12 + .4 * rand(), to: .72 + .24 * rand(), out: .25 + .4 * rand(), span: 3.4 + 3 * rand(), at: rand(), low: i < 5})); // terlepas, menggantung, putus, lalu tumbuh lagi
-        this.cords = list(14, i => ({a: (i % 2 ? 1 : -1) * (.16 + 1.4 * ((i >> 1) + rand()) / 7), end: .16 + .2 * (i % 3) / 2 + .05 * rand(), r: 1 + 1.4 * rand(), seed: rand() * 9, side: rand() - .5}));
-        this.wisps = list(30, i => ({a: (i % 2 ? 1 : -1) * (i < 14 ? .1 + 1.2 * rand() : 1.05 + .4 * rand()), y: i < 14 ? -.5 - .2 * rand() : -.56 + 1.05 * rand(), r: 1.1 + 1.7 * rand(), seed: rand() * 9, end: .52 + .36 * rand()}));
+        this.roots = list(18, i => ({a: -1.45 + 2.9 * (i + rand() * .8) / 18, r: 2.2 + 2.4 * rand(), seed: rand() * 9, back: 14 + 26 * rand(), wide: 1.05 + .6 * rand(), end: .2 + .34 * rand() ** 1.5, twist: (rand() - .5) * 1.4})); // serat badan yang memanjat pangkal lehernya lalu tenggelam ke dalamnya
+        this.fingers = list(12, i => ({fan: 2 * PI * i / 12, far: .5 + .5 * rand(), r: 2 + 1.6 * rand(), seed: rand() * 9}));
+        this.loose = list(4, i => ({r: 1.1 + .9 * rand(), seed: rand() * 9, from: .3 + .4 * rand(), to: .8 + .12 * rand(), span: 4 + 3 * rand(), at: rand(), side: rand() - .5})); // lendir di bawah lehernya: melar, putus, lalu tumbuh lagi
+        this.cords = list(4, i => ({a: (i % 2 ? 1 : -1) * (.7 + .7 * ((i >> 1) + rand()) / 2), end: .1 + .1 * rand(), r: 2 + 1.4 * rand(), seed: rand() * 9, side: rand() - .5}));
         this.spit = list(6, i => ({a: 4 + 3 * i + Math.floor(rand() * 2), b: 3 + 3 * i + Math.floor(rand() * 2), snap: .45 + .5 * rand(), thick: .5 + .45 * rand(), sag: rand() - .5}));
     }
     get on() { return this.talk.on && !!this.talk.at; }
@@ -342,12 +372,13 @@ export class Head {
 
     // Garis tengah lehernya diambil dari rantai di talk.js, dihaluskan. Hasilnya juga batas gambarnya.
     plan() {
-        const {talk} = this, {at, out, cover, neck} = talk, v = talk.view, size = v.size * (.62 + .38 * smooth(talk.maw * .5 + cover * .6)), line = [], n = neck.length - 1, end = onSkin(PI, -.12, .3, at, size, v), join = smooth(talk.maw);
+        const {talk} = this, {at, out, cover, neck} = talk, v = talk.view, size = v.size * (.62 + .38 * smooth(talk.maw * .5 + cover * .6)), line = [], n = neck.length - 1, end = onSkin(PI, -.28, .3, at, size, v), join = smooth(talk.maw);
         for (let i = 0; i <= POINTS; i++) {
             const u = i / POINTS, q = Math.min(n - 1e-6, u * n), k = Math.floor(q), t = q - k, p = j => neck[clamp(j, 0, n)], f = c => { const a = p(k - 1)[c], b = p(k)[c], d = p(k + 1)[c], e = p(k + 2)[c]; return .5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t); }, w = smooth((u - .7) / .3) * join;
-            const thick = mix(9 + 8 * (1 - u), mix(23, size * .67, smooth((u - .12) / .72)), smooth(out * 1.15 + cover * .5 - .25)), gulp = 1 + .1 * talk.gulp(u);
-            line.push([f(0) + (end[0] - at[0]) * w, f(1) + (end[1] - at[1]) * w, mix(-6, HIGH - size * .72, smooth(u * 1.15)) - size * .5 * smooth((u - .84) / .16), thick * mix(.55, 1, smooth(u / .16)) * gulp * Math.min(1, out * 6)]);
+            const thick = mix(9 + 8 * (1 - u), mix(25, size * .78, smooth((u - .3) / .62) ** 1.25), smooth(out * 1.15 + cover * .5 - .25)), gulp = 1 + .1 * talk.gulp(u);
+            line.push([f(0) + (end[0] - at[0]) * w, f(1) + (end[1] - at[1]) * w, mix(-4, HIGH - size * .74, smooth(u * 1.15)), thick * (1 + .55 * Math.exp(-u / .05)) * gulp * Math.min(1, out * 6) * mix(Math.sqrt(Math.max(.02, 1 - Math.max(0, (u - .8) / .2) ** 2)), 1, join)]);
         }
+        for (let n = 0; n < 14; n++) { let a = line[0]; for (let i = 1; i < POINTS; i++) { const b = line[i], d = line[i + 1]; line[i] = [(a[0] + 2 * b[0] + d[0]) / 4, (a[1] + 2 * b[1] + d[1]) / 4, b[2], b[3]]; a = b; } } // ruas rantainya tidak boleh terbaca sebagai sudut
         return this.shape = {line, size, cover, v, at};
     }
     bounds(add) { const {line, size, at} = this.plan(); for (const [x, y, , r] of line) add(x, y, r * 1.5 + 16);
@@ -355,45 +386,23 @@ export class Head {
 
     paint(to) {
         bake(); PALE = PALES.has(this.color) ? 1 : 0;
-        const {W: w, H: h, X0, Y0, depth: deep, out, keep} = to, {talk, shape: {line, size, cover, v, at}} = this, t = talk.t, last = line.length - 1, side = [], {maw} = talk, wake = 1 - smooth(cover * 1.3);
+        const {W: w, H: h, X0, Y0, depth: deep, out, keep} = to, {talk, shape: {line, size, cover, v, at}} = this, t = talk.t, last = line.length - 1, side = [], {maw} = talk;
         for (let i = 0; i <= last; i++) { const a = line[Math.max(0, i - 1)], b = line[Math.min(last, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; side.push([-(b[1] - a[1]) / d, (b[0] - a[0]) / d]); }
-        // Tiap berkas menjauh dan mendekat lagi di sepanjang lehernya; letak rongganya terus berpindah.
-        const lobes = Array.from({length: LOBES}, (_, i) => line.map(([x, y, z, r], j) => {
-            const u = j / last, gap = smooth(u / .22) * smooth((1 - u) / .2) * clamp(.42 + .62 * Math.sin(u * 10.5 - t * .42) + .2 * Math.sin(u * 17 + t * .33), 0, 1);
-            if (i > 1) { const c = Math.sin(u * 11 + i * 2.6 + t * .27) * r * .62, thin = r * mix(.3, .13, gap); return [x + side[j][0] * c, y + side[j][1] * c, z - r * .1 + (i - 2.5) * r * .2, thin]; }
-            const c = (i ? 1 : -1) * r * (.3 + .4 * gap), wave = r * .12 * Math.sin(u * 8 + i * 2 + t * .5); // rongganya bergeser pelan di sepanjang lehernya, membuka dan menutup
-            return [x + side[j][0] * (c + wave), y + side[j][1] * (c + wave), z + wave - r * .2, r * (.64 - .3 * gap)];
-        }));
-        // Yang paling depan digambar dulu, supaya yang tertutup tidak perlu dihitung.
-        const mid = Math.round(last * .6), order = [0, 1, 2, 3].sort((a, b) => lobes[b][mid][2] - lobes[a][mid][2]), yawed = clamp(v.yaw * 5, -1, 1), hold = smooth(cover * 1.5);
-        const claw = smooth((talk.out - .22) / .14) * (1 - smooth(maw * 1.5)), tip = line[last], dir = [side[last][1], -side[last][0]], heads = [];
-        for (const [n, i] of order.entries()) for (const s of this.strands) { // berpilin di berkasnya, lalu merekah dan melekat di tepi wajahnya
-            if (s.lobe !== i || s.stop < 1 && n > 2) continue;
-            let pts = []; const flush = () => { if (pts.length > 1) rope(to, pts, s.seed, mix(.75, .45, cover), .95); pts = []; }, slide = s.a + s.twist * .25 * Math.sin(t * .23 + s.seed) + t * .06 * Math.sign(s.twist);
-            for (let j = 0; j <= last; j++) {
-                const u = j / last; if (u > s.stop) break;
-                const a = slide + u * 2.4 * s.twist + .25 * Math.sin(u * 6 + s.seed + t * .7), c = Math.cos(a), up = Math.sin(a), k = s.wide * (1 + wake * .5 * u * Math.sin(t * 8 + s.seed + u * 5)), [x, y, z, r0] = lobes[i][j];
-                if (up < -.5 && u < .7) { flush(); continue; } // sisi belakangnya tertutup
-                let p = [x + side[j][0] * c * r0 * k, y + side[j][1] * c * r0 * k, z + up * r0 * .85];
-                const e = hold * smooth((u - .74) / .26);
-                if (e > .1 && up <= -.2) break; // sisi yang jauh berakhir di balik topengnya, bukan menembus mulutnya
-                if (e > 0) { const f = clamp((side[j][1] * c), -1, 1), q = onSkin(-yawed * (up > -.2 ? 1 : -1) * (1.5 - 1 * Math.max(0, -f) ** 2), mix(-.7, .52, (f + 1) / 2), 1.01, at, size, v); p = p.map((o, m) => mix(o, q[m], e)); }
-                pts.push([...p, s.r * (1.25 - .3 * u) * mix(.3, 1, smooth(u / .1)) * (1 + .25 * Math.sin(u * 15 + s.seed * 5 - t * .8)) * Math.min(1, talk.out * 8)]);
-            }
-            if (claw > .02 && pts.length) { // ujungnya mekar seperti jari sebelum mulutnya keluar
-                const c = Math.cos(s.fan), long = 40 * s.far * claw, a = pts.at(-1);
-                for (let m = 1; m <= 6; m++) { const q = m / 6, bend = c * (1.1 * Math.sin(q * 2.4 + .3 * Math.sin(t * 6 + s.seed))); pts.push([a[0] + (dir[0] * q * .9 + side[last][0] * bend * .7) * long, a[1] + (dir[1] * q * .9 + side[last][1] * bend * .7) * long, tip[2] + 14 * Math.sin(s.fan) * q, s.r * (1.1 - q)]); }
-            }
-            flush();
-        }
-        // Intinya gelap; tiap berkas punya intinya sendiri, jadi rongga di antaranya tembus.
-        for (const l of lobes) murk(to, l.map(([x, y, z, r]) => [x, y, z - r * .2, r * .84]));
-        const round = (q, a, k = 1) => { const i = clamp(Math.floor(q), 0, last - 1), f = q - i, g = n => mix(line[i][n], line[i + 1][n], f), r = g(3), c = Math.cos(a) * r * .95 * k; return [g(0) + mix(side[i][0], side[i + 1][0], f) * c, g(1) + mix(side[i][1], side[i + 1][1], f) * c, g(2) + Math.sin(a) * r * .7 * k]; };
+        sleeve(to, line, side, t);
+        const round = (q, a, k = 1) => { const i = clamp(Math.floor(q), 0, last - 1), f = q - i, g = n => mix(line[i][n], line[i + 1][n], f), r = g(3), c = Math.cos(a) * r * k; return [g(0) + mix(side[i][0], side[i + 1][0], f) * c, g(1) + mix(side[i][1], side[i + 1][1], f) * c, g(2) + Math.sin(a) * r * .86 * k]; };
         const under = i => side[i][1] > 0 ? 0 : PI; // sisi bawah lehernya, tempat serat menggantung
-        if (talk.out > .5) for (const s of this.loose) { // terlepas, melar ke bawah, putus di tengah, ditarik masuk, lalu tumbuh lagi
-            const age = (t / s.span + s.at) % 1, sag = smooth(age / .55), cut = smooth((age - .62) / .2), grow = smooth(age / .12) * (1 - smooth((age - .9) / .1)), base = s.low ? under(Math.round((s.from + s.to) / 2 * last)) + .5 * (s.a / PI - 1) : s.a + t * .1;
-            const at = q => { const u = mix(s.from, s.to, q), k = Math.sin(PI * q), p = round(u * last, base, .9 + s.out * k * (.4 + .6 * sag) + .08 * Math.sin(t * 1.7 + s.seed)); return [p[0], p[1] + (s.low ? 13 : 5) * k * sag, p[2]]; };
-            for (const [a, b] of cut > 0 ? [[0, .5 * (1 - cut)], [1, 1 - .5 * (1 - cut)]] : [[0, 1]]) { if (Math.abs(b - a) < .04) continue; const pts = []; for (let i = 0; i <= 12; i++) { const q = i / 12, p = at(mix(a, b, q)); if (cut > 0) p[1] += 15 * cut * q * q; pts.push([...p, s.r * grow * (cut > 0 ? 1.2 - .75 * q + .5 * hump(q, .97, .07) : 1.25 - .55 * Math.sin(PI * q))]); } rope(to, pts, s.seed, .5, 1); }
+        for (const s of this.roots) { // dari permukaan badan, memanjat, lalu tenggelam
+            const [x, y] = line[0], dx = -side[0][1], dy = side[0][0], w = Math.sin(s.a) * line[0][3] * s.wide, from = [x + dx * s.back + side[0][0] * w, y + dy * s.back + side[0][1] * w, 12], pts = [[...from, .6]];
+            for (let i = 1; i <= 12; i++) { const u = i / 12, q = u * s.end * last, k = smooth(u * 3), p = round(q, PI / 2 - s.a * (1 - .25 * u) - s.twist * u * u, 1.01 - .05 * u * u); pts.push([mix(from[0], p[0], k), mix(from[1], p[1], k), mix(12, p[2], k) - s.r * .5 * u, s.r * (.35 + .65 * Math.sin(PI * Math.min(1, u * .8 + .2))) * (1 - .55 * u) * Math.min(1, talk.out * 8)]); }
+            rope(to, pts, s.seed, .5, .9);
+        }
+        const claw = smooth((talk.out - .22) / .14) * (1 - smooth(maw * 1.5));
+        if (claw > .02) { const tip = line[last - 3], dir = [side[last][1], -side[last][0]]; for (const s of this.fingers) { // ujungnya merekah seperti jari sebelum mulutnya keluar
+            const c = Math.cos(s.fan), long = 44 * s.far * claw, pts = []; for (let m = 0; m <= 8; m++) { const q = m / 8, bend = c * (.25 + 1.1 * Math.sin(q * 2.4 + .3 * Math.sin(t * 6 + s.seed))); pts.push([tip[0] + (dir[0] * q + side[last][0] * bend * .7) * long, tip[1] + (dir[1] * q + side[last][1] * bend * .7) * long, tip[2] + tip[3] * .5 + 12 * Math.sin(s.fan) * q, s.r * (1.5 - 1.3 * q)]); } rope(to, pts, s.seed, .5, 1); } }
+        if (talk.out > .5) for (const s of this.loose) {
+            const age = (t / s.span + s.at) % 1, sag = smooth(age / .55), cut = smooth((age - .62) / .2), grow = smooth(age / .12) * (1 - smooth((age - .9) / .1)), base = under(Math.round((s.from + s.to) / 2 * last)) + s.side;
+            const at = q => { const k = Math.sin(PI * q), p = round(mix(s.from, s.to, q) * last, base, .92 + .12 * k); return [p[0], p[1] + 20 * k * sag, p[2]]; };
+            for (const [a, b] of cut > 0 ? [[0, .5 * (1 - cut)], [1, 1 - .5 * (1 - cut)]] : [[0, 1]]) { if (Math.abs(b - a) < .04) continue; const pts = []; for (let i = 0; i <= 12; i++) { const q = i / 12, p = at(mix(a, b, q)); if (cut > 0) p[1] += 15 * cut * q * q; pts.push([...p, s.r * grow * (cut > 0 ? 1.5 - 1.1 * q + .6 * hump(q, .97, .07) : 1.5 - .95 * Math.sin(PI * q))]); } rope(to, pts, s.seed, .5, 1); }
         }
         // Wajahnya.
         if (maw > 0) {
@@ -401,14 +410,14 @@ export class Head {
             for (let j = Math.max(0, -oy); j < 2 * R && j + oy < h; j++) for (let i = Math.max(0, -ox), o = (j * W + i) * SS; i < 2 * R && i + ox < w; i++, o += SS) {
                 const o1 = o + 1, o2 = o + W, o3 = o2 + 1, n = (who[o] >= 0) + (who[o1] >= 0) + (who[o2] >= 0) + (who[o3] >= 0);
                 if (!n) continue;
-                const m = (j + oy) * w + i + ox, z = HIGH + Math.max(depth[o], depth[o1], depth[o2], depth[o3]) * size;
-                if (z <= deep[m]) continue;
+                const m = (j + oy) * w + i + ox, z = HIGH + Math.max(depth[o], depth[o1], depth[o2], depth[o3]) * size, near = who[o] >= 0 ? KIND[who[o]] : SKIN, over = near === SKIN ? smooth(.5 + (z - deep[m]) / (2 * FUSE * size)) : 1; // kulitnya melebur dengan lehernya; mulutnya selalu di depan
+                if (over <= 0) continue;
                 // Kulit yang rata cukup satu contoh, bagian lain dua yang bersilang; tepi gigi dan mata memakai keempatnya.
                 const kind = KIND[who[o]], ao = open(n === 4 || who[o] >= 0 ? o : who[o1] >= 0 ? o1 : who[o2] >= 0 ? o2 : o3, kind === SKIN ? 2 : 1), p = pixel(o, squint, ao), flat = n === 4 && p >>> 24 === 255 && kind === SKIN && KIND[who[o1]] === SKIN && KIND[who[o2]] === SKIN && KIND[who[o3]] === SKIN, e = flat ? p : pixel(o3, squint, ao), all = n < 4 || p >>> 24 !== e >>> 24 || kind !== KIND[who[o3]], f = all ? pixel(o1, squint, ao) : 0, l = all ? pixel(o2, squint, ao) : 0, k = all ? 1 : 2;
                 const r = k * ((p & 255) + (e & 255) + (f & 255) + (l & 255)), g = k * ((p >> 8 & 255) + (e >> 8 & 255) + (f >> 8 & 255) + (l >> 8 & 255)), b = k * ((p >> 16 & 255) + (e >> 16 & 255) + (f >> 16 & 255) + (l >> 16 & 255));
-                const own = k * ((p >>> 24 === 1) + (e >>> 24 === 1) + (f >>> 24 === 1) + (l >>> 24 === 1)), c = n / 4, old = 1 - c, q = m * 4;
+                const own = k * ((p >>> 24 === 1) + (e >>> 24 === 1) + (f >>> 24 === 1) + (l >>> 24 === 1)), c = n / 4 * over, old = 1 - c, q = m * 4;
                 out[q] = r / 4 + out[q] * old; out[q + 1] = g / 4 + out[q + 1] * old; out[q + 2] = b / 4 + out[q + 2] * old; out[q + 3] = 255 * c + out[q + 3] * old;
-                if (c > .5) deep[m] = z;
+                if (c > .5) deep[m] = Math.max(z, deep[m]);
                 keep[m] = own * 64 > 255 ? 255 : own * 64;
             }
         }
@@ -422,20 +431,12 @@ export class Head {
         const grip = smooth((cover - .3) / .5);
         // Urat dari rahang ke sisi bawah leher: kendur dan menggantung saat mulutnya menutup, tegang saat membuka.
         for (const s of this.cords) {
-            const j = Math.round(last * (1 - s.end)), p = onSkin(s.a, chin(s.a) - (Math.abs(s.a) < .2 ? .2 : .06), .95, at, size, v, open0), e = round(j, under(j) + s.side * 1.3, .96), slack = (1 - .85 * Math.min(1, jaw * 1.4)) * (4 + 14 * Math.abs(s.side)) + 3 * Math.sin(t * 1.4 + s.seed), pts = [];
+            const j = Math.round(last * (1 - s.end)), p = onSkin(s.a, chin(s.a) - .06, .95, at, size, v, open0), e = round(j, under(j) + s.side * 1.3, .96), slack = (1 - .85 * Math.min(1, jaw * 1.4)) * (4 + 14 * Math.abs(s.side)) + 3 * Math.sin(t * 1.4 + s.seed), pts = [];
             const q = [mix(p[0], e[0], .45), Math.max(p[1], mix(p[1], e[1], .45)) + slack - 6];
             for (let i = 0; i <= 10; i++) { const u = i / 10 * grip, k = 1 - u; pts.push([k * k * p[0] + 2 * k * u * q[0] + u * u * e[0], k * k * p[1] + 2 * k * u * q[1] + u * u * e[1], mix(p[2] - 3, e[2], u), s.r * (.55 + .9 * u)]); }
             rope(to, pts, s.seed, .4, 1);
         }
-        // Serat yang merambat dari dahi dan pipi ke lehernya, menutupi tepi topengnya.
-        for (const s of this.wisps) {
-            const sign = Math.sign(s.a), creep = .07 * Math.sin(t * .6 + s.seed), pts = [];
-            for (let i = 0; i <= 6; i++) { const u = i / 6, q = onSkin(sign * Math.min(1.75, Math.abs(s.a) + creep + u * .45 * (Math.abs(s.a) > 1 ? 1 : .25)), s.y - (s.y < -.55 ? .3 * u : 0), 1.015, at, size, v); pts.push([...q, s.r * (.2 + .8 * smooth(u * 1.4))]); }
-            const a = pts.at(-1), b = pts.at(-2), up = s.y < -.1 ? under(last - 3) + PI : under(last - 3), end = round(last * s.end, up + (s.seed / 9 - .5) * 1.7, 1), q = [mix(a[0], end[0], .4) + (a[0] - b[0]) * .5, mix(a[1], end[1], s.y < -.1 ? .1 : .4) + (a[1] - b[1]) * .5];
-            for (let i = 1; i <= 7; i++) { const u = i / 7 * grip, k = 1 - u; pts.push([k * k * a[0] + 2 * k * u * q[0] + u * u * end[0], k * k * a[1] + 2 * k * u * q[1] + u * u * end[1], mix(a[2], end[2], u), s.r * (1.05 - .95 * u ** 2)]); }
-            rope(to, pts, s.seed, .4, 1);
-        }
         // Lendir di ujung dagu: memanjang, menetes, lalu berkumpul lagi.
-        if (cover >= 1) { const age = t / 4.2 % 1, p = onSkin(0, END - .03, 1, at, size, v, open0), l = 15 * smooth(age / .7) * (1 - smooth((age - .72) / .08)), fall = age > .74 ? 520 * ((age - .74) * 4.2) ** 2 : -1; if (l > 2) rope(to, [[p[0], p[1] - 3, p[2], 1.7], [p[0], p[1] + l * .6, p[2], .7], [p[0], p[1] + l, p[2], 1.7]], 3, .5, 1); if (fall >= 0 && fall < 34) rope(to, [[p[0], p[1] + 13 + fall, p[2], 1.1], [p[0], p[1] + 16 + fall, p[2], 1.8]], 3, .5, 1); }
+        if (cover >= 1) { const age = t / 4.2 % 1, p = onSkin(0, 1.04, 1, at, size, v, open0), l = 15 * smooth(age / .7) * (1 - smooth((age - .72) / .08)), fall = age > .74 ? 520 * ((age - .74) * 4.2) ** 2 : -1; if (l > 2) rope(to, [[p[0], p[1] - 3, p[2], 1.7], [p[0], p[1] + l * .6, p[2], .7], [p[0], p[1] + l, p[2], 1.7]], 3, .5, 1); if (fall >= 0 && fall < 34) rope(to, [[p[0], p[1] + 13 + fall, p[2], 1.1], [p[0], p[1] + 16 + fall, p[2], 1.8]], 3, .5, 1); }
     }
 }

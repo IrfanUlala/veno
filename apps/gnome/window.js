@@ -33,6 +33,7 @@ import {Wants} from './agent/wants.js';
 import {Recall} from './agent/recall.js';
 import {Schedule} from './agent/schedule.js';
 import {Skills} from './agent/skills.js';
+import {lend} from './agent/mulut.js';
 import {hush} from './agent/voice.js';
 import {stop as stopVoice} from './agent/pocket.js';
 import {Calls, voiceGroup} from './suara.js';
@@ -60,6 +61,7 @@ export class VenoWindow {
         Object.assign(this, {application, settings, store, keyring, chats, activity, backups, has: {}, found: null, programs: programs ?? {}, demo});
         this.win = new Adw.ApplicationWindow({application, title: 'Veno', default_width: 980, default_height: 760, width_request: 360, height_request: 480});
         this.desktop = desktop ?? new Desktop(() => this.agent.stopAll(), () => this._body());
+        if (!desktop) lend(this.desktop); // yang dibacakan diucapkan kepalanya
         this.desktop.context = () => this.win.get_display().get_app_launch_context(); // supaya peramban yang dibuka langsung tampil di depan
         this.skills = new Skills(settings, undefined, data ? `${data}/skills` : null);
         this.trail = data ? `${data}/jejak` : null; // potret folder kerja, untuk melihat dan mengembalikan perubahan
@@ -325,6 +327,10 @@ export class VenoWindow {
         const tell = () => { const p = this.places(), s = JSON.stringify(p); if (s !== this._sent) { this._sent = s; this.desktop.places?.(p); } return GLib.SOURCE_CONTINUE; };
         tell(); this._toys = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 400, tell);
     }
+    // Mikrofonnya sedang mendengarkan pengguna; tubuhnya memperlihatkannya. level: kerasnya suara, 0 sampai 1.
+    hearing(on, level = 0) { this.tank.hear(on, level); this.desktop.hear?.(on, level); }
+    // Semua ingatannya dihapus.
+    forgotten() { this.tank.forget(); this.desktop.forget?.(); }
     // Letak widget percakapan di jendela ini: [x, y, lebar, tinggi]. Kosong bila yang terbuka halaman lain atau sebuah dialog.
     places() {
         const {win} = this, out = {width: win.get_width(), height: win.get_height(), places: {}}, page = this._talk;

@@ -76,21 +76,23 @@ async function make(at, text, cancel) {
     return pcm;
 }
 const PLAYER = ['gst-launch-1.0', '-q', 'fdsrc', '!', 'rawaudioparse', 'format=pcm', 'pcm-format=s16le', `sample-rate=${RATE}`, 'num-channels=1', '!', 'audioconvert', '!', 'audioresample', '!', 'autoaudiosink'];
+// utter: cara membunyikan tiap kalimat sendiri-sendiri, dari mulut.js.
 // Membacakan sampai selesai. Kalimat berikutnya disiapkan selagi yang sebelumnya terdengar. Kesalahannya membawa `heard`: sudah ada yang terdengar.
-export async function read(text, lang, cancel, {dir = HOME, argv = PLAYER, idle = IDLE} = {}) {
+export async function read(text, lang, cancel, {dir = HOME, argv = PLAYER, idle = IDLE, utter = null} = {}) {
     const lines = sentences(text, lang);
     if (!lines.length) return;
-    let player = null, id = 0;
+    let player = null, id = 0, heard = false;
     try {
         const at = await start(lang, dir, cancel); let next = make(at, lines[0], cancel);
         for (let i = 0; i < lines.length; i++) {
             const pcm = await next; next = i + 1 < lines.length ? make(at, lines[i + 1], cancel) : null; next?.catch(() => {});
+            if (utter) { heard = true; await utter(pcm.toArray(), RATE, cancel); continue; }
             if (!player) { player = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE); id = cancel.connect(() => player.send_signal(15)); }
             const all = pcm.toArray(), pipe = player.get_stdin_pipe();
             for (let n = 0; n < all.length;) n += await pipe.write_bytes_async(new GLib.Bytes(all.subarray(n, n + 65536)), GLib.PRIORITY_DEFAULT, cancel);
         }
-        player.get_stdin_pipe().close(null); await player.wait_async(null);
-    } catch (e) { player?.send_signal(15); e.heard = !!player; throw e; } finally {
+        if (player) { player.get_stdin_pipe().close(null); await player.wait_async(null); }
+    } catch (e) { player?.send_signal(15); e.heard = heard || !!player; throw e; } finally {
         if (id) GLib.idle_add(GLib.PRIORITY_DEFAULT, () => { cancel.disconnect(id); return GLib.SOURCE_REMOVE; });
         rest(); if (server) timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, idle, () => { timer = 0; stop(); return GLib.SOURCE_REMOVE; });
     }

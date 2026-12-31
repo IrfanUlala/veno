@@ -3,9 +3,11 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {pour} from './http.js';
+import {mouth} from './mulut.js';
 import * as pocket from './pocket.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'wait_async', 'wait_finish');
+Gio._promisify(Gio.Subprocess.prototype, 'communicate_async', 'communicate_finish');
 let now = null;
 const has = p => !!GLib.find_program_in_path(p);
 export const KEY = 'fish-audio', HOST = 'https://api.fish.audio';
@@ -23,10 +25,23 @@ export const player = (have = has) => have('gst-launch-1.0') ? ['gst-launch-1.0'
 
 export const talking = () => !!now;
 export function hush() { const n = now; now = null; n?.(); }
+const RATE = 44100;
+// Hasil sebuah program sebagai PCM, untuk diucapkan kepalanya.
+async function sound(argv, input, cancel) {
+    const p = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE | (input ? Gio.SubprocessFlags.STDIN_PIPE : 0)), [all] = await p.communicate_async(input, cancel);
+    if (!p.get_successful() || !all?.get_size()) throw new Error('Suaranya tidak bisa dibaca.');
+    return all;
+}
+const decode = (input, cancel) => sound(['ffmpeg', '-v', 'error', '-i', 'pipe:0', '-ar', `${RATE}`, '-ac', '1', '-f', 's16le', 'pipe:1'], input, cancel);
 async function local(text, lang, more = {}) {
-    if (pocket.ready(lang, more.dir)) {
+    const utter = more.argv ? null : await mouth(), ready = pocket.ready(lang, more.dir), said = spoken(text);
+    if (ready || utter && said && ['espeak-ng', 'ffmpeg'].every(has)) {
         const cancel = new Gio.Cancellable(), stop = now = () => cancel.cancel();
-        try { await pocket.read(spoken(text), lang, cancel, more); return; } catch (e) {
+        try {
+            if (ready) await pocket.read(said, lang, cancel, {...more, utter});
+            else await utter((await decode(await sound(['espeak-ng', '--stdout', '-v', lang === 'en' ? 'en' : 'id', '--', said], null, cancel), cancel)).toArray(), RATE, cancel);
+            return;
+        } catch (e) {
             if (cancel.is_cancelled() || e.heard) return;
             logError(e, 'Veno');
         } finally { if (now === stop) now = null; }
@@ -44,18 +59,20 @@ export async function speak(text, lang, cloud = null) {
     hush();
     const said = spoken(text), argv = cloud?.argv ?? player();
     if (!said) return null;
-    if (!cloud?.key || !cloud.voice || !argv) { await local(text, lang, cloud?.pocket); return null; }
+    const utter = cloud?.key && cloud.voice && !cloud.argv && has('ffmpeg') ? await mouth() : null;
+    if (!cloud?.key || !cloud.voice || !argv && !utter) { await local(text, lang, cloud?.pocket); return null; }
     const cancel = new Gio.Cancellable(), stop = now = () => { cancel.cancel(); proc?.send_signal(15); };
-    let proc = null;
+    let proc = null, heard = false;
     try {
+        const kept = utter && Gio.MemoryOutputStream.new_resizable(); // diucapkan kepalanya: seluruhnya ditunggu dulu, supaya gerak mulutnya bisa dibaca
         const n = await pour(`${cloud.host ?? HOST}/v1/tts`, {Authorization: `Bearer ${cloud.key}`, model: cloud.paid ? 's3-pro' : 's3-pro-free'}, {text: said, reference_id: cloud.voice, format: 'mp3', latency: 'balanced'},
-            () => { proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE); return proc.get_stdin_pipe(); }, cancel);
+            () => { if (kept) return kept; proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE); return proc.get_stdin_pipe(); }, cancel);
         if (!n) throw new Error('Suaranya kosong.');
-        await proc.wait_async(null);
+        if (kept) { const pcm = (await decode(kept.steal_as_bytes(), cancel)).toArray(); heard = true; await utter(pcm, RATE, cancel); } else await proc.wait_async(null);
         return null;
     } catch (e) {
         if (cancel.is_cancelled()) return null; // dihentikan, bukan gagal
-        if (!proc) await local(text, lang, cloud.pocket); // belum ada yang terdengar
+        if (!proc && !heard) await local(text, lang, cloud.pocket); // belum ada yang terdengar
         return e;
     } finally { if (now === stop) now = null; }
 }

@@ -39,7 +39,7 @@ const BIG = 60;   // tugas selama ini, dalam detik, terasa besar
 
 export class Mood {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, name: 'netral', now: {...BASE}, forced: null, left: 0, tired: 0, worn: false, idle: 0, next: 3, held: 0, ate: false, slept: false, fails: 0, luck: 0, then: null, hour: 12});
+        Object.assign(this, {rand, name: 'netral', now: {...BASE}, forced: null, left: 0, tired: 0, worn: false, idle: 0, next: 3, held: 0, ate: false, slept: false, fails: 0, luck: 0, then: null, hour: 12, night: null});
     }
 
     // Dipanggil saat ada kejadian, mis. feel('bingung', 2.5) ketika perintah tidak dipahami.
@@ -54,7 +54,8 @@ export class Mood {
         if (ok) { const big = secs > BIG || this.fails > 1; this.fails = 0; this.luck = clamp(Math.max(this.luck, 0) + (big ? 1 : .3)); this.feel('bangga', big ? 14 : 3.5); return; }
         this.fails++; this.luck = clamp(Math.min(this.luck, 0) - .34); this.feel('sedih', Math.min(10, 2 + 2 * this.fails));
     }
-    forget() { this.fails = 0; this.luck = 0; this.left = 0; this.then = null; }
+    // Semuanya dilupakan: sebentar ia tampak kehilangan arah, lalu biasa lagi.
+    forget() { this.fails = 0; this.luck = 0; this.feel('bingung', 2.5); }
     // Selarut apa: 0 siang, 1 tengah malam sampai menjelang pagi. hour diisi oleh pemakainya.
     get late() { const h = (this.hour + 12) % 24; return Math.max(0, Math.min(1, h < 14 ? (h - 9.5) / 2 : (18 - h) / 2)); } // naik mulai 21.30, penuh 23.30, reda antara pukul 4 dan 6
     get pace() { return (1 - .32 * this.late) * (this.luck < 0 ? 1 + .25 * this.luck : 1); }
@@ -67,6 +68,10 @@ export class Mood {
         this.idle = moved || working || v.grab || v.food ? 0 : this.idle + dt;
         this.tired = Math.max(0, Math.min(1.5, this.tired + dt * ((speed > 130 ? .13 : 0) + (working ? .08 : 0) + (v.rage > 0 ? .2 : 0) + (v.grab ? .08 : 0) - .045)));
         if (this.tired > 1) this.worn = true; else if (this.tired < .55) this.worn = false;
+
+        // Malam tiba: menguap lalu mengantuk. Pagi: meregang.
+        const night = this.late > .5; if (this.night !== null && night !== this.night && !v.sleeping && !v.watching) { if (night) this.chain('menguap', 2.6, 'ngantuk', 3); else this.chain('meregang', 2.2, 'gembira', 2.4); }
+        this.night = night;
 
         // Peralihan: kenyang jadi senang, dilepas jadi pusing.
         if (this.ate && !v.food) this.feel('senang', 2.4);

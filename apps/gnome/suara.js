@@ -112,7 +112,7 @@ export class Calls {
         Object.assign(this, {app, state: 'mati', asks: [], turn: 0, far: 0, noisy, voice: text => say(app, text)});
         this.mark = new Gtk.Button({icon_name: 'audio-input-microphone-symbolic', visible: false}); this.mark.connect('clicked', () => app.settings.set_boolean('listen', false));
         this.ears = ears ?? new Ears({
-            siap: () => this._set('siap'), batal: () => this._set('siap'), salah: why => { this._set('mati'); app.settings.set_boolean('listen', false); app.toast(`Panggilan suara berhenti: ${why}`); },
+            siap: () => this._set('siap'), keras: level => { if (this.state === 'dengar') this.app.hearing(true, level); }, batal: () => this._set('siap'), salah: why => { this._set('mati'); app.settings.set_boolean('listen', false); app.toast(`Panggilan suara berhenti: ${why}`); },
             bangun: () => { this.drop(); this.far = 0; app.reading = null; hush(); this._set('dengar'); app.tank.feel('penasaran', 6); if (app.desktop.alive) app.desktop.say(this.lang.hai); },
             teks: (t, other) => { this._set('siap'); this.done = this.said(t, other).catch(e => logError(e, 'Veno')); },
         });
@@ -121,7 +121,8 @@ export class Calls {
     // Keduanya menyala: Veno dan pengguna berbincang.
     get talks() { const s = this.app.settings; return s.get_boolean('speak') && s.get_boolean('listen') && this.ears.alive; }
     _set(state) {
-        this.state = state; const hot = state === 'dengar';
+        const hot = state === 'dengar'; if (hot !== (this.state === 'dengar')) this.app.hearing(hot);
+        this.state = state;
         this.mark.visible = state !== 'mati'; this.mark[hot ? 'add_css_class' : 'remove_css_class']('error');
         this.mark.tooltip_text = hot ? 'Veno sedang mendengarkan Anda' : 'Mikrofon terbuka, menunggu "hi Veno". Klik untuk mematikan';
         for (const p of [this.app.chat, this.app.work]) p?.voice[hot ? 'add_css_class' : 'remove_css_class']('error');

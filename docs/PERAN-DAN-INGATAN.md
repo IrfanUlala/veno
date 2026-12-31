@@ -790,10 +790,20 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 
 Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop menunggu penilaiannya.
 
-- **Jalan** (`symbiote.js`, `gait.js`, `mass.js`, `touch.js`): denyutnya hampir hilang (laju ±104% menjadi ±24%, panjang ±17% menjadi ±3%, tebal ±8% menjadi ±3%). Makin cepat badannya makin panjang dan tipis, ia meraba dulu sebelum berangkat, menipis untuk lewat celah antarjendela, dan meninggalkan bekas basah yang hilang dalam sekitar satu detik.
+- **Jalan** (`symbiote.js`, `gait.js`, `mass.js`, `touch.js`): denyutnya hampir hilang (laju ±104% menjadi ±24%, panjang ±17% menjadi ±3%, tebal ±8% menjadi ±3%). Makin cepat badannya makin panjang dan tipis, ia meraba dulu sebelum berangkat, dan menipis untuk lewat celah antarjendela.
 - **Kepala** (`head.js`, `talk.js`): wajah seperti topeng tanpa tengkorak bulat, leher tebal yang tertinggal oleh gerak kepalanya, mulut lebar bergigi ramping. Muncul pelan pertama kali (2,5 detik), singkat untuk jawaban berikutnya. Sesudah bicara mulutnya menutup, ia mendengarkan 4 detik, lalu terserap.
 - **Bentuk** (`watcher.js`, `props.js`): isinya mengalir dari garis luarnya, meleleh langsung menjadi bentuk berikutnya, berayun menyusul, dan terserap ke badan. Bentuk baru: `dengar`, `layar`, `sebagian`.
 - **Perilaku** (`mood.js`): `remember(ok, detik)` menyimpan kejadian; gagal tiga kali membuatnya lesu dan lambat sekitar tiga menit, tugas lebih dari satu menit yang beres dibanggakan lama. `hour` diisi pemakainya; mulai pukul 21.30 ia melambat. Saat disambut ia meregang dulu.
 - **Kartu izin** (`urge` di `play.js`): begitu kartunya ada, kegiatan lain ditinggalkan dan ia menunjuk kartunya dari jarak yang tidak menutupi tulisannya.
 - **Pratinjau**: penghitung geraknya dulu merebut giliran GTK, jadi saat berbicara sebagian gambar tidak pernah tampil. Sekarang tiap gambar tampil dan geraknya mengikuti waktu sebenarnya. Saat berbicara satu gambar sekitar 45 ms (22 per detik), selain itu sekitar 10 ms.
-- **Belum disambungkan:** desktop belum mengirim suara orang ke bentuk mendengarkan, belum punya hasil `sebagian`, dan kepalanya belum dipasang di `body/main.js`.
+- **Putaran kedua (2026-12-31, disetujui pengguna):**
+  - Kepala A, padat dan licin: rahang tumpul, mata sempit, kulit berotot, leher satu tabung utuh yang menyatu dengan kepala.
+  - Tentakel (`reach.js`, `mass-draw.js`): meruncing, melecut, menipis saat menegang, berpilin dengan ranting, dan ujungnya lendir yang menempel, melar, lalu putus.
+  - Lendir (`mass.js`): lapisan tipis mengilap yang tertinggal sebentar, lalu ditarik pulang dan terserap. Menggantikan bercak basah.
+  - Serat belakang hanya lepas tepat di belakang ekor. Sebelumnya lepas di samping, sehingga tampak seperti kaki belakang.
+- **Berbicara di desktop** (`speaker.js`, dipakai pratinjau dan `body/main.js`): tanda akhir tugas dihabiskan dulu, ia berlari ke tempat terdekat yang cukup untuk kepalanya, lalu bicara di sana. Suaranya dibunyikan jendela Veno (`agent/mulut.js`): tiap kalimat dibaca gerak mulutnya, dikirim lewat `Do {type: 'speak'}`, dan baru dibunyikan setelah kepalanya siap; letak yang terdengar dikabarkan tiap detik lewat `heard`. Yang dikirim ke tubuhnya hanya gerak mulut. Layar penuh, tubuh mati, tanpa GStreamer, atau hanya ada `spd-say`: suaranya tetap dibunyikan, tanpa kepala. Suara fish.audio kini ditunggu sampai utuh dulu bila diucapkan kepalanya.
+- **Mendengarkan:** `telinga.py` mengabarkan kerasnya suara (`keras`) selama menunggu perintah. Tentakelnya membentuk telinga, atau kepalanya yang memperhatikan bila sedang di luar.
+- **Lainnya yang disambungkan:** hasil `sebagian` (`finish`), "Lupakan semuanya" (`forget`), dan jam di akuarium jendela Veno. Pergantian ke malam membuatnya menguap, ke siang meregang.
+- **Pemeriksaan:** `gjs -m gnome-extension/tests/pasang.js` memasang ke folder sementara, memastikan tidak ada modul yang tertinggal dan tiap kelompok tombol punya pemicu di desktop, lalu menjalankan tubuh hasil pasangan itu. `preview.js --uji <folder> [1/2]` memencet semua tombol dan memeriksa reaksinya satu per satu.
+- **Sengaja tidak ada:** kepala di akuarium jendela Veno, karena menggambarnya di sana akan menahan jendelanya.
+- **Belum:** dipasang ke desktop. Menunggu penilaian pengguna di pratinjau.

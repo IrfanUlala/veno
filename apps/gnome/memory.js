@@ -142,7 +142,7 @@ export class MemoryPage {
         const d = new Adw.AlertDialog({heading: 'Lupakan semuanya?', body: `${n} ingatan akan dihapus dan tidak bisa dikembalikan.`, close_response: 'no', default_response: 'no'});
         d.add_response('no', 'Batal'); d.add_response('yes', 'Lupakan');
         d.set_response_appearance('yes', Adw.ResponseAppearance.DESTRUCTIVE);
-        d.connect('response', (_d, r) => { if (r === 'yes') this._try(() => this.app.store.clear()); });
+        d.connect('response', (_d, r) => { if (r === 'yes') this._try(() => { this.app.store.clear(); this.app.forgotten(); }); });
         d.present(this.widget);
     }
 }

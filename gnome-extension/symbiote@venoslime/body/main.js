@@ -11,6 +11,10 @@ import {draw, drawNest} from './mass-draw.js';
 import {tint} from './tint.js';
 import {Watcher} from './watcher.js';
 import {next, urge} from './play.js';
+import {Head} from './head.js';
+import {unpack} from './lips.js';
+import {Speaker} from './speaker.js';
+import {STAY, Talk} from './talk.js';
 
 const FRAME = .04;
 const dir = `${GLib.get_user_runtime_dir()}/veno-symbiote-${GLib.uuid_string_random()}`;
@@ -26,6 +30,8 @@ const save = (name, px, size) => {
 const out = GioUnix.OutputStream.new(1, false);
 const send = o => out.write_all(new TextEncoder().encode(`${JSON.stringify(o)}\n`), null);
 
+let head, speaker, voice = null; // kepala yang berbicara, dan suara yang sedang dibunyikan jendela Veno
+const talk = new Talk(), clock = () => GLib.get_monotonic_time() / 1e6;
 let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], before = null, hand = null, frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [], shown = null;
 let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'usil', startle: true, social: true, lang: 'id', voice: 'kita'};
 let home = null; // jendela Veno yang terlihat dan letak widgetnya
@@ -55,7 +61,22 @@ const DO = {
     carry: id => { work(); reach.carry(() => hand ?? pointer, () => hits.push(id)); },
     drop: secs => reach.drop(secs),
     seize: (id, rect) => { work(); reach.seize(rect, () => hits.push(id)); },
-    sleep: on => { veno.sleeping = on; },
+    sleep: on => { if (on) DO.quiet(true); veno.sleeping = on; },
+    // Mengucapkan satu potong suara. Kepalanya keluar dulu; id dijawab saat ia siap, lalu jendela Veno membunyikannya dan mengabarkan letaknya lewat heard.
+    speak: (id, track) => {
+        const mine = voice = {at: 0, mark: 0, heard: false}, {seconds} = track; head.ready();
+        speaker.say(unpack(track), {begin: () => { mine.mark = clock(); hits.push(id); }, clock: () => {
+            if (voice !== mine) return null;
+            const s = clock() - mine.mark; if (!mine.heard) return s < 6 ? 0 : null; // jendelanya tidak jadi membunyikannya
+            return mine.at + s < seconds + .1 ? mine.at + s : null;
+        }});
+    },
+    heard: at => { if (voice) Object.assign(voice, {at, mark: clock(), heard: true}); },
+    // Berhenti bersuara. gone: kepalanya juga langsung masuk.
+    quiet: (gone = false) => { voice = null; if (gone) speaker.stop(); else speaker.hush(); },
+    // Mikrofonnya mendengarkan pengguna. Bila kepalanya sedang di luar, kepalanya yang memperhatikan; bila tidak, tentakelnya membentuk telinga.
+    hear: (on, level = 0) => { if (on && !watcher.hearing) veno.sleeping = false; if (on !== watcher.hearing && talk.on) { if (on) talk.hush(60); else Object.assign(talk, {stay: STAY, idle: 0}); } watcher.listen(on, level); },
+    forget: () => { veno.mood.forget(); veno.news = 'lupa'; },
     feed: (x, y) => veno.feed(x, y),
     grab: (x, y) => veno.grabAt(x, y) || veno.grabAt(veno.spine[2].x, veno.spine[2].y),
     release: () => veno.release(),
@@ -96,14 +117,17 @@ function watch(dt) {
     says = watcher.step(dt) ?? says;
     veno.watching = watcher.on;
     // Selama bekerja ia bermain di jendela Veno, bukan di jendela lain. Aturan pengguna tentang mendatangi jendela tetap berlaku.
-    const host = watcher.on && !battery && home && (!cfg.kinds || cfg.kinds.length) ? home : null, c = veno.spine[2];
+    watcher.still = !!speaker.spot;
+    const host = watcher.on && !battery && !watcher.still && home && (!cfg.kinds || cfg.kinds.length) ? home : null, c = veno.spine[2];
     if (host && !veno.plan) { veno.next = Math.min(veno.next, .2); if (veno.act && !veno.act.home) veno.act.over = true; }
     if (!host && veno.act?.home) veno.act.over = true;
     veno.plan = host ? world => next(() => home, watcher.stage, veno, world, Math.random) : null;
     watcher.far = !!host && Math.hypot(Math.max(host.rect.x - c.x, 0, c.x - host.rect.x - host.rect.width), Math.max(host.rect.y - c.y, 0, c.y - host.rect.y - host.rect.height)) > 60;
     watcher.card = !!host && urge(host, veno);
-    if (watcher.showing && !battery) watcher.act(veno, bounds, dt);
-    if (!watcher.on || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
+    if (battery && !watcher.hearing) watcher.result = null; // tanda akhirnya tidak diperagakan, jadi tidak ditunggu
+    if (watcher.showing && (!battery || watcher.hearing)) watcher.act(veno, bounds, dt);
+    if (watcher.hearing && !watcher.still && !veno.sleeping) veno.attend(); // mendengarkan di luar sarangnya, supaya terlihat
+    if (!watcher.on || watcher.still || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
     if (!battery) veno.attend();
     else if (veno.mode === 'roam') veno.goHome(); // dengan baterai ia menonton dari sarangnya, supaya ringan
     else if (veno.mode === 'nest') veno.left = Math.max(veno.left, 8);
@@ -120,7 +144,7 @@ function step(q) {
     if (hand && veno) veno.work = Math.max(veno.work, veno.t + .5);
     if (!veno) {
         veno = new Symbiote(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-        mass = new Mass(veno); reach = new Reach();
+        mass = new Mass(veno); reach = new Reach(); speaker = new Speaker(veno, talk); head = new Head(talk);
     }
     for (const [name, ...a] of q.a ?? []) DO[name]?.(...a);
     if (tearing) tear(pointer);
@@ -134,15 +158,17 @@ function step(q) {
         const cling = !cfg.kinds || cfg.kinds.length > 0;
         if (!cling && !veno.act) veno.next = Math.max(veno.next, 5); // tidak mendatangi jendela
         const u = (i + 1) / n, at = from ? [from[0] + (pointer[0] - from[0]) * u, from[1] + (pointer[1] - from[1]) * u] : [-9999, -9999]; // geraknya dibagi rata, supaya lajunya tidak terbaca berlipat
-        veno.step(t, {pointer: at, startle: cfg.startle, social: cfg.social, rects: cling ? rects : [], bounds, kinds: cfg.kinds}); reach.step(t, veno); mass.step(t, reach.drawn);
+        speaker.before(bounds, !!watcher.result && !talk.on);
+        veno.step(t, {pointer: at, startle: cfg.startle, social: cfg.social, rects: cling ? rects : [], bounds, kinds: cfg.kinds}); reach.step(t, veno); mass.step(t, reach.drawn); speaker.after(q.dt / n, mass, bounds);
     }
     watch(q.dt);
     const reply = {}, slot = frame++ % 2, core = veno.spine[2];
     // Diam menempel di dinding: digambar separuh waktu, selama jendelanya juga diam.
-    const still = veno.act?.phase === 'diam' && !veno.act.swing && !q.r && !q.a && !veno.grab && Math.hypot(core.vx, core.vy) < 6 && !hand && !reach.lively && !veno.lively && reach.arms.every(a => a.phase === 'hold');
+    const still = !talk.on && veno.act?.phase === 'diam' && !veno.act.swing && !q.r && !q.a && !veno.grab && Math.hypot(core.vx, core.vy) < 6 && !hand && !reach.lively && !veno.lively && reach.arms.every(a => a.phase === 'hold');
     if (!shown || shown.old || !still) {
-        const d = draw(mass, reach, bounds);
-        save(`body${slot}`, tint(d.px, cfg.color), d.width * d.height * 4);
+        head.color = cfg.color;
+        const d = draw(mass, reach, bounds, head);
+        save(`body${slot}`, tint(d.px, cfg.color, d.keep), d.width * d.height * 4);
         shown = {img: [slot, d.x, d.y, d.width, d.height], old: false};
     } else shown.old = true;
     reply.img = shown.img;
@@ -157,7 +183,7 @@ function step(q) {
     if (veno.t > power) { power = veno.t + 10; battery = onBattery(); const now = new Date(); veno.mood.hour = now.getHours() + now.getMinutes() / 60; }
     Object.assign(reply, {
         at: [veno.x, veno.y], sleeping: veno.sleeping, mode: veno.mode, battery, prop: watcher.prop?.up ?? 0,
-        calm: (veno.sleeping || veno.mode === 'nest' && !stir && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !tearing && !veno.lively,
+        calm: (veno.sleeping || veno.mode === 'nest' && !stir && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !tearing && !veno.lively && !speaker.busy && !watcher.hearing,
         near: !!tearing || !!veno.nest && Math.hypot(pointer[0] - veno.nest.place(bounds).x, pointer[1] - veno.nest.place(bounds).y) < 420 && veno.nest.near(...pointer, bounds) < 14,
     });
     if (hits.length) { reply.hits = hits; hits = []; }

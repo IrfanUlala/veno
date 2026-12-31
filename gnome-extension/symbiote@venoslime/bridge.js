@@ -8,6 +8,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {line} from './lines.js';
+import {fine} from './lips.js';
 import {Lock} from './lock.js';
 import {route} from './path.js';
 
@@ -57,7 +58,7 @@ export class Bridge {
         this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, this);
         this._dbus.export(Gio.DBus.session, '/io/github/irfanulala/Veno/Body');
         this._name = Gio.bus_own_name_on_connection(Gio.DBus.session, `${APP}.Body`, Gio.BusNameOwnerFlags.NONE, null, null);
-        this._seen = Gio.bus_watch_name(Gio.BusType.SESSION, APP, Gio.BusNameWatcherFlags.NONE, (_c, _n, owner) => { this.owner = owner; }, () => { this.owner = null; this.until = 0; this._watching(false, false); });
+        this._seen = Gio.bus_watch_name(Gio.BusType.SESSION, APP, Gio.BusNameWatcherFlags.NONE, (_c, _n, owner) => { this.owner = owner; }, () => { this.owner = null; this.until = 0; this._watching(false, false); ext._do('hear', false); ext._do('quiet'); });
     }
 
     close() {
@@ -113,6 +114,11 @@ export class Bridge {
         try {
             const c = JSON.parse(json), {ext} = this, q = typeof c.query === 'string' ? c.query.trim().toLowerCase() : '';
             if (ext._stopped) done(false, 'Veno sedang dihentikan. Hidupkan lagi lewat menu Veno di panel.');
+            else if (c.type === 'speak' && fine(c.track)) ext.speak(c.track, done);
+            else if (c.type === 'heard' && c.at >= 0 && c.at < 600) { ext._do('heard', c.at); done(true, ''); }
+            else if (c.type === 'quiet' || c.type === 'forget') { ext._do(c.type); done(true, ''); }
+            else if (c.type === 'hear' && typeof c.on === 'boolean') { ext._do('hear', c.on, c.level >= 0 && c.level <= 1 ? c.level : 0); done(true, ''); }
+            else if (c.type === 'finish' && c.state === 'sebagian') { this._watching(false, c.state); done(true, ''); }
             else if (c.type === 'sleep' || c.type === 'wake') ext.dispatch({type: c.type}, done);
             else if (c.type === 'nest') { ext._do('nest'); done(true, 'Veno menuju sarangnya.'); }
             else if (c.type === 'feel' && MOODS.includes(c.name)) { ext._do('feel', c.name, 6); done(true, 'Suasana hati berubah.'); }

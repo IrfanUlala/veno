@@ -38,6 +38,7 @@ export class Bond {
         this.nudge -= dt;
         this.sulk = Math.max(0, this.sulk - dt * .02);
         this.on = world.social !== false;
+        if (this.on && this.tickled > 0 && !v.sleeping && !v.grab) { v.mood.feel('geli', .4); return; }
         if (!this.on || away(p) || !last || away(last) || v.grab) { this.look = null; this.wind = this.play = this.stare = 0; this.angle = null; return; }
         const moved = Math.hypot(p[0] - last[0], p[1] - last[1]) > .5;
         const touch = Math.min(...v.spine.map(q => Math.hypot(q.x - p[0], q.y - p[1]))), d = Math.hypot(p[0] - c.x, p[1] - c.y);
@@ -45,7 +46,6 @@ export class Bond {
         this.still = moved ? 0 : this.still + dt;
 
         if (v.sleeping) { this.look = null; return; } // tidurnya tidak terganggu
-        if (this.tickled > 0) { v.mood.feel('geli', .4); return; }
 
         // Merajuk: membelakangi penunjuk dan menjauh pelan-pelan.
         if (this.sulk >= 1 && this.sulking <= 0 && !v.food && v.rage <= 0 && v.fear <= 0) { this.sulking = 9; this.sulk = .4; v.news = 'merajuk'; }

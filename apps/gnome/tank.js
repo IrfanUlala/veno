@@ -16,7 +16,7 @@ const ZOOM = .6; // tubuh aslinya terlalu besar untuk ruang sekecil ini
 const MOODS = {
     netral: 'tenang', marah: 'marah', garang: 'bekerja', lapar: 'lapar', bingung: 'bingung', gatal: 'gatal', capek: 'capek', ngantuk: 'mengantuk',
     menguap: 'menguap', tidur: 'tidur', kaget: 'kaget', senang: 'senang', usil: 'ingin usil', penasaran: 'penasaran', bosan: 'bosan',
-    gembira: 'gembira', geli: 'kegelian', malu: 'malu', merajuk: 'merajuk', bangga: 'bangga', waspada: 'waspada', meregang: 'meregang', sedih: 'sedih',
+    gembira: 'gembira', geli: 'kegelian', malu: 'malu', merajuk: 'merajuk', bangga: 'bangga', waspada: 'waspada', meregang: 'meregang', sedih: 'sedih', lesu: 'lesu',
 };
 
 function matrix(rows) {
@@ -75,6 +75,8 @@ export const Tank = GObject.registerClass({
         if (!this._veno.sleeping) this._veno.mood.remember(ok, secs);
         this._speak(last);
     }
+    hear(on, level = 0) { if (on && !this._watcher.hearing) this._veno.sleeping = false; this._watcher.listen(on, level); }
+    forget() { this._veno.mood.forget(); this._veno.news = 'lupa'; }
     get watched() { return this._watcher.on; }
     stage(name) { this._watcher.stage = name; if (!this._watcher.on) this.feel(this._watcher.mood, 2.5); }
     _speak(text) { if (text && this._settings.get_boolean('watch-comments')) this.said(text); }
@@ -110,7 +112,7 @@ export const Tank = GObject.registerClass({
             if (this._watcher.on) { this._speak(this._watcher.step(dt)); if (!v.bond.busy) this.feel(this._watcher.mood, 1); }
             if (this._watcher.showing) this._watcher.act(v, bounds, dt);
             const t = dt * this._settings.get_double('body-speed');
-            v.watching = this._watcher.on;
+            v.watching = this._watcher.on; const now = new Date(); v.mood.hour = now.getHours() + now.getMinutes() / 60;
             v.step(t, {pointer: this._pointer, rects: [], bounds, startle: this._settings.get_boolean('startle'), social: this._settings.get_boolean('social')});
             this._reach.step(t, v); this._mass.step(t, this._reach.drawn);
         }

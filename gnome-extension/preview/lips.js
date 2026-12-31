@@ -57,3 +57,12 @@ function stress(loud, open) {
 
 // Nilai sebuah jejak pada detik t.
 export function read(v, t) { const q = t * RATE, i = Math.floor(q); return q < 0 || i >= v.length - 1 ? 0 : v[i] + (v[i + 1] - v[i]) * (q - i); }
+
+// Untuk dikirim ke tubuhnya: bilangan bulat 0 sampai 99. fine memeriksa kiriman dari luar.
+const PARTS = ['open', 'wide', 'round'], LONGEST = 120 * RATE;
+export const pack = t => ({seconds: t.seconds, beats: t.beats, phrases: t.phrases, ...Object.fromEntries(PARTS.map(k => [k, Array.from(t[k], v => Math.round(v * 99))]))});
+export const unpack = t => ({...t, ...Object.fromEntries(PARTS.map(k => [k, Float32Array.from(t[k], v => v / 99)]))});
+export const fine = t => {
+    const num = v => Number.isFinite(v) && v >= 0 && v <= LONGEST / RATE, list = (a, keys) => Array.isArray(a) && a.length < 1000 && a.every(o => keys.every(k => num(o?.[k])));
+    return !!t && num(t.seconds) && list(t.beats, ['at', 'force']) && list(t.phrases, ['from', 'to']) && PARTS.every(k => Array.isArray(t[k]) && t[k].length <= LONGEST && t[k].every(v => Number.isInteger(v) && v >= 0 && v <= 99));
+};

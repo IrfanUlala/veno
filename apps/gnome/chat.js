@@ -537,7 +537,7 @@ export class ChatPage {
             if (more) this.note(`Modelnya tampak kesulitan. ${more.nama} bisa mencobanya untuk satu pesan; pemakaiannya masuk ke akun itu.`, `Lanjutkan dengan ${more.nama}`, () => this.send({said: 'Lanjutkan pekerjaan tadi sampai tuntas. Pendekatan sebelumnya belum berhasil, jadi cari penyebabnya dari awal.', pick: more}));
             if (chat.salinan) this._copied(t);
         });
-        this._rest(state === 'selesai' || state === 'bertanya');
+        this._rest(state === 'sebagian' ? state : state !== 'terhenti');
         this._state(t, state);
         save();
         if (to && ok && !chat.gone) { this.move(t, to, true); return; }
@@ -548,7 +548,7 @@ export class ChatPage {
 
     // Widget yang boleh dimainkan tubuh Veno, selama terlihat.
     get toys() { const t = this.shown; return {tulis: this.box, kirim: this.go, status: t.busy, pesan: t.list.get_last_child(), kartu: t.card?.yes.get_parent()?.get_parent()}; }
-    // Tubuhnya berhenti menonton setelah semua pekerjaan selesai.
+    // Tubuhnya berhenti menonton setelah semua pekerjaan selesai. ok: true, false, atau 'sebagian'.
     _rest(ok) { const {app} = this; if (app.tank.watched && ![app.chat, app.work].some(p => p.threads.running.length)) app.watching(false, ok); }
 
     // Rencana kerja: satu kartu per tugas, isinya diganti setiap kali diperbarui.

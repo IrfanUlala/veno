@@ -6,6 +6,7 @@ export const NODES = 26;
 const TAU = Math.PI * 2;
 const EDGE = 60; // sejauh ini sasaran boleh berada di luar layar
 const MAX = 4;
+const PULL = new Set(['lontar', 'ronta', 'seize', 'carry', 'tahan']); // yang menegang karena menarik beban
 const FINGERS = 5, ORDER = [2, 0, 3, 1, 4]; // jari yang mengetuk bergantian, tidak berurutan seperti roda
 const PRESS = .055, LIFT = .17; // detik turun dan naiknya satu jari
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10);
@@ -32,7 +33,7 @@ export class Reach {
     }
 
     // Ada ujung yang sedang bergerak walau semua tentakelnya menempel.
-    get lively() { return this.arms.some(q => q.web || q.waves?.length); }
+    get lively() { return this.arms.some(q => q.web || q.waves?.length || q.jolt > .06); }
     get busy() { return this.arms.some(q => q.tag !== 'under' && q.tag !== 'wild'); }
     // Bagian massa yang sedang berada di luar tubuh.
     get drawn() { return Math.min(1, this.arms.reduce((s, q) => s + (q.long ?? 0) * q.fat, 0) / 620); }
@@ -47,7 +48,8 @@ export class Reach {
         }
         const {rand} = this;
         this.arms.push({...more, root, at, hold, fat, on, until, tag, splay, delay, phase: 'go', k: 0, f: 0, held: 0, p: null, aim: null, open: 0,
-            bend: (bend || (rand() < .5 ? -1 : 1)) * (.55 + .35 * rand()), tense: 0, seed: rand() * TAU,
+            bend: (bend || (rand() < .5 ? -1 : 1)) * (.55 + .35 * rand()), tense: 0, seed: rand() * TAU, lag: null, jolt: 0, left: null,
+            twigs: Array.from({length: 3}, (_, i) => ({u: .3 + .16 * i + .1 * rand(), side: rand() < .5 ? -1 : 1, long: 18 + 20 * rand(), r: .9 + .6 * rand(), curl: 1 + 1.5 * rand(), seed: rand() * TAU})),
             strands: Array.from({length: 17}, (_, i) => ({a: TAU * i / 17 + .3 * rand(), r: 1.5 + 1.5 * rand(), end: .82 + .18 * rand(),
                 back: 10 + 26 * rand(), wide: (rand() - .5) * 2, fan: TAU * i / 17 + .5 * rand(), far: .45 + .55 * rand(), seed: rand() * TAU}))});
     }
@@ -115,7 +117,7 @@ export class Reach {
         }
         if (!going) for (let i = q.web.length - 1; i >= 0; i--) { // surut lewat jalan yang sama: tunasnya dulu, dan induknya menunggu sampai tunasnya habis
             const s = q.web[i], deep = s.base ? s.base.base ? 2 : 1 : 0, grow = Math.max(0, Math.min(1, deep ? (q.open - .7 + .2 * (2 - deep)) / (.1 + .2 * (2 - deep)) : q.open * 1.42 - s.late)), g = grow * grow * (3 - 2 * grow);
-            s.len = Math.min(s.len, Math.max(s.peak * g, s.keep ?? 0)); s.keep = 0;
+            s.len = Math.min(s.len, Math.max(s.peak * g, s.keep ?? 0, s.len - 1500 * dt)); s.keep = 0; // yang tadi menunggu tunasnya menyusut cepat, tidak sekaligus
             if (s.base && s.len > .5) s.base.keep = Math.max(s.base.keep ?? 0, s.off);
         } else for (const s of q.web) {
             const grow = Math.max(0, Math.min(1, q.open * 1.42 - s.late)), g = grow * grow * (3 - 2 * grow);
@@ -141,6 +143,27 @@ export class Reach {
         this.arms = this.arms.filter(q => q.phase !== 'gone');
     }
 
+    // Lenturnya: tiap ruas menyusul letak semestinya dengan pegas, makin ke ujung makin terlambat, jadi belalainya mencambuk dan masih bergoyang sesudah menempel. Hasil: panjangnya.
+    _whip(q, dt, d, ux, uy) {
+        const {p} = q, n = NODES - 1, t = this.t, held = q.phase === 'hold', taut = PULL.has(q.tag) ? q.tense : .35 * q.tense, slack = held ? 1 - taut : .4, lag = q.lag ??= p.map(() => [0, 0, 0, 0, 0, 0, false]);
+        q.jolt *= Math.exp(-dt * 4.2);
+        const flick = q.phase === 'go' ? 1 : q.phase === 'back' ? -.7 : 0, free = Math.sin(Math.PI * q.k), size = Math.min(1, d / 150);
+        for (let i = 0; i <= n; i++) {
+            const u = i / n, mid = Math.sin(Math.PI * u), s = lag[i], pin = held ? mid : u * Math.min(1, 6 * (1 - q.k)); // ujung yang menempel dan pangkalnya tidak bergeser
+            const wave = flick * free * 26 * size * u * Math.sin(u * 5.2 - q.k * 7.5 + 1) * q.bend + (held ? 13 * size * q.jolt * mid * Math.sin(u * 9 + t * 27) * (1 - .5 * u) + slack * 7 * size * mid * (Math.sin(t * 1.5 + q.seed + u * 3) + .5 * Math.sin(t * 2.6 + q.seed * 2 - u * 5)) : 0);
+            const x = p[i].x - uy * wave, y = p[i].y + ux * wave + slack * Math.min(16, d * .07) * mid * (held ? 1 : q.k); // yang kendur melendut
+            if (!s[6]) { s[0] = x; s[1] = y; s[6] = true; }
+            const stiff = 1500 - 1150 * u, damp = 2 * Math.sqrt(stiff) * (.62 + .2 * u);
+            for (let k = 0, m = Math.max(1, Math.ceil(dt / .012)), h = dt / m; k < m; k++) { s[2] = (s[2] + (x - s[0]) * stiff * h) / (1 + damp * h); s[3] = (s[3] + (y - s[1]) * stiff * h) / (1 + damp * h); s[0] += s[2] * h; s[1] += s[3] * h; }
+            const ex = s[0] - x, ey = s[1] - y, e = Math.hypot(ex, ey), most = 46 * size, k = e > most ? most / e : 1;
+            if (k < 1) { s[0] = x + ex * k; s[1] = y + ey * k; }
+            p[i].x = x + ex * k * pin; p[i].y = y + ey * k * pin;
+        }
+        let long = 0; for (let i = 1; i <= n; i++) long += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+        q.thin = 1 - .3 * taut * Math.min(1, d / 160); // menarik beban: menipis
+        return long;
+    }
+
     _arm(q, dt, veno) {
         if ((q.delay -= dt) > 0) return;
         q.tune?.(q);
@@ -154,17 +177,18 @@ export class Reach {
         const ease = r => 1 - Math.exp(-dt * r);
         if (q.phase === 'go') { // mengumpul pelan, melesat, lalu mengerem sebelum menyentuh
             q.k = Math.min(1, q.k + dt * (q.fast ?? 1) / (.36 + d / 1150)); q.f = smooth(q.k);
-            if (q.k >= 1) { q.phase = 'hold'; q.on?.(); q.on = null; }
+            if (q.k >= 1) { q.jolt = 1; q.phase = 'hold'; q.on?.(); q.on = null; }
         } else if (q.phase === 'hold') {
             q.held += dt; q.hold -= dt;
             if (q.web) { q.open = q.hold > 0 ? Math.min(1, q.open + dt / 1.1) : q.open - dt / .75; q.flinch *= 1 - ease(7); this._creep(q, dt); } // merambat pelan, dan surutnya juga sulur demi sulur
             else q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease({seize: 5, lontar: 9, ronta: 9}[q.tag] ?? 2.5);
             if (q.tag === 'under' && this.t - this.lastKey > 1.6) q.hold = 0;
             if (q.until?.() || q.rest && Math.hypot(to[0] - q.rest[0], to[1] - q.rest[1]) > 14) q.hold = 0;
-            if (q.hold <= 0 && !(q.web && q.open > 0)) { q.phase = 'back'; q.k = 1; q.open = Math.max(0, q.open); }
+            if (q.hold <= 0 && !(q.web && q.open > 0)) { q.left = [...q.aim]; q.phase = 'back'; q.k = 1; q.open = Math.max(0, q.open); }
         } else {
             q.open *= 1 - ease(14); q.tense *= 1 - ease(3);
-            q.k = Math.max(0, q.k - dt * (q.fast ?? 1) / (.3 + d / 1500)); q.f = smooth(q.k);
+            const cling = q.splay && !q.even && !q.tips && !q.web && q.tag !== 'ronta' && q.k > .73 ? .4 : 1.15; // ujungnya enggan lepas, lalu menyentak pulang
+            q.k = Math.max(0, q.k - dt * cling * (q.fast ?? 1) / (.3 + d / 1500)); q.f = smooth(q.k);
             if (q.k <= 0) { q.phase = 'gone'; q.long = 0; return; }
         }
         let tx = q.aim[0], ty = q.aim[1];
@@ -177,7 +201,7 @@ export class Reach {
             ty += q.bob;
         }
         // Lengkung kubik: keluar menyamping dari massa, lalu melengkung masuk ke sasaran.
-        const bow = q.bend * (1 - .8 * q.tense) * Math.min(1, d / 130), ca = Math.cos(bow), sa = Math.sin(bow);
+        const bow = q.bend * (1 - (PULL.has(q.tag) ? .85 : .5) * q.tense) * Math.min(1, d / 130), ca = Math.cos(bow), sa = Math.sin(bow);
         const h1 = d * .42, h2 = d * .3, ux = dx / d, uy = dy / d;
         const x1 = c.x + (ux * ca - uy * sa) * h1, y1 = c.y + (uy * ca + ux * sa) * h1;
         const cb = Math.cos(bow * .8), sb = Math.sin(bow * .8), x2 = tx - (ux * cb + uy * sb) * h2, y2 = ty - (uy * cb - ux * sb) * h2;
@@ -191,6 +215,7 @@ export class Reach {
             if (q.waves?.length) { let w = 0; const u = i / (NODES - 1); for (const g of q.waves) w += Math.exp(-(((u - 1 + g * 2.3) / .09) ** 2)) * (1 - 2 * g); w *= 8 * Math.min(1, (1 - u) * 6) * Math.min(1, u * 4); p[i].x -= uy * w; p[i].y += ux * w; }
             if (i) long += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
         }
+        if (!path && !q.even && !q.tips && !q.web) long = this._whip(q, dt, d, ux, uy);
         q.long = long;
     }
 }

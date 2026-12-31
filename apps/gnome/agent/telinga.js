@@ -13,7 +13,7 @@ export async function noisy(list = () => run(['timeout', '3', 'pactl', '-f', 'js
 }
 
 export class Ears {
-    // on: {siap(), bangun(), teks(tulisan, tulisan dalam bahasa satunya), batal(), salah(sebab)}. argv: pengganti programnya, untuk tes.
+    // on: {siap(), bangun(), teks(tulisan, tulisan dalam bahasa satunya), batal(), salah(sebab), keras(0 sampai 1)}. argv: pengganti programnya, untuk tes.
     constructor(on, {argv = null, talks = talking} = {}) { Object.assign(this, {on, argv, talks, proc: null, timer: 0, mute: false}); }
     get alive() { return !!this.proc; }
 
@@ -28,7 +28,7 @@ export class Ears {
             try { [line] = out.read_line_finish_utf8(r); } catch { /* ditutup */ }
             if (this.proc !== p) return;
             if (line === null) { this._clear(); if (!told) this.on.salah?.('Pendengarnya berhenti sendiri.'); return; }
-            try { const m = JSON.parse(line); told ||= m.k === 'salah'; this.on[m.k]?.(m.teks ?? m.sebab, m.lain); } catch (e) { logError(e, 'Veno'); }
+            try { const m = JSON.parse(line); told ||= m.k === 'salah'; this.on[m.k]?.(m.teks ?? m.sebab ?? m.keras, m.lain); } catch (e) { logError(e, 'Veno'); }
             next();
         });
         next();

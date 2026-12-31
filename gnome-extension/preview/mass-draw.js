@@ -2,7 +2,6 @@
 // dengan ketinggian sendiri, jadi serat saling menindih dan meninggalkan celah gelap di antaranya.
 import {NEST, LAIR} from './nest.js';
 import {NODES, press, vineAt} from './reach.js';
-import {DRY} from './mass.js';
 
 let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0), whole = new Uint32Array(0), keep = new Uint8Array(0); // keep: bagian yang punya warna sendiri, seperti gigi dan mata
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -66,6 +65,31 @@ function fill(ax, ay, ra, bx, by, rb) {
     }
 }
 
+// Cairan kental: butir-butir [x, y, jari-jari] yang berdekatan melebur menjadi satu permukaan, lengkap dengan leher di antaranya. clear: beningnya bagian tengah; thick: cembungnya.
+let pool = new Float32Array(0);
+const BLOB = .62, LEVEL = .38; // jari-jari yang terlihat dibanding jangkauan butirnya, dan batas permukaannya
+function goo(balls, thick, clear, z, gain = 1.5) { // gain: makin kecil, makin menggembung sampai ke tengahnya
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y, r] of balls) { const R = r / BLOB + 1; x0 = Math.min(x0, x - R); x1 = Math.max(x1, x + R); y0 = Math.min(y0, y - R); y1 = Math.max(y1, y + R); }
+    x0 = Math.max(0, Math.floor(x0 - X0)); y0 = Math.max(0, Math.floor(y0 - Y0)); x1 = Math.min(W - 1, Math.ceil(x1 - X0)); y1 = Math.min(H - 1, Math.ceil(y1 - Y0));
+    const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 3 || h < 3) return;
+    if (pool.length < w * h) pool = new Float32Array(w * h); else pool.fill(0, 0, w * h);
+    for (const [x, y, r, k = 1] of balls) {
+        const R = r / BLOB, i2 = 1 / (R * R), cx = x - X0 - x0, cy = y - Y0 - y0; if (r < .3) continue;
+        for (let j = Math.max(0, Math.ceil(cy - R)), jb = Math.min(h - 1, cy + R); j <= jb; j++) { const ry = (j - cy) * (j - cy), a = Math.sqrt(Math.max(0, R * R - ry)); for (let i = Math.max(0, Math.ceil(cx - a)), ib = Math.min(w - 1, cx + a), o = j * w + i; i <= ib; i++, o++) { const q = 1 - ((i - cx) * (i - cx) + ry) * i2; pool[o] += k * q * q; } }
+    }
+    const dome = o => { const f = (pool[o] - LEVEL) * gain; return f <= 0 ? 0 : f >= 1 ? 1 : Math.sqrt(f * (2 - f)); };
+    for (let j = 1; j < h - 1; j++) for (let i = 1, o = j * w + 1; i < w - 1; i++, o++) {
+        const f = pool[o]; if (f < LEVEL * .7) continue;
+        const gx = pool[o + 1] - pool[o - 1], gy = pool[o + w] - pool[o - w], cov = clamp(.5 + (f - LEVEL) / (.5 * Math.hypot(gx, gy) + .02), 0, 1); if (cov <= 0) continue;
+        const n = (j + y0) * W + i + x0, up = dome(o); if (z + up * thick < depth[n]) continue;
+        let nx = (dome(o - 1) - dome(o + 1)) * thick * .5, ny = (dome(o - w) - dome(o + w)) * thick * .5; const l = 1 / Math.sqrt(nx * nx + ny * ny + 1); nx *= l; ny *= l;
+        const dif = Math.max(0, nx * LX + ny * LY + l * LZ), side = 1 - l; let sp = nx * HX + ny * HY + l * HZ; sp = sp > .6 ? sp ** 26 : 0;
+        const wet = Math.min(.8, sp * .62 * (side > .02 ? 1 : .25) + side * side * .16), a = cov * Math.min(1, clear + (1 - clear) * (1 - up) + wet), old = 1 - a, m = n * 4, v = .05 + .85 * dif;
+        out[m] = (4.5 + 23 * v + 176 * wet) * a + out[m] * old; out[m + 1] = (5.5 + 35 * v + 202 * wet) * a + out[m + 1] * old; out[m + 2] = (10.5 + 72 * v + 232 * wet) * a + out[m + 2] * old; out[m + 3] = 255 * a + out[m + 3] * old;
+        if (a > .95) depth[n] = z + up * thick;
+    }
+}
+
 const glint = (s, seed) => { const q = Math.sin(s * .13 + seed) * Math.sin(s * .047 + seed * 2.3); return q > .15 ? q * 1.35 : .06; };
 
 function trunk(q, mass, t) {
@@ -78,7 +102,8 @@ function trunk(q, mass, t) {
         nx.push(-(b.y - a.y) / d); ny.push((b.x - a.x) / d);
         // Pangkal melebur ke massa; benjolan bergerak ke ujung: isi tubuh yang sedang mengalir.
         const bulge = 1 + .07 * Math.sin(u * long * .05 - t * 3.4 + q.seed);
-        rad.push((base * (q.even ? .5 : (1 - u) ** .62) * bulge + 1.6 + 13 * q.fat * mass.size * Math.exp(-u * long / 30)) * grow);
+        const near = u * long, root = q.even ? 13 * Math.exp(-near / 30) : 15 * Math.exp(-near / 20) + 8 * Math.exp(-near / 58); // pangkalnya menggunung dari badan, lalu meruncing terus sampai ujung
+        rad.push(q.even ? (base * .5 * bulge + 1.6 + root * q.fat * mass.size) * grow : ((base * 1.06 * (1 - .93 * u ** .8) * bulge + .9) * mix(1, q.thin ?? 1, Math.min(1, near / 70)) + root * q.fat * mass.size) * grow);
     }
     const z = i => 9 + 12 * Math.exp(-i / last * long / 45);
     for (let i = 0; i < last; i++) tube(p[i].x, p[i].y, z(i) - rad[i], rad[i] * .86, p[i + 1].x, p[i + 1].y, z(i + 1) - rad[i + 1], rad[i + 1] * (q.even && i === last - 1 ? .35 : .86), .22, 0);
@@ -96,13 +121,13 @@ function trunk(q, mass, t) {
         go(from[0], from[1], 14, .6, .8);
         const end = Math.round(last * s.end);
         for (let i = 1; i <= end; i++) {
-            const u = i / last, join = Math.min(1, u * long / 34), a = s.a + u * long * .011 + .35 * Math.sin(u * 5 + s.seed);
+            const u = i / last, join = Math.min(1, u * long / 34), a = s.a + u * long * (q.even ? .011 : .021) + (q.even ? .35 : .6) * Math.sin(u * 5 + s.seed); // saling melilit
             const c = Math.sin(a) * rad[i] * .88, up = Math.cos(a) * rad[i] * .8;
             if (up < -rad[i] * .45 && join >= 1) { has = false; continue; } // sisi bawah tidak terlihat
-            const x = p[i].x + nx[i] * c, y = p[i].y + ny[i] * c, r = s.r * grow * clamp(rad[i] / 7, .45, 1.25);
+            const x = p[i].x + nx[i] * c, y = p[i].y + ny[i] * c, r = s.r * grow * (q.even ? clamp(rad[i] / 7, .45, 1.25) : clamp(rad[i] / 7, .3, 1.35) * (1 + .22 * Math.sin(u * 13 + s.seed * 3)));
             go(from[0] + (x - from[0]) * join, from[1] + (y - from[1]) * join, z(i) + up - r, r, .95);
         }
-        if (q.open > .03 && q.splay) { // ujung terurai dan mencengkeram permukaan
+        if (q.even && q.open > .03 && q.splay) { // ujung terurai dan mencengkeram permukaan
             lx = tip.x; ly = tip.y; lz = 7; lr = 1.9; has = true;
             const n = 7, l = q.splay * s.far * q.open;
             for (let i = 1; i <= n; i++) {
@@ -110,6 +135,40 @@ function trunk(q, mass, t) {
                 go(tip.x + Math.cos(a) * l * u, tip.y + Math.sin(a) * l * u, 7 - 5 * u, r, .9);
             }
         }
+    }
+}
+
+const mix = (a, b, k) => a + (b - a) * k;
+// Cabang kecil yang menggeliat di sepanjang tentakel yang panjang.
+function twigs(q, t) {
+    if (!q.p || q.even || q.long < 105) return;
+    for (const s of q.twigs) {
+        const i = Math.round(s.u * (NODES - 1)), a = q.p[i], b = q.p[Math.min(NODES - 1, i + 1)], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / d, dy = (b.y - a.y) / d, l = s.long * smoothly((q.f - s.u) * 5) * Math.min(1, (q.long - 105) / 70), pts = [];
+        if (l < 2) continue;
+        let x = a.x, y = a.y, h = Math.atan2(dy, dx) + s.side * (.5 + .15 * Math.sin(t * 2.1 + s.seed));
+        for (let j = 0; j <= 7; j++) { const u = j / 7; pts.push([x, y, 9 - 4 * u, s.r * (1.5 - 1.3 * u) + .15]); h += s.side * s.curl * .2 * Math.sin(t * 1.7 + s.seed + u * 2.5); x += Math.cos(h) * l / 7; y += Math.sin(h) * l / 7; }
+        vine(pts, s.seed, .9);
+    }
+}
+// Ujung yang menyentuh melebar seperti lendir: satu gumpal pipih dengan juluran tumpul yang tidak sama panjang. Saat lepas ia masih melekat, melar menjadi benang, lalu putus.
+function pad(q, t) {
+    if (!q.p || q.even || q.tips || q.web || !q.splay) return;
+    const tip = q.p[NODES - 1], k = smoothly(q.open), size = Math.abs(q.splay), off = q.phase === 'back' && q.left, far = off ? Math.hypot(tip.x - q.left[0], tip.y - q.left[1]) / (size * 3) : 0, stuck = off ? clamp(1 - far * .62, 0, 1) : 1; // far: 1 = benangnya sudah sepanjang yang ia sanggup
+    const away = off ? smoothly((far - .85) / .75) : 0, [cx, cy] = off ? [mix(q.left[0], tip.x, away), mix(q.left[1], tip.y, away)] : [tip.x, tip.y]; // sisanya terbang menyusul ujungnya
+    if (k > .02 || q.phase === 'back' && stuck > 0) {
+        const m = q.phase === 'back' ? smoothly(stuck * 1.5) : k, pre = q.p[NODES - 4], hx = tip.x - pre.x, hy = tip.y - pre.y, hd = Math.hypot(hx, hy) || 1, balls = [[cx, cy, size * .42 * m + 1.5]];
+        for (let i = 0; i < 7; i++) {
+            const o = q.strands[i], a = (i + .55 * Math.sin(o.seed)) / 7 * 2 * Math.PI, l = size * (.42 + .72 * o.far ** 1.6) * m * (1 + .05 * Math.sin(t * 2.3 + o.seed)), fat = size * (.34 - .1 * o.far) * (.4 + .6 * m);
+            for (let j = 1; j <= 4; j++) { const u = j / 4, w = a + .4 * Math.sin(o.seed * 2) * u; balls.push([cx + Math.cos(w) * l * u, cy + Math.sin(w) * l * u, fat * (1 - .5 * u), .75 - .25 * u]); } // juluran tumpul, pangkalnya lebar
+        }
+        if (q.phase !== 'back') for (let j = 1; j <= 4; j++) balls.push([tip.x - hx / hd * j * size * .2, tip.y - hy / hd * j * size * .2, size * .26 * m * (1 - j * .17) + 1, .8]); // merayap naik ke belalainya
+        goo(balls, 7, 1, 6, .42);
+    }
+    if (q.phase === 'back' && q.left && stuck > .02) { // benangnya makin tipis selama ditarik, lalu putus dan menyentak pulang
+        const dx = tip.x - cx, dy = tip.y - cy, d = Math.hypot(dx, dy); if (d < 3) return;
+        for (let i = 0; i < 3; i++) { const o = q.strands[i + 9], snap = far > .8 + .13 * i, side = (i - 1) * size * .22, r = clamp(size * .2 * (1.1 - .75 * far), .7, 3.2), pts = [], end = snap ? .3 : 1;
+            for (let j = 0; j <= 9; j++) { const u = 1 - j / 9 * end, thin = snap ? 1 - .7 * j / 9 : .35 + .65 * Math.abs(2 * u - 1) ** 1.6, bow = Math.sin(Math.PI * u) * (side * .6 + 3 * Math.sin(t * 30 + o.seed) * (snap ? 1 : .3)); pts.push([cx + dx * u + (-dy / d) * bow + side * (1 - u) * -dy / d, cy + dy * u + dx / d * bow + side * (1 - u) * dx / d, 7, r * thin + .25]); }
+            vine(pts, o.seed, .95); }
     }
 }
 
@@ -195,23 +254,20 @@ function creep(q, mass) {
 }
 const smoothly = x => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
 
-// Bekas basah di permukaan: selaput tipis yang mengering dari tepinya. Digambar paling bawah, jadi badannya selalu menutupinya.
-function stains(mass) {
-    for (const q of mass.stains) {
-        const left = 1 - q.age / DRY, a = .7 * smoothly(left * 1.4), r = q.r * (.5 + .5 * left), k = .35 + .65 * left, l = Math.hypot(q.dx, q.dy), nx = -q.dy / l, ny = q.dx / l, bow = 2.5 * Math.sin(q.seed), mx = q.x + q.dx * .5 * k + nx * bow, my = q.y + q.dy * .5 * k + ny * bow;
-        film(q.x, q.y, mx, my, r * 1.5, r * .8, a); film(mx, my, q.x + q.dx * k, q.y + q.dy * k, r * .8, .35, a);
-        for (const i of [-1, 1]) { const u = .2 + .5 * Math.abs(Math.sin(q.seed * 3 + i)), o = i * (r * 1.5 + 3 + 2 * Math.sin(q.seed * 5 + i)), x = q.x + q.dx * u + nx * o, y = q.y + q.dy * u + ny * o; film(x, y, x + q.dx * .08, y + q.dy * .08, r * .5, r * .3, a); } // percikannya
+// Lapisan lendir yang tertinggal di belakang badannya: tipis dan bening di tengah, menebal di pinggir, dan ujungnya menggumpal karena sedang ditarik pulang. Digambar paling bawah, jadi badannya selalu menutupinya.
+function slime(mass) {
+    const {slime: l} = mass; if (l.length < 2) return;
+    const far = l[0].d, all = Math.max(1, l.at(-1).d - far), balls = [], gap = 2;
+    for (let i = 1, d = Math.ceil(far / gap) * gap; i < l.length; i++) for (const a = l[i - 1], b = l[i]; d <= b.d; d += gap) { // butirnya diam di permukaan; hanya ujungnya yang bergerak
+        const s = Math.max(.01, b.d - a.d), k = (d - a.d) / s, x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, nx = -(b.y - a.y) / s, ny = (b.x - a.x) / s, full = a.r + (b.r - a.r) * k, near = smoothly((d - far) / all * 1.15);
+        for (let n = 0; n < 3; n++) { // tiga benang: menyatu menjadi selaput di dekat badannya, terurai dan tidak sama panjang di ujungnya
+            const e = d - far - n * (6 + .17 * all); if (e <= 0) continue;
+            const w = full * (1.15 - .3 * near) * Math.sin(d * (.034 + .013 * n) + n * 2.1) + full * (n - 1) * .55, r = full * (.2 + .5 * near) * (.75 + .25 * Math.sin(d * .12 + n * 2.7)) * Math.min(1, .25 + e / 26) + .5;
+            balls.push([x + nx * w, y + ny * w, r, gap / (r / BLOB) * Math.min(1, e / gap + .2)]);
+        }
     }
-}
-function film(ax, ay, bx, by, ra, rb, alpha) {
-    ax -= X0; bx -= X0; ay -= Y0; by -= Y0;
-    const pad = ra + 1, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy + 1e-6;
-    for (let j = Math.max(0, Math.floor(Math.min(ay, by) - pad)); j <= Math.min(H - 1, Math.max(ay, by) + pad); j++) for (let i = Math.max(0, Math.floor(Math.min(ax, bx) - pad)); i <= Math.min(W - 1, Math.max(ax, bx) + pad); i++) {
-        const t = clamp(((i - ax) * dx + (j - ay) * dy) / l2, 0, 1), ex = i - ax - dx * t, ey = j - ay - dy * t, r = ra + (rb - ra) * t, d = Math.hypot(ex, ey), c = clamp(r + .5 - d, 0, 1) * alpha, m = (j * W + i) * 4;
-        if (c <= 0 || c * 255 <= out[m + 3]) continue; // selaputnya tidak menebal di tempat goresannya bertumpuk
-        const s = d > .3 ? Math.max(0, -(ex * .55 + ey * .8) / (r + .5)) ** 5 : 0;
-        out[m] = (7 + 120 * s) * c; out[m + 1] = (9 + 140 * s) * c; out[m + 2] = (18 + 165 * s) * c; out[m + 3] = 255 * c;
-    }
+    for (const q of mass.beads) balls.push([q.x, q.y, q.r + .6, .9]); // tetesan yang tertinggal, melebur lagi saat tersusul
+    goo(balls, 4, .58, 0);
 }
 
 function body(mass) {
@@ -280,14 +336,15 @@ export function draw(mass, reach, view, head = null) {
     for (const q of reach.arms) if (q.p && q.extra) { const e = q.extra(); extras.set(q, e); for (const l of e.ink) for (const p of l.p) add(p[0], p[1], 9); }
     for (const p of mass.veno.spine) add(p.x, p.y, 54);
     for (const c of mass.clumps) add(c.x, c.y, 16);
-    for (const q of mass.stains) add(q.x, q.y, 12);
-    for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.2 * q.open + (q.tips ? 40 : 14)); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
+    for (const q of mass.slime) add(q.x, q.y, 18);
+    for (const q of mass.beads) add(q.x, q.y, 8);
+    for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.4 * q.open + (q.tips ? 40 : 14)); if (q.phase === 'back' && q.left && q.k > .5) add(...q.left, Math.abs(q.splay) * 1.4 + 6); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
     const speaks = !!head?.on; if (speaks) head.bounds(add);
     x0 = Math.floor(clamp(x0, view.x, view.x + view.width - 1)); y0 = Math.floor(clamp(y0, view.y, view.y + view.height - 1));
     x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
     begin(x0, y0, x1 - x0, y1 - y0);
-    stains(mass); body(mass);
-    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
+    slime(mass); body(mass);
+    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); twigs(q, mass.veno.t); pad(q, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
     if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep}); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4), keep: speaks ? keep : null};
 }
