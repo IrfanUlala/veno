@@ -93,15 +93,25 @@ function goo(balls, thick, clear, z, gain = 1.5) { // gain: makin kecil, makin m
 const glint = (s, seed) => { const q = Math.sin(s * .13 + seed) * Math.sin(s * .047 + seed * 2.3); return q > .15 ? q * 1.35 : .06; };
 
 // Dagingnya sering tertinggal dari tulangnya, atau menipis saat ditarik. Pangkal tentakel ikut daging itu, jadi selalu berada di dalam badan; makin ke ujung makin tidak berubah.
-function sunk(q, mass) {
-    const {p, seat: [i]} = q, bone = mass.veno.spine[i], [x, y] = mass.at(i, 0), most = mass.half(i) * .45;
+function sunk(q, p, mass) {
+    const {seat: [i]} = q, bone = mass.veno.spine[i], [x, y] = mass.at(i, 0), most = mass.half(i) * .45;
     let ox = p[0].x - bone.x, oy = p[0].y - bone.y; const d = Math.hypot(ox, oy), k = d > most ? most / d : 1; ox = x + ox * k - p[0].x; oy = y + oy * k - p[0].y;
-    let near = 0; return p.map((o, j) => { if (j) near += Math.hypot(o.x - p[j - 1].x, o.y - p[j - 1].y); const w = Math.exp(-near / 42) * (1 - j / (NODES - 1)); return {x: o.x + ox * w, y: o.y + oy * w}; });
+    let near = 0; return p.map((o, j) => { if (j) near += Math.hypot(o.x - p[j - 1].x, o.y - p[j - 1].y); const w = Math.exp(-near / 42) * (1 - j / (p.length - 1)); return {x: o.x + ox * w, y: o.y + oy * w}; });
+}
+// Titik fisikanya selalu sama banyak, jadi pada tentakel panjang jaraknya puluhan piksel. Digambar apa adanya, lengkungnya bersudut dan serat yang melilit terputus di tiap ruas.
+const FINE = 10; // px, jarak terjauh dua titik yang digambar
+export function fine(p, long) {
+    const last = p.length - 1, n = Math.ceil(long / FINE); if (n <= last) return p;
+    return Array.from({length: n + 1}, (_, j) => {
+        const s = j / n * last, i = Math.min(last - 1, Math.floor(s)), u = s - i, b = p[i], c = p[i + 1], a = p[i - 1] ?? {x: 2 * b.x - c.x, y: 2 * b.y - c.y}, d = p[i + 2] ?? {x: 2 * c.x - b.x, y: 2 * c.y - b.y};
+        const at = k => .5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u * u);
+        return {x: at('x'), y: at('y')};
+    });
 }
 function trunk(q, mass, t) {
-    const {long, f} = q, p = q.p && q.seat ? sunk(q, mass) : q.p;
-    if (!p || long < 6) return;
-    const thin = Math.sqrt(130 / (long + 90)), base = 15 * q.fat * clamp(thin, .5, 1.05), grow = Math.min(1, long / 60), last = NODES - 1;
+    const {long} = q; if (!q.p || long < 6) return;
+    const dense = q.even ? q.p : fine(q.p, long), p = q.seat ? sunk(q, dense, mass) : dense; // benda yang diperagakan memang boleh bersudut
+    const thin = Math.sqrt(130 / (long + 90)), base = 15 * q.fat * clamp(thin, .5, 1.05), grow = Math.min(1, long / 60), last = p.length - 1;
     const nx = [], ny = [], rad = [];
     for (let i = 0; i <= last; i++) {
         const a = p[Math.max(0, i - 1)], b = p[Math.min(last, i + 1)], d = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = i / last;
@@ -131,7 +141,7 @@ function trunk(q, mass, t) {
             const u = i / last, join = Math.min(1, u * long / 34), a = s.a + u * long * (q.even ? .011 : .021) + (q.even ? .35 : .6) * Math.sin(u * 5 + s.seed); // saling melilit
             const c = Math.sin(a) * rad[i] * .88, up = Math.cos(a) * rad[i] * .8;
             if (up < -rad[i] * .45 && join >= 1) { has = false; continue; } // sisi bawah tidak terlihat
-            const x = p[i].x + nx[i] * c, y = p[i].y + ny[i] * c, r = s.r * grow * (q.even ? clamp(rad[i] / 7, .45, 1.25) : clamp(rad[i] / 7, .3, 1.35) * (1 + .22 * Math.sin(u * 13 + s.seed * 3)));
+            const x = p[i].x + nx[i] * c, y = p[i].y + ny[i] * c, r = s.r * grow * (q.even ? clamp(rad[i] / 7, .45, 1.25) : clamp(rad[i] / 7, .3, 1.35) * (1 + .22 * Math.sin(u * 13 + s.seed * 3)) * (join < 1 ? 1 : clamp((up / rad[i] + .5) * 2.6, .15, 1))); // meruncing saat menyelam ke sisi bawah, jadi tidak berakhir sebagai takik
             go(from[0] + (x - from[0]) * join, from[1] + (y - from[1]) * join, z(i) + up - r, r, .95);
         }
         if (q.even && q.open > .03 && q.splay) { // ujung terurai dan mencengkeram permukaan

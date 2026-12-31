@@ -3,7 +3,8 @@
 import System from 'system';
 import {Symbiote, slits} from '../preview/symbiote.js';
 import {Mass, TRAIL} from '../preview/mass.js';
-import {Reach} from '../preview/reach.js';
+import {Reach, NODES} from '../preview/reach.js';
+import {fine} from '../preview/mass-draw.js';
 
 let bad = 0, n = 0;
 const notes = [], ok = (c, name) => { n++; notes.push(name); if (!c) { bad++; print(`GAGAL ${name}`); } };
@@ -294,6 +295,23 @@ for (const speed of [.5, 1, 1.25, 1.5]) {
         for (const q of r.arms) if (q.tag === 'under') most = Math.max(most, Math.abs(q.bob));
     }
     ok(most > .5 && most < 15, `laju ${speed}: ujung pengetik tersentak wajar (${most.toPrecision(3)} px)`);
+}
+// Tentakel ke tempat yang jauh digambar mulus: tidak bersudut di titik fisikanya, dan ruasnya cukup rapat untuk serat yang melilit.
+{
+    let gap = 0, bent = 0, seen = 0, ends = 0;
+    for (let k = 1; k <= 12; k++) {
+        const rand = seeded(k * 131), wide = {x: 0, y: 32, width: 1920, height: 1048}, v = new Symbiote(1300, 100, rand), r = new Reach(rand);
+        v.step(DT, {pointer: [20, 60], rects: [], bounds: wide}); r.strike(100 + 1600 * rand(), 900);
+        for (let i = 0; i < 60; i++) {
+            v.step(DT, {pointer: [20, 60], rects: [], bounds: wide}); r.step(DT, v);
+            for (const q of r.arms) if (q.tag === 'strike' && q.p && q.long > 600) {
+                const p = fine(q.p, q.long), a = p.at(-1), b = q.p.at(-1); seen++; ends = Math.max(ends, Math.hypot(a.x - b.x, a.y - b.y), Math.hypot(p[0].x - q.p[0].x, p[0].y - q.p[0].y));
+                for (let j = 1; j < p.length; j++) { gap = Math.max(gap, Math.hypot(p[j].x - p[j - 1].x, p[j].y - p[j - 1].y)); if (j > 1) bent = Math.max(bent, Math.abs(turn(Math.atan2(p[j].y - p[j - 1].y, p[j].x - p[j - 1].x) - Math.atan2(p[j - 1].y - p[j - 2].y, p[j - 1].x - p[j - 2].x)))); }
+            }
+        }
+    }
+    ok(seen > 50 && gap < 16 && bent < .35 && ends < .01, `tentakel jauh digambar mulus (ruas ${gap.toFixed(1)} px, belokan ${bent.toFixed(2)} rad, ${seen} bingkai)`);
+    const short = Array.from({length: NODES}, (_, i) => ({x: i * 5, y: 0})); ok(fine(short, 125) === short, 'tentakel pendek digambar apa adanya');
 }
 if (ARGV[0]) print(notes.join('\n'));
 print(bad ? `${bad} dari ${n} gagal` : `Tarikan dan rontaan: ${n} lulus`);
