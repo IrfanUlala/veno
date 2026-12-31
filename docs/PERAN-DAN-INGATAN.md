@@ -823,4 +823,7 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
   - Yang diterapkan: 5 lidah (`LOBES`) berisi 4 rumpun (`FINGERS`) menjulur bergantian kiri dan kanan (`_reachOut`), dan badannya menggembung ke arah lidah yang memegang (`_swell`). Sisanya tirai pendek di tepi badan (`fringe`).
   - `flesh` di `mass-draw.js` menggambar lidah sebagai satu selaput basah yang terurai menjadi jari. Serat yang tertinggal menyatu menjadi selaput dengan satu urat, jadi tidak lagi seperti sapu.
   - Biayanya: menggambar di pratinjau sekitar 9,9 ms per gambar, versi sebelum putaran ketiga 5,7 ms pada pengukuran yang sama.
+- **Sulur belakang dipendekkan (2026-12-31, pengguna: "terlalu panjang"):** di belakang ekor biasanya 47 px (tadinya 79), yang panjang 79 px (137), terjauh 121 px (237); badannya 111 px. Lendirnya ikut memendek.
+  - Penyebabnya: pangkal serat bergeser sampai ujung ekor yang sempit, jadi butuh jarak jauh untuk sejajar. Sekarang berhenti di pinggul (`HIP`), dan titik tempelnya lebih dekat ke jalur badan (`WIDE`).
+  - Aturan lama tetap: titik tempel diam, dan serat baru lepas setelah sejajar. Jari satu lidah kini juga menunggu sejajar sendiri, tidak ikut lepas bersama induknya.
 - **Belum:** dipasang ke desktop. Menunggu penilaian pengguna di pratinjau.
