@@ -30,6 +30,8 @@ jobs:
             gnome-extension/tests/path.js \
             gnome-extension/tests/bond.js \
             gnome-extension/tests/pull.js \
+            gnome-extension/tests/visit.js \
+            gnome-extension/tests/play.js \
             apps/gnome/tests/test.js \
             apps/gnome/tests/agent.js \
             apps/gnome/tests/proyek.js \
@@ -44,6 +46,8 @@ jobs:
             apps/gnome/tests/upload.js \
             apps/gnome/tests/koding.js \
             apps/gnome/tests/setara.js \
-            apps/gnome/tests/kerangka.js
+            apps/gnome/tests/kerangka.js \
+            apps/gnome/tests/suara.js \
+            apps/gnome/tests/telinga.js
           do echo "::group::$t"; gjs -m "$t" || failed="$failed $t"; echo "::endgroup::"; done
           [ -z "$failed" ] || { echo "::error::Failed:$failed"; exit 1; }
