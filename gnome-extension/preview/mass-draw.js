@@ -256,16 +256,16 @@ const smoothly = x => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
 
 // Lapisan lendir yang tertinggal di belakang badannya: tipis dan bening di tengah, menebal di pinggir, dan ujungnya menggumpal karena sedang ditarik pulang. Digambar paling bawah, jadi badannya selalu menutupinya.
 function slime(mass) {
-    const {slime: l} = mass; if (l.length < 2) return;
-    const far = l[0].d, all = Math.max(1, l.at(-1).d - far), balls = [], gap = 2;
-    for (let i = 1, d = Math.ceil(far / gap) * gap; i < l.length; i++) for (const a = l[i - 1], b = l[i]; d <= b.d; d += gap) { // butirnya diam di permukaan; hanya ujungnya yang bergerak
-        const s = Math.max(.01, b.d - a.d), k = (d - a.d) / s, x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, nx = -(b.y - a.y) / s, ny = (b.x - a.x) / s, full = a.r + (b.r - a.r) * k, near = smoothly((d - far) / all * 1.15);
-        for (let n = 0; n < 3; n++) { // tiga benang: menyatu menjadi selaput di dekat badannya, terurai dan tidak sama panjang di ujungnya
-            const e = d - far - n * (6 + .17 * all); if (e <= 0) continue;
-            const w = full * (1.15 - .3 * near) * Math.sin(d * (.034 + .013 * n) + n * 2.1) + full * (n - 1) * .55, r = full * (.2 + .5 * near) * (.75 + .25 * Math.sin(d * .12 + n * 2.7)) * Math.min(1, .25 + e / 26) + .5;
-            balls.push([x + nx * w, y + ny * w, r, gap / (r / BLOB) * Math.min(1, e / gap + .2)]);
+    const balls = [], t = mass.veno.t;
+    for (const q of mass.slime) {
+        const ex = q.x - q.ax, ey = q.y - q.ay, d = Math.hypot(ex, ey), n = Math.ceil(d / 1.5), thin = clamp(Math.sqrt(75 / (d + 12)), .62, 1.15) * q.size * q.grow * smoothly((d - 30) / 45); if (d < 6 || thin < .05) continue;
+        for (let i = 0; i <= n; i++) { // hanya pada serat yang sudah membentang: tebal di pangkalnya, melar tipis berbutir, dan sedikit melebar lagi di titik tempelnya
+            const k = i / n, o = 1 - k, x = o * o * q.ax + 2 * o * k * q.mx + k * k * q.x, y = o * o * q.ay + 2 * o * k * q.my + k * k * q.y, bead = 1 + .32 * Math.sin(k * d * .17 + q.seed - t * 1.6) + .16 * Math.sin(k * d * .39 + q.seed * 2);
+            const r = ((2.3 * (1 - .45 * k) + 7 * Math.exp(-k * d / 22)) * bead + 1.1 * Math.exp(-(((o * d - 3) / 8) ** 2))) * thin + .75;
+            balls.push([x, y, r, Math.max(.3, 1.5 / (r / BLOB) * .95)]);
         }
     }
+    if (!balls.length && !mass.beads.length) return;
     for (const q of mass.beads) balls.push([q.x, q.y, q.r + .6, .9]); // tetesan yang tertinggal, melebur lagi saat tersusul
     goo(balls, 4, .58, 0);
 }
@@ -336,7 +336,7 @@ export function draw(mass, reach, view, head = null) {
     for (const q of reach.arms) if (q.p && q.extra) { const e = q.extra(); extras.set(q, e); for (const l of e.ink) for (const p of l.p) add(p[0], p[1], 9); }
     for (const p of mass.veno.spine) add(p.x, p.y, 54);
     for (const c of mass.clumps) add(c.x, c.y, 16);
-    for (const q of mass.slime) add(q.x, q.y, 18);
+    for (const q of mass.slime) { add(q.x, q.y, 14); add(q.mx, q.my, 14); }
     for (const q of mass.beads) add(q.x, q.y, 8);
     for (const q of reach.arms) if (q.p) { for (const p of q.p) add(p.x, p.y, 28); add(q.p.at(-1).x, q.p.at(-1).y, Math.abs(q.splay) * 1.4 * q.open + (q.tips ? 40 : 14)); if (q.phase === 'back' && q.left && q.k > .5) add(...q.left, Math.abs(q.splay) * 1.4 + 6); if (q.web) { const b = q.box(); add(b.x, b.y, 34); add(b.x + b.w, b.y + b.h, 34); add(...q.aim, 48); } }
     const speaks = !!head?.on; if (speaks) head.bounds(add);

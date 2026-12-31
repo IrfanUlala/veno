@@ -355,6 +355,7 @@ function onSkin(a, y, k, at, size, v, open = 0) {
 }
 
 const PALES = new Set(['putih', 'perak']);
+const SUNK = 46; // sepanjang ini pangkal lehernya masih tenggelam di badan, dalam piksel
 const POINTS = 56, FUSE = .34; // FUSE: selebar ini kepala dan lehernya melebur
 // color: nama warna badannya, hanya untuk membedakan yang terang.
 export class Head {
@@ -379,6 +380,8 @@ export class Head {
             line.push([f(0) + (end[0] - at[0]) * w, f(1) + (end[1] - at[1]) * w, mix(-4, HIGH - size * .74, smooth(u * 1.15)), thick * (1 + .55 * Math.exp(-u / .05)) * gulp * Math.min(1, out * 6) * mix(Math.sqrt(Math.max(.02, 1 - Math.max(0, (u - .8) / .2) ** 2)), 1, join)]);
         }
         for (let n = 0; n < 14; n++) { let a = line[0]; for (let i = 1; i < POINTS; i++) { const b = line[i], d = line[i + 1]; line[i] = [(a[0] + 2 * b[0] + d[0]) / 4, (a[1] + 2 * b[1] + d[1]) / 4, b[2], b[3]]; a = b; } } // ruas rantainya tidak boleh terbaca sebagai sudut
+        // Pangkalnya berada di bawah serat badan dan baru muncul berangsur di tepinya, jadi tidak ada ujung tabung yang terlihat.
+        for (let i = 0, far = 0; i <= POINTS; i++) { if (i) far += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]); if (far > SUNK) break; const up = smooth((far - 6) / (SUNK - 6)); line[i][3] *= .45 + .55 * smooth(far / 22); line[i][2] -= (1 - up) * (line[i][3] * .86 + 10); }
         return this.shape = {line, size, cover, v, at};
     }
     bounds(add) { const {line, size, at} = this.plan(); for (const [x, y, , r] of line) add(x, y, r * 1.5 + 16);

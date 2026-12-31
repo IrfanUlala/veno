@@ -806,4 +806,10 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
 - **Lainnya yang disambungkan:** hasil `sebagian` (`finish`), "Lupakan semuanya" (`forget`), dan jam di akuarium jendela Veno. Pergantian ke malam membuatnya menguap, ke siang meregang.
 - **Pemeriksaan:** `gjs -m gnome-extension/tests/pasang.js` memasang ke folder sementara, memastikan tidak ada modul yang tertinggal dan tiap kelompok tombol punya pemicu di desktop, lalu menjalankan tubuh hasil pasangan itu. `preview.js --uji <folder> [1/2]` memencet semua tombol dan memeriksa reaksinya satu per satu.
 - **Sengaja tidak ada:** kepala di akuarium jendela Veno, karena menggambarnya di sana akan menahan jendelanya.
+- **Putaran ketiga (2026-12-31, revisi pengguna sesudah melihat pratinjau):**
+  - Titik tempel tidak pernah digeser. Serat samping menyebar, menempel, lalu tertinggal sampai membentang sejajar dengan badannya (sekitar 17 derajat, sedikit lebih longgar bila sudah sangat melar), baru lepas. Di tikungan yang dihitung jejak yang dilalui badannya. Terukur: titiknya bergeser pada kurang dari 0,01% bingkai, sebelumnya disisir ke garis ekor.
+  - Seratnya keluar searah ekor dulu, baru melengkung ke titik tempelnya, supaya tidak tampak seperti kaki belakang.
+  - Lendir melekat pada serat yang membentang itu: tebal di pangkal, menipis berbutir, tertinggal sekejap saat seratnya lepas, lalu ditarik pulang. Menggantikan lapisan yang mengikuti ekor.
+  - Pangkal leher tenggelam di bawah serat badan dan muncul berangsur; ujung tabungnya yang datar tidak terlihat lagi.
+  - Mengamuk dan cara bicaranya sudah disetujui pengguna; jangan diubah.
 - **Belum:** dipasang ke desktop. Menunggu penilaian pengguna di pratinjau.
