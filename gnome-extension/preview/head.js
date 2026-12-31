@@ -92,11 +92,8 @@ for (let t = 0; t < T.length; t += 3) {
     const [a, b, c] = [T[t], T[t + 1], T[t + 2]], p = (i, j) => [V.x[j] - V.x[i], V.y[j] - V.y[i], V.z[j] - V.z[i]], [ux, uy, uz] = p(a, b), [vx, vy, vz] = p(a, c), sum = k => V[k][a] + V[k][b] + V[k][c];
     if ((uy * vz - uz * vy) * sum('nx') + (uz * vx - ux * vz) * sum('ny') + (ux * vy - uy * vx) * sum('nz') < 0) { T[t + 1] = c; T[t + 2] = b; }
 }
-const kindAt = new Uint8Array(V.x.length); for (let t = 0; t < T.length; t++) kindAt[T[t]] = MAT[t / 3 | 0]; const KINDOF = i => kindAt[i];
+const kindAt = new Uint8Array(V.x.length); for (let t = 0; t < T.length; t++) kindAt[T[t]] = MAT[t / 3 | 0];
 const COUNT = V.x.length, F = Object.fromEntries(Object.entries(V).map(([k, v]) => [k, Float32Array.from(v)])), TRI = Uint16Array.from(T), KIND = Uint8Array.from(MAT), {u: FU, v: FV} = F;
-// Mulut yang menutup: kulit bibir atas mengalir turun dan bibir bawah naik sampai bertemu. SHUT: jauhnya tiap titik mengalir; LATE: tiap jalur mengalir dengan kelambatannya sendiri, seperti lendir.
-const SHUT = new Float32Array(COUNT), LATE = new Float32Array(COUNT);
-for (let i = 0; i < COUNT; i++) if (F.lip[i] && Math.abs(FU[i]) <= CORNER && KINDOF(i) === SKIN) { const a = FU[i], meet = mix(upper(a), lower(a), .8); SHUT[i] = (F.jaw[i] ? meet - lower(a) - .03 : meet - upper(a) + .03) * F.lip[i]; LATE[i] = .5 + .5 * Math.sin(a * 9 + 1.7 * Math.sin(a * 5 + 1)); }
 const [PX, PY, PZ, QX, QY, QZ] = Array.from({length: 6}, () => new Float32Array(COUNT));
 let W = 0, H = 0, depth = new Float32Array(0), who = new Int16Array(0), across = new Float32Array(0), down = new Float32Array(0);
 
@@ -231,14 +228,13 @@ function render(talk, size, view, cover, maw) {
     const S = size * SS, R = Math.ceil(size * 1.62) * SS; W = H = R * 2;
     if (depth.length < W * H) { depth = new Float32Array(W * H); who = new Int16Array(W * H); across = new Float32Array(W * H); down = new Float32Array(W * H); }
     depth.fill(-1e3, 0, W * H); who.fill(-1, 0, W * H);
-    const {jaw, wide: thin, round, seal = 0} = talk, open = .5 * jaw * (1 - seal) + .015, flow = seal * 1.7, cr = Math.cos(view.roll), sr = Math.sin(view.roll), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+    const {jaw, wide: thin, round, grin = 0} = talk, open = .5 * jaw + .015, cr = Math.cos(view.roll), sr = Math.sin(view.roll), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
     M = [cr * cy + sr * sp * sy, -sr * cp, cr * sy - sr * sp * cy, sr * cy - cr * sp * sy, cr * cp, sr * sy + cr * sp * cy, -sy * cp, -sp, cy * cp];
     const spin = (x, y, z, X, Y, Z, i) => { const x1 = x * cy + z * sy, z1 = z * cy - x * sy, y2 = y * cp + z1 * sp; Z[i] = z1 * cp - y * sp; X[i] = x1 * cr - y2 * sr; Y[i] = x1 * sr + y2 * cr; };
     for (let i = 0; i < COUNT; i++) {
         let x = F.x[i], y = F.y[i], z = F.z[i], ny = F.ny[i], nz = F.nz[i]; const m = F.lip[i], w = F.jaw[i];
-        if (m) { x *= 1 + m * (.07 * thin - .2 * round); z += m * .08 * round; y -= m * (w ? 0 : .025 * jaw + .02 * thin + .035 * (talk.nod ?? 0) * (x * x + .1) * 2); }
-        if (seal > 0 && kindAt[i] !== SKIN) { const k = 1 - .2 * seal; x *= k; z *= k; } // gigi dan gusinya mundur ke balik kulit
-        if (flow && SHUT[i]) { const k = smooth(clamp(flow - .7 * LATE[i], 0, 1)); y += SHUT[i] * k; const b = 1 + .05 * Math.sin(PI * k) + .02 * k; x *= b; z *= b; } // menggembung di tengah alirannya
+        if (m) { x *= 1 + m * (.07 * thin - .2 * round); z += m * .08 * round; y -= m * (w ? 0 : .025 * jaw + .02 * thin + .035 * (talk.nod ?? 0) * (x * x + .1) * 2);
+            if (grin) { const e = edgeOf(FU[i]) ** 2; x *= 1 + .09 * m * grin; y -= m * grin * (.12 * e + (w ? -.05 : .045) * (1 - e)); } } // menyeringai: sudutnya tertarik naik ke pipi, bibirnya tersingkap dari gigi atas dan bawah
         if (w) { y += .05 * jaw * w; const q = open * w, c = Math.cos(q), s = Math.sin(q), a = y - HINGE[0], b = z - HINGE[1]; y = HINGE[0] + a * c + b * s; z = HINGE[1] + b * c - a * s; const o = ny; ny = o * c + nz * s; nz = nz * c - o * s; }
         spin(x, y, z, PX, PY, PZ, i); const k = 1 + .09 * PZ[i]; PX[i] = R + PX[i] * S * k; PY[i] = R + PY[i] * S * k;
         spin(F.nx[i], ny, nz, QX, QY, QZ, i);
@@ -424,8 +420,8 @@ export class Head {
                 keep[m] = own * 64 > 255 ? 255 : own * 64;
             }
         }
-        const {jaw, seal} = talk, open0 = .5 * jaw * (1 - seal) + .015;
-        if (cover >= 1 && seal < .2) for (const s of this.spit) { // benangnya muncul saat mulut membuka dan putus bila terlalu lebar
+        const {jaw} = talk, open0 = .5 * jaw + .015;
+        if (cover >= 1) for (const s of this.spit) { // benangnya muncul saat mulut membuka dan putus bila terlalu lebar
             const k = smooth((jaw - .12) / .2) * (1 - smooth((jaw - s.snap) / .22)); if (k <= .02) continue;
             const R = W / SS / 2, spot = i => [Math.round(at[0]) - R + PX[i] / SS, Math.round(at[1]) - R + PY[i] / SS, HIGH + PZ[i] * size], a = spot(FANG.atas[s.a]), b = spot(FANG.bawah[s.b]);
             drool(to, a, b, s.sag * 5, s.thick, .75 * k);

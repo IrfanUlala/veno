@@ -3,7 +3,7 @@
 import {read} from './lips.js';
 
 const LEAD = .05;  // mulut membuka sedikit sebelum bunyinya terdengar
-export const RISE = 2.5, QUICK = 1.4, SINK = .95, SHUT = .7, STAY = 4, SIZE = 72; // detik keluar pertama kali, keluar berikutnya, terserap, mulut menutup, dan tinggal mendengarkan; besar kepala dalam piksel
+export const RISE = 2.5, QUICK = 1.4, SINK = .95, SMILE = .45, STAY = 4, SIZE = 72; // detik keluar pertama kali, keluar berikutnya, terserap, menyeringai, dan tinggal mendengarkan; besar kepala dalam piksel
 const AGAIN = 90, LINKS = 13; // selama ini sesudah bicara, kemunculannya yang singkat; ruas rantai lehernya
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = x => { const v = clamp(x, 0, 1); return v * v * (3 - 2 * v); };
@@ -16,7 +16,7 @@ const dip = d => d < 0 ? Math.exp(-((d / .1) ** 2)) : Math.exp(-((d / .2) ** 2))
 
 export class Talk {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, on: false, t: 0, out: 0, maw: 0, cover: 0, seal: 0, track: null, clock: null, begin: null, end: null, phase: 'diam', side: 1, jaw: 0, wide: 0, round: 0, squint: .2, idle: 0, away: Infinity, rise: RISE, plan: [], pose: {...REST}, speed: {yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, near: 0}, at: null, root: [0, 0], neck: [], arch: {bow: 1, high: 1}, waves: [], heard: -1});
+        Object.assign(this, {rand, on: false, t: 0, out: 0, maw: 0, cover: 0, grin: 0, track: null, clock: null, begin: null, end: null, phase: 'diam', side: 1, jaw: 0, wide: 0, round: 0, squint: .2, idle: 0, away: Infinity, rise: RISE, plan: [], pose: {...REST}, speed: {yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, near: 0}, at: null, root: [0, 0], neck: [], arch: {bow: 1, high: 1}, waves: [], heard: -1});
     }
 
     // track dari lips.js. begin: dipanggil saat kepalanya siap, untuk mulai membunyikan. clock: detik yang sedang terdengar, null sesudah habis. end: sesudah kepalanya terserap.
@@ -29,7 +29,7 @@ export class Talk {
         if (here) begin?.(); // kepalanya masih di luar: langsung menyambung
     }
     stop() { if (this.on && this.phase !== 'masuk') { this.phase = 'masuk'; this.track = null; } }
-    // Berhenti bersuara, tetapi kepalanya tinggal: mulutnya menutup dan ia mendengarkan. stay: berapa detik.
+    // Berhenti bersuara, tetapi kepalanya tinggal: ia menyeringai, giginya tetap terlihat, sambil mendengarkan. stay: berapa detik.
     hush(stay = STAY) { if (this.on && (this.phase === 'bicara' || this.phase === 'dengar')) Object.assign(this, {phase: 'dengar', track: null, idle: 0, stay}); }
     // Gumpalan yang merambat dari kepala ke badan di tiap tekanan kata.
     gulp(u) { let s = 0; for (const w of this.waves) s += w.force * Math.exp(-(((u - 1 + w.age * 1.5) / .1) ** 2)); return s; }
@@ -41,24 +41,24 @@ export class Talk {
         if (!this.at) this.side = root[0] > mid ? -1 : 1; // menghadap ke tengah layar
         if (this.phase === 'keluar') { this.out = Math.min(1, this.out + dt / this.rise); if (this.out >= 1) { this.phase = 'bicara'; this.begin?.(); } }
         else if (this.phase === 'dengar') { this.idle += dt; if (this.idle > this.stay) this.stop(); }
-        else if (this.phase === 'masuk') { this.out -= dt / SINK; if (this.out <= 0) { const {end} = this; Object.assign(this, {on: false, out: 0, maw: 0, cover: 0, seal: 0, at: null, neck: [], waves: [], phase: 'diam', jaw: 0, end: null, clock: null}); mass.veno.brace = 0; end?.(); return; } }
+        else if (this.phase === 'masuk') { this.out -= dt / SINK; if (this.out <= 0) { const {end} = this; Object.assign(this, {on: false, out: 0, maw: 0, cover: 0, grin: 0, at: null, neck: [], waves: [], phase: 'diam', jaw: 0, end: null, clock: null}); mass.veno.brace = 0; end?.(); return; } }
         const now = this.phase === 'bicara' ? this.clock?.() ?? null : null;
         if (this.phase === 'bicara') { this.idle = now === null ? this.idle + dt : 0; if (this.idle > .5) this.hush(); }
         // Dagingnya menyembur lebih dulu, lalu kulitnya mengalir dari belakang ke wajah.
         this.maw = clamp((this.out - .5) / .14, 0, 1); this.cover = clamp((this.out - .555) / .36, 0, 1);
-        const closed = this.phase === 'dengar' ? 1 : this.phase === 'masuk' ? Math.max(this.seal, .4) : 0;
-        this.seal = closed > this.seal ? Math.min(closed, this.seal + dt / SHUT) : Math.max(closed, this.seal - dt / .22);
+        const pleased = this.phase === 'dengar' || this.phase === 'masuk'; // seringainya dibawa sampai kepalanya terserap; mulutnya tidak pernah mengatup
+        this.smile = clamp((this.smile ?? 0) + (pleased ? dt / SMILE : -dt / .2), 0, 1); this.grin = smooth(this.smile) * (.93 + .07 * Math.sin(t * 1.9));
         mass.veno.brace = smooth(this.out * 2); // akar di badannya melebar dan mencengkeram selama menopang kepalanya
 
         // Mulut: langsung dari jejaknya. Saat baru keluar ia menganga, seperti menarik napas pertama.
         const {track} = this, s = (now ?? -9) + LEAD, on = track && now !== null, k = 1 - Math.exp(-dt * 32), yawn = this.phase === 'keluar' ? 1.15 * Math.sin(Math.PI * clamp((this.out - .46) / .54, 0, 1)) ** .7 : 0; // menganga lebar saat menyembur, seperti meraung tanpa suara
-        this.jaw += ((on ? read(track.open, s) : yawn) - this.jaw) * k;
+        this.jaw += ((on ? read(track.open, s) : yawn + .13 * this.grin) - this.jaw) * k;
         this.wide += ((on ? read(track.wide, s) : 0) - this.wide) * k; this.round += ((on ? read(track.round, s) : 0) - this.round) * k;
 
         // Kepala: hadapan tiap penggal kalimat, anggukan di tiap tekanan, dan ayunan pelan yang tidak pernah berhenti.
         const go = {...REST}, {arch} = this; let nod = 0, tilt = 0, glare = .16, bow = 1, high = 1;
         if (this.phase === 'keluar' && this.out < .47) { go.yaw = -1.9; go.pitch = .3; } // tumbuh membelakangi, lalu berayun ke depan
-        if (this.phase === 'dengar') { go.near = .75; go.roll = .14 * Math.sin(t * .5); go.pitch = .12; bow = .8; high = .92; glare = .3; } // condong mendekat, memperhatikan
+        if (this.phase === 'dengar') { go.near = .75; go.roll = .14 * Math.sin(t * .5); go.pitch = .12; bow = .8; high = .92; glare = .42; } // condong mendekat, memperhatikan
         if (on) {
             const i = this.plan.findLastIndex(p => p.from - .28 <= now), p = this.plan[i];
             if (p) {

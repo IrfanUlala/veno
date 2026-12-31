@@ -33,7 +33,7 @@ const send = o => out.write_all(new TextEncoder().encode(`${JSON.stringify(o)}\n
 let head, speaker, voice = null; // kepala yang berbicara, dan suara yang sedang dibunyikan jendela Veno
 const talk = new Talk(), clock = () => GLib.get_monotonic_time() / 1e6;
 let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], before = null, hand = null, frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [], shown = null;
-let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'usil', startle: true, social: true, lang: 'id', voice: 'kita'};
+let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'intip', startle: true, social: true, lang: 'id', voice: 'kita'};
 let home = null; // jendela Veno yang terlihat dan letak widgetnya
 const watcher = Object.assign(new Watcher(), {roams: true}), PACE = {jarang: .35, sedang: 1, sering: 2.5};
 
@@ -86,7 +86,7 @@ const DO = {
     // Menyapa orangnya: baru kembali, atau sudah terlalu lama bekerja.
     greet: what => { if (!watcher.on) veno.bond.greet(veno, what, what === 'istirahat' ? 'meregang' : 'gembira'); },
     tickle: () => veno.bond.tickle(veno),
-    typed: line => { if (!onScreen(line.x + line.w, line.y)) return; if (cfg.typing === 'diam' && !typing()) return; veno.type(line.x + line.w, line.y); if (veno.sleeping && !typing()) return; if (watcher.on && !typing()) return; if (cfg.typing !== 'usil' || typing()) reach.tease = Math.max(reach.tease, 4); reach.typed(line); },
+    typed: line => { if (!onScreen(line.x + line.w, line.y)) return; if (cfg.typing === 'diam' && !typing()) return; veno.type(line.x + line.w, line.y, line.x); if (veno.sleeping && !typing()) return; if (watcher.on && !typing()) return; if (cfg.typing !== 'usil' || typing()) reach.tease = Math.max(reach.tease, 4); reach.typed(line, typing() ? null : veno.spine[3]); },
     // Veno sendiri yang mengetik, satu kali per huruf. area: jendelanya, dipakai bila letak kursor teksnya tidak diketahui.
     tap: area => {
         ours = veno.t + .8; work();
@@ -172,7 +172,7 @@ function step(q) {
         shown = {img: [slot, d.x, d.y, d.width, d.height], old: false};
     } else shown.old = true;
     reply.img = shown.img;
-    const nest = veno.ruin ?? veno.nest, key = nest ? `${nest.corner} ${Math.floor(nest.grow * 70 + nest.eaten * 90)}` : '', stir = !!nest?.busy;
+    const nest = veno.ruin ?? veno.nest, key = nest ? `${nest.corner} ${nest.grow + nest.eaten}` : '', stir = !!nest?.stirring;
     if (!nest) { if (grown !== '') reply.nest = null; }
     else if (key !== grown || stir || stirred) {
         for (const front of [false, true]) { const o = drawNest(nest, front); save(`${front ? 'front' : 'back'}${slot}`, tint(o.px, cfg.color), o.width * o.height * 4); }

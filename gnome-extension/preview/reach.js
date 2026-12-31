@@ -75,16 +75,22 @@ export class Reach {
     }
 
     // line: {x, y, w, h} kotak tulisan yang sudah diketik; kursor teks ada di ujung kanannya.
-    typed(line) {
+    // from: letak badannya bila yang mengetik adalah pengguna. Tentakelnya lalu tetap di bawah baris itu, dan tidak keluar kalau harus melintasi tulisannya.
+    typed(line, from = null) {
         const gap = this.t - this.lastKey;
         this.line = line; this.lastKey = this.t;
         if (gap < 2) this.tease -= Math.min(gap, .6);
         for (const q of this.arms) if (q.tag === 'cover' && q.phase === 'hold') { q.flinch = 1; if (q.held > 2.4) q.hold = Math.min(q.hold, .2); } // tersentak tiap ketikan, baru mengalah kalau terus diusir
-        if (!this.arms.some(q => q.tag === 'under' && q.phase !== 'back'))
-            this.shoot({at: () => [this.line.x + this.line.w + 12, this.line.y + this.line.h + 7], hold: Infinity, fat: .6, tag: 'under', root: 3, more: {tips: Array(FINGERS).fill(9), waves: [], bob: 0, push: 0}});
+        const arm = this.arms.find(q => q.tag === 'under' && q.phase !== 'back'); this.shy = !!from;
+        if (from && !this._below(from)) { if (arm) arm.hold = 0; }
+        else if (!arm)
+            this.shoot({at: () => [this.line.x + this.line.w + 12, this.line.y + this.line.h + (this.shy ? 26 : 7)], hold: Infinity, fat: .6, tag: 'under', root: 3, more: {tips: Array(FINGERS).fill(9), waves: [], bob: 0, push: 0}});
         this.tap();
         if (this.tease <= 0 && line.w > 40) { this.tease = 9 + 7 * this.rand(); this.cover(); }
     }
+
+    // Badannya di bawah baris yang sedang diketik, jadi tentakelnya tidak perlu melintasi tulisan.
+    _below({y}) { return y > this.line.y + this.line.h + 40; }
 
     // Satu huruf, satu ketukan: satu jari menekan hurufnya, ujungnya tersentak, dan getarannya merambat ke pangkal.
     tap() {
@@ -182,7 +188,7 @@ export class Reach {
             q.held += dt; q.hold -= dt;
             if (q.web) { q.open = q.hold > 0 ? Math.min(1, q.open + dt / 1.1) : q.open - dt / .75; q.flinch *= 1 - ease(7); this._creep(q, dt); } // merambat pelan, dan surutnya juga sulur demi sulur
             else q.open += (1 - q.open) * ease(10); q.tense += (1 - q.tense) * ease({seize: 5, lontar: 9, ronta: 9}[q.tag] ?? 2.5);
-            if (q.tag === 'under' && this.t - this.lastKey > 1.6) q.hold = 0;
+            if (q.tag === 'under' && (this.t - this.lastKey > 1.6 || this.shy && !this._below(c))) q.hold = 0;
             if (q.until?.() || q.rest && Math.hypot(to[0] - q.rest[0], to[1] - q.rest[1]) > 14) q.hold = 0;
             if (q.hold <= 0 && !(q.web && q.open > 0)) { q.left = [...q.aim]; q.phase = 'back'; q.k = 1; q.open = Math.max(0, q.open); }
         } else {
@@ -213,6 +219,7 @@ export class Reach {
             p[i].x = a * c.x + b * x1 + e * x2 + g * tx; p[i].y = a * c.y + b * y1 + e * y2 + g * ty;
             if (path) [p[i].x, p[i].y] = path(t);
             if (q.waves?.length) { let w = 0; const u = i / (NODES - 1); for (const g of q.waves) w += Math.exp(-(((u - 1 + g * 2.3) / .09) ** 2)) * (1 - 2 * g); w *= 8 * Math.min(1, (1 - u) * 6) * Math.min(1, u * 4); p[i].x -= uy * w; p[i].y += ux * w; }
+            if (this.shy && q.tag === 'under' && this._below(c)) p[i].y = Math.max(p[i].y, this.line.y + this.line.h + 16); // lengkungnya pun tidak naik ke tulisannya
             if (i) long += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
         }
         if (!path && !q.even && !q.tips && !q.web) long = this._whip(q, dt, d, ux, uy);

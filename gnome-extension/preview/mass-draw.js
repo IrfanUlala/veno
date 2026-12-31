@@ -1,6 +1,6 @@
 // Menggambar massa serat menjadi piksel RGBA (premultiplied). Setiap serat adalah tabung bulat mengilap
 // dengan ketinggian sendiri, jadi serat saling menindih dan meninggalkan celah gelap di antaranya.
-import {NEST, LAIR} from './nest.js';
+import {NEST} from './nest.js';
 import {NODES, press, vineAt} from './reach.js';
 
 let W = 0, H = 0, X0 = 0, Y0 = 0, depth = new Float32Array(0), out = new Uint8ClampedArray(0), whole = new Uint32Array(0), keep = new Uint8Array(0); // keep: bagian yang punya warna sendiri, seperti gigi dan mata
@@ -185,12 +185,12 @@ function vine(points, seed, lit = .9) {
 }
 
 // Ujung yang mengetik: lima jari berbuku. Jari yang mengetuk menjulur ke huruf yang baru muncul.
-function hand(q, mass) {
+function hand(q, mass, shy) {
     const tip = q.p[NODES - 1], [cx, cy] = q.aim, k = q.open;
     if (k < .03) return;
     q.tips.forEach((age, i) => {
         const hit = press(age), side = i - 2, rx = tip.x + side * 9.5, ry = tip.y + 1 - 7 * press(age - .16) + Math.abs(side) * 2.5 + 1.4 * Math.sin(mass.veno.t * 3 + i * 1.9);
-        const ex = tip.x + (rx + (cx - 15 - rx) * hit - tip.x) * k, ey = tip.y + (ry + (cy - 13 - ry) * hit - tip.y) * k; // hurufnya di kiri atas ujung tentakel
+        const ex = tip.x + (rx + (cx - (shy ? 9 : 15) - rx) * hit - tip.x) * k, ey = tip.y + (ry + (cy - (shy ? 4 : 13) - ry) * hit - tip.y) * k; // hurufnya di kiri atas ujung tentakel; shy: menunjuk dari bawah, tanpa menyentuh hurufnya
         const mx = (tip.x + ex) / 2 + side * 4, my = Math.min(tip.y, ey) - 9 + 6 * hit, pts = []; // buku jarinya terangkat, ujungnya menunjuk ke bawah
         for (let j = 0; j <= 7; j++) { const u = j / 7, s = 1 - u; pts.push([s * s * tip.x + 2 * s * u * mx + u * u * ex, s * s * tip.y + 2 * s * u * my + u * u * ey, 9 + 5 * Math.sin(Math.PI * u) + 3 * hit, 3.5 - 1.9 * u + (j === 7 ? .6 + 1.1 * hit : 0)]); }
         vine(pts, i * 1.7 + q.seed, .95);
@@ -361,41 +361,53 @@ export function draw(mass, reach, view, head = null) {
     x1 = Math.ceil(clamp(x1, x0 + 1, view.x + view.width)); y1 = Math.ceil(clamp(y1, y0 + 1, view.y + view.height));
     begin(x0, y0, x1 - x0, y1 - y0);
     slime(mass); body(mass);
-    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); twigs(q, mass.veno.t); pad(q, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
+    for (const q of reach.arms) { trunk(q, mass, mass.veno.t); twigs(q, mass.veno.t); pad(q, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass, reach.shy); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
     if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep}); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4), keep: speaks ? keep : null};
 }
 
 // Sarang dianyam dari serat yang sama. Hanya digambar saat tumbuh; setelah jadi teksturnya dipakai ulang.
 export function drawNest(nest, front) {
+    const {sx, sy} = nest.place({x: 0, y: 0, width: 0, height: 0}), X = u => sx > 0 ? u : NEST - 1 - u, Y = v => sy > 0 ? v : NEST - 1 - v;
+    const cords = nest.cords.filter(c => c.front === front), size = NEST * NEST, store = (saved.get(nest) ?? saved.set(nest, [[], []]).get(nest))[+front];
+    // Urat yang sudah tenang tidak digambar ulang: gambarnya disimpan tiap beberapa urat, dan dipakai lagi saat sarangnya ditelan dari luar ke dalam.
+    let still = 0; if (!nest.broken) while (still < cords.length && nest.settled(cords[still])) still++;
+    let from = still; while (from > 0 && !store[from]) from--;
     begin(0, 0, NEST, NEST);
-    const {sx, sy} = nest.place({x: 0, y: 0, width: 0, height: 0});
-    const X = u => sx > 0 ? u : NEST - 1 - u, Y = v => sy > 0 ? v : NEST - 1 - v;
-    // Tersedot: setiap titik meluncur ke mulut di LAIR sejauh jarak yang sama, sambil sedikit memilin.
-    const pull = nest.eaten ** 1.5 * 330, suck = (u, v) => {
-        const x = u - LAIR, y = v - LAIR, d = Math.hypot(x, y) || 1, l = Math.max(0, d - pull), a = 1.2 * (1 - l / d) * Math.exp(-l / 110), c = Math.cos(a) * l / d, s = Math.sin(a) * l / d;
-        return [LAIR + x * c - y * s, LAIR + x * s + y * c, l];
-    };
-    nest.segs.forEach((s, id) => {
-        const q = Math.min(1, (nest.grow * 1.06 - s.at) / .06, s.q);
-        if (s.front !== front || q <= 0) return;
-        const a0 = s.gone ? Math.max(0, s.age - s.lag[0]) : 0, a1 = s.gone ? Math.max(0, s.age - s.lag[1]) : 0, melt = 1 - Math.max(a0, a1) ** 2, o = s.d;
-        if (melt <= 0) return;
-        // yang putus jatuh dan mencair
-        let r = Math.max(s.r0, s.r1), A = [s.x0 + o[0], s.y0 + o[1] + 230 * a0 * a0 * sy], B = [s.x0 + o[0] + (s.x1 + o[2] - s.x0 - o[0]) * q, s.y0 + o[1] + (s.y1 + o[3] - s.y0 - o[1]) * q + 230 * a1 * a1 * sy];
-        const thin = s.gone ? melt : 1;
-        if (pull > 0) { A = suck(...A); B = suck(...B); if (A[2] + B[2] < 6) return; r *= Math.min(1, .25 + (A[2] + B[2]) / 160); }
-        r *= thin;
-        const ax = X(A[0]), ay = Y(A[1]), bx = X(B[0]), by = Y(B[1]);
-        if (r < 4) { tube(ax, ay, r, s.r0 * thin, bx, by, r, (s.r0 + (s.r1 - s.r0) * q) * thin, .8, glint(id * 9, s.at * 40)); return; }
-        const d = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / d, ny = (bx - ax) / d, n = Math.ceil(r / 1.5);
-        const under = pull > 0 || nest.torn > 0 || s.gone ? .5 : .9;
-        tube(ax, ay, -r, r * under, bx, by, -r, r * under, .12, 0);
-        for (let i = 0; i < n; i++) { // kerak tebal: berkas serat, bukan satu batang
-            const w = k => Math.sin(i * 2.4 + k * .9) * r * .92, a = w(Math.round((s.x0 + s.y0) / 14)), b = w(Math.round((s.x0 + s.y0) / 14) + 1);
-            const z = Math.sqrt(Math.max(0, r * r - a * a)) * .8, g = 1.5 + 1.1 * Math.abs(Math.sin(i * 5.3));
-            tube(ax + nx * a, ay + ny * a, z, g, bx + nx * b, by + ny * b, z, g, .8, glint(id * 7 + i * 31, i));
-        }
+    if (from) { whole.set(store[from].ink); depth.set(store[from].deep); }
+    const keepIt = n => { for (const k in store) if (+k !== n && +k % 9) delete store[k]; store[n] = {ink: whole.slice(0, size), deep: depth.slice(0, size)}; };
+    cords.forEach((c, i) => {
+        if (i < from) return;
+        for (const run of nest.shape(c) ?? []) strand(c, run.map(([u, v, r]) => [X(u), Y(v), r]));
+        if (i + 1 <= still && ((i + 1) % 9 === 0 || i + 1 === still)) keepIt(i + 1);
     });
-    return {width: NEST, height: NEST, px: out.subarray(0, NEST * NEST * 4)};
+    if (nest.busy) for (const s of nest.segs) { // yang putus jatuh dan mencair
+        if (!s.gone || front) continue;
+        const a = Math.max(0, s.age - s.lag[0]), b = Math.max(0, s.age - s.lag[1]), melt = 1 - Math.max(a, b) ** 2, o = s.d; if (melt <= 0) continue;
+        tube(X(s.x0 + o[0]), Y(s.y0 + o[1] + 230 * a * a * sy), 3, Math.min(6, s.r0) * melt, X(s.x1 + o[2]), Y(s.y1 + o[3] + 230 * b * b * sy), 3, Math.min(6, s.r1) * melt, .8, .3);
+    }
+    return {width: NEST, height: NEST, px: out.subarray(0, size * 4)};
+}
+const saved = new WeakMap();
+// Satu urat sarang: selaput, kerak daging yang dililit serat, atau tali basah dari beberapa serat yang saling memilin.
+function strand(c, p) {
+    if (c.kind === 'web') { const balls = p.filter(q => q[2] > .6).map(q => [...q, .8]); if (balls.length) goo(balls, 3, .6, -4); return; }
+    const n = p.length - 1; if (n < 1) return;
+    let long = 0; const at = p.map((q, i) => i ? long += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0); if (long < 2) return;
+    // Titik di jarak d, dihaluskan supaya lengkungnya tidak bersudut.
+    const spotAt = d => { let i = 0; while (i < n - 1 && at[i + 1] < d) i++; const f = clamp((d - at[i]) / (at[i + 1] - at[i] || 1), 0, 1), q = [p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(n, i + 2)]]; return [0, 1, 2].map(k => { const [a, b, e, g] = q.map(o => o[k]); return .5 * (2 * b + (e - a) * f + (2 * a - 5 * b + 4 * e - g) * f * f + (3 * b - a - 3 * e + g) * f * f * f); }); };
+    const crust = c.kind === 'crust', m = Math.max(3, Math.ceil(long / (crust ? 7 : 6))), line = Array.from({length: m + 1}, (_, i) => spotAt(long * i / m)), side = line.map((_, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(m, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / d, (b[0] - a[0]) / d]; });
+    if (crust) { const balls = []; for (let d = 0; d <= long; d += 5) { const [x, y, r] = spotAt(d); if (r > .8) balls.push([x, y, r * 1.12, .62]); } if (balls.length) goo(balls, 8, 1, -6, .8); }
+    else for (let i = 0; i < m; i++) tube(...line[i].slice(0, 2), -1, Math.max(.4, line[i][2]) * .9, ...line[i + 1].slice(0, 2), -1, Math.max(.4, line[i + 1][2]) * .9, .4, .12);
+    const count = crust ? 9 : c.kind === 'main' ? 4 : 2;
+    for (let j = 0; j < count; j++) { // serat-seratnya memilin di permukaan
+        let l = null;
+        for (let i = 0; i <= m; i++) {
+            const [x, y, r0] = line[i], r = Math.max(.4, r0), u = i / m * long, a = c.seed + j * 6.283 / count + u * (crust ? .018 : .045) + .5 * Math.sin(u * .05 + j * 2 + c.seed), w = Math.sin(a) * r * (crust ? .95 : .85), z = Math.cos(a) * r * .8;
+            if (z < -r * .3) { l = null; continue; }
+            const q = [x + side[i][0] * w, y + side[i][1] * w, z + (crust ? 0 : 2), (crust ? clamp(r * .17, .5, 2.9) : clamp(r * .42, .45, 2.4)) * (1 + .2 * Math.sin(u * .09 + j * 1.7))], g = glint(u * 1.6 + j * 23, c.seed + j);
+            if (l) tube(...l.slice(0, 4), ...q, .9, g, l[4]);
+            l = [...q, g];
+        }
+    }
 }

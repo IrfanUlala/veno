@@ -10,6 +10,7 @@ Jalankan hanya tes yang terkait dengan berkas yang diubah: `gjs -m <berkas>`. Ja
 |---|---|
 | `preview/tint.js`, warna, `style.css`, teks | `apps/gnome/tests/test.js` |
 | gerak di `preview/` | `gnome-extension/tests/` `physics`, `pull`, `path`, `bond`, `visit`, `play` |
+| sarang (`preview/nest.js`) | `gnome-extension/tests/nest.js` |
 | kepala dan mulut saat berbicara | `gnome-extension/tests/talk.js` |
 | alat dan izin di `agent/` | `apps/gnome/tests/` `gate`, `loop`, `agent` |
 | proyek dan riwayat | `apps/gnome/tests/proyek.js` |

@@ -305,10 +305,10 @@ app.connect('activate', () => {
         if (!length || veno.sleeping) return;
         const [a] = inner.compute_cursor_extents(0), [b] = inner.compute_cursor_extents(inner.get_position());
         const [, p] = inner.compute_point(stage, point(a.get_x(), a.get_y())), [, q] = inner.compute_point(stage, point(b.get_x(), b.get_y()));
-        const left = windows.find(w => w.id === 1).x + 30, before = reach.covers;
-        veno.type(q.x, q.y);
-        reach.typed({x: Math.max(left, p.x), y: q.y, w: Math.max(0, q.x - Math.max(left, p.x)), h: b.get_height()});
-        if (reach.covers > before) veno.mood.feel('usil', 2.6), say(pick(['Kita bosan.', 'Tulis tentang kita.', 'Ini milik kita sekarang.']));
+        const left = windows.find(w => w.id === 1).x + 30;
+        veno.type(q.x, q.y, Math.max(left, p.x));
+        reach.tease = 9; // seperti pilihan bawaan di desktop: tidak menutupi tulisan
+        reach.typed({x: Math.max(left, p.x), y: q.y, w: Math.max(0, q.x - Math.max(left, p.x)), h: b.get_height()}, veno.spine[3]);
     });
 
     const motion = new Gtk.EventControllerMotion({propagation_phase: Gtk.PropagationPhase.CAPTURE});
@@ -384,13 +384,13 @@ app.connect('activate', () => {
         speaker.after(.04, mass, room());
     };
     const paint = t0 => {
-        const calm = !talk.on && (veno.sleeping || veno.mode === 'nest' && !veno.nest?.busy && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
+        const calm = !talk.on && (veno.sleeping || veno.mode === 'nest' && !veno.nest?.stirring && !veno.food && veno.rage <= 0) && !veno.grab && !reach.arms.length && !veno.lively;
         const core = veno.spine[2], still = !talk.on && !veno.grab && !veno.food && veno.rage <= 0 && !reach.arms.length && !veno.lively && Math.hypot(core.vx, core.vy) < 6;
         if (frame % (calm ? 3 : still ? 2 : 1) === 0) { // mendekam atau tidur: digambar sepertiga waktu; berhenti sejenak: separuh
         head.color = color0; spot = draw(mass, reach, {x: 0, y: 0, width: stage.get_width() || W, height: stage.get_height() || HT}, head);
         texture = upload(spot);
         }
-        const nest = veno.ruin ?? veno.nest, stage70 = nest ? Math.floor(nest.grow * 70 + nest.eaten * 90) : -1, stir = !!nest?.busy;
+        const nest = veno.ruin ?? veno.nest, stage70 = nest ? nest.grow + nest.eaten : -1, stir = !!nest?.stirring;
         if (!nest) { back = front = null; grown = -1; }
         else if (grown !== stage70 || stir || stirred) { // stirred: satu gambar terakhir setelah tenang
             grown = stage70;
