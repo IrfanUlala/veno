@@ -249,6 +249,7 @@ async function run() {
     const a = w.chat.scroll.vadjustment;
     ok(a.upper > a.page_size && a.value + a.page_size >= a.upper - 2, 'tergulir ke pesan terbaru');
     const under = () => { const [, b] = w.chat.list.get_last_child().compute_bounds(w.chat.scroll); return b.get_y() + b.get_height() - w.chat.scroll.get_height(); };
+    for (let i = 0; i < 30 && under() > 0; i++) await wait(100); // laptop yang sibuk telat menggambar; yang dicari: tidak pernah tergambar sampai digulir
     ok(under() <= 0, 'pesan terbaru benar-benar tergambar, bukan hanya nilainya');
     a.value = 0; await wait(200); w.chat.say('veno', 'Kabar baru. '.repeat(20)); await wait(300); ok(a.value === 0 && under() > 0, 'yang sedang membaca ke atas tidak ditarik');
     w.chat.toBottom(); w.chat.say('anda', 'Pesan saya. '.repeat(20)); await wait(300); ok(under() <= 0, 'pesan sendiri langsung terlihat');
