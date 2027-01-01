@@ -116,4 +116,9 @@ Dokumen berikut berbahasa Inggris: [Arsitektur](docs/ARCHITECTURE.md) · [Roadma
 
 ## Lisensi
 
-[GPL-2.0-or-later](LICENSE)
+Veno memakai dua lisensi:
+
+- **Kode program**: open source, [GPL-2.0-or-later](LICENSE)
+- **Karakter Veno** (tubuh, wajah, gerak, perilaku, sifat, dan gambarnya): kodenya terbuka untuk dilihat, tetapi terbatas, [Veno Character License](LICENSE-CHARACTER.md)
+
+Karakternya boleh dilihat, dijalankan, diubah, dan diterbitkan di fork yang tetap terhubung ke repo ini. **Dilarang menyalin atau menulis ulang karakternya ke repo, aplikasi, atau produk lain** tanpa izin tertulis.

@@ -116,4 +116,9 @@ npm run dev
 
 ## License
 
-[GPL-2.0-or-later](LICENSE)
+Veno comes under two licenses:
+
+- **Program code**: open source, [GPL-2.0-or-later](LICENSE)
+- **Veno the character** (body, face, movement, behaviour, personality and artwork): source-available, [Veno Character License](LICENSE-CHARACTER.md)
+
+You may read, run and change the character, and publish it in a fork that stays linked to this repository. **Do not copy or rewrite it into another repository, app or product** without written permission.

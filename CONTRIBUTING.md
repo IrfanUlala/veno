@@ -17,4 +17,4 @@ Issues and pull requests are welcome in English or Indonesian.
 
 Extension errors appear in `journalctl --user -f -o cat /usr/bin/gnome-shell`. On Wayland, log out and back in to load code changes.
 
-Contributions are licensed under GPL-2.0-or-later.
+Contributions are licensed under GPL-2.0-or-later. Contributions to the paths listed in [LICENSE-CHARACTER.md](LICENSE-CHARACTER.md) are licensed under the Veno Character License instead, and you allow the owner of the main repository to relicense them as part of Veno.
