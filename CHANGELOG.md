@@ -65,3 +65,4 @@
 - Veno walks to one beat: the body stretches as the front tentacle reaches, then contracts as it pulls, and each root steps as the wave passes
 - Veno leans into turns: its weight shifts inward with speed, inner tentacles shorten and outer ones reach out to brace
 - New icon: a grinning stencil face whose eyes fray into tentacles and drip slime, in gold on midnight blue. The source is `assets/veno.svg`; `tools/render-icon.js` writes every size
+- When Veno speaks, its face is a mask that frays into strands, and the neck is its own body: one end of the back rises and twists into it instead of a tube stuck on top

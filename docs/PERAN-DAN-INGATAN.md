@@ -853,3 +853,9 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
   - Langkah simulasinya sepanjang waktu yang benar-benar lewat, bukan tetap 40 md.
   - Jangan memberikan `Uint8ClampedArray` langsung ke `GLib.Bytes` atau `write_all`: GJS menyalinnya satu per satu, sekitar 40 kali lebih lambat. Bungkus dengan `new Uint8Array(px.buffer, px.byteOffset, px.length)`.
   - Yang masih bisa telat: dua ctrl+klik jauh atau lebih yang beruntun, dan digoyang keras sambil dipegang.
+- **Wajah dan leher dari serat** (2027-01-01, branch `tampilan-wajah-serat`; permintaan pengguna: kepala saat berbicara seperti Venom yang hanya memperlihatkan wajahnya, dan lehernya harus terlihat sebagai bagian badannya, bukan sambungan):
+  - Acuannya film: wajah berupa topeng yang bagian belakangnya terurai menjadi serat, leher berupa jalinan tali yang bercelah, pangkalnya melebar ke dalam massa badan. Sumber: wawancara DNEG di Cartoon Brew dan Art of VFX, Image Engine.
+  - Kepala (`head.js`): kulit berhenti di tepi koyak (`MASK`, `rag`), dagu meruncing, mata besar menyapu ke belakang. Tabung lehernya diganti 30 serat dalam tujuh untai yang saling melilit (`weave`, `cords7`) dan menempel di tengkoraknya.
+  - Sambungan: satu ujung badan benar-benar terangkat dan menjadi pangkal leher (`rise` dan `_lift` di `mass.js`; `_stem` di `talk.js`). Yang naik adalah ujung yang membelakangi arah hadapnya. Serat punggung habis di ketinggian yang berbeda-beda, dan 13 serat berangkat dari sekujur badan lalu memanjat lehernya (`roots`).
+  - Saat kepalanya masuk, `rise.k` ikut turun. Tanpa itu badannya melompat sekitar 50 px. Diperiksa `tests/talk.js`.
+  - Waktu gambarnya 2-3 md di atas versi lama (sekitar 37 md). Lompatan 40 px masih mungkin bila ia bicara terjepit di pojok; `speaker.js` mencegahnya dengan mencari tempat lapang dulu.

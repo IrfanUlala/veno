@@ -8,6 +8,8 @@ const HALF = [17, 28, 34, 34, 28, 17];  // setengah lebar tubuh di tiap ruas pun
 const FLOW = [-.02, .08, .07, -.02, -.18, -.36];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 
+export const LIFT = 4, MID = 2.5; // jarak titik garis tengah leher, dan ruas badan tempat lehernya berakar
+const THROAT = 25; // setengah lebar badan di tempat ia menjadi leher
 const FLAT = 22; // mulai memipih sedekat ini dari batas layar
 const flat = d => d > FLAT ? d : FLAT * Math.exp((d - FLAT) / FLAT);
 
@@ -17,7 +19,7 @@ const FROM = -1.5, FINE = 8, ROWS = 77; // garis tengah badannya: mulai di depan
 
 export class Mass {
     constructor(veno, rand = Math.random) {
-        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, slime: [], count: 0, bulge: [new Float64Array(21).fill(1), new Float64Array(21).fill(1)], ooze: () => (this.dice = Math.imul(this.dice, 48271) >>> 0) / 4294967296, dice: 0x5eed1, width: new Float64Array(61), line: new Float64Array(ROWS * 6), tail: null, wag: TAU * rand(), hook: rand() * TAU, sq: {q: 0, v: 0, x: 1, y: 0}});
+        Object.assign(this, {veno, rand, travel: 0, tide: 0, air: rand(), deep: 1, size: 1, dx: Math.cos(veno.face), dy: Math.sin(veno.face), cx: veno.x, cy: veno.y, spread: 1, high: 1, fat: [1, 1, 1, 1, 1, 1], norm: [], ball: 0, fold: 0, vol: [1, 1, 1, 1, 1, 1], flux: [0, 0, 0, 0, 0], off: {x: 0, y: 0, vx: 0, vy: 0}, seen: null, rise: null, puddle: 0, wall: null, press: 0, nose: [0, 0], push: [0, 0], calm: 0, flow: 0, turn: 1, swing: 0, hop: 0, slime: [], count: 0, bulge: [new Float64Array(21).fill(1), new Float64Array(21).fill(1)], ooze: () => (this.dice = Math.imul(this.dice, 48271) >>> 0) / 4294967296, dice: 0x5eed1, width: new Float64Array(61), line: new Float64Array(ROWS * 6), tail: null, wag: TAU * rand(), hook: rand() * TAU, sq: {q: 0, v: 0, x: 1, y: 0}});
         this._tail(.04, false); this._frame(1); this._line();
         this.mats = Array.from({length: MATS}, (_, i) => ({
             phase: (i * .618034 + .12 * rand()) % 1, turn: TAU * (i + rand()) / MATS, /* tersebar rata, supaya tidak ada lubang di kulitnya */ len: 2 + 2.4 * rand(), r: 1.7 + 2.7 * rand() ** 2,
@@ -79,6 +81,7 @@ export class Mass {
             const o = 14 * (2.5 - s); x += (this.cx + this.dx * o - x) * curl; y += (this.cy + this.dy * o - y) * curl;
             line[j * 6] = x; line[j * 6 + 1] = y; line[j * 6 + 2] = tx; line[j * 6 + 3] = ty;
         }
+        if (this.rise) this._lift();
         // Arahnya dihaluskan sepanjang setengah ruas, lalu lengkungnya diukur: di sisi dalam tikungan seratnya merapat dan tidak pernah saling menyilang.
         const dir = this.dir ??= new Float64Array(ROWS * 2);
         for (let j = 0; j < ROWS; j++) { let x = 0, y = 0; for (let i = -4; i <= 4; i++) { const k = clamp(j + i, 0, ROWS - 1) * 6, w = 5 - Math.abs(i); x += line[k + 2] * w; y += line[k + 3] * w; } const l = Math.hypot(x, y); dir[j * 2] = l > .01 ? x / l : this.dx; dir[j * 2 + 1] = l > .01 ? y / l : this.dy; }
@@ -87,6 +90,18 @@ export class Mass {
             line[j * 6 + 4] = Math.asin(clamp(dir[b * 2] * dir[a * 2 + 1] - dir[b * 2 + 1] * dir[a * 2], -1, 1)) / Math.max(4, long);
         }
         for (let j = 0; j < ROWS; j++) { line[j * 6 + 2] = -dir[j * 2 + 1]; line[j * 6 + 3] = dir[j * 2]; }
+    }
+
+    // Berbicara: satu ujung badannya terangkat dan menjadi pangkal lehernya, jadi serat punggungnya sendiri yang berbelok naik.
+    // rise: {path: garis tengah leher dari tengah badan, titik tiap LIFT piksel; k: seberapa terangkat; tail: ujung belakang yang naik}. Dari talk.js.
+    raised(s) { return this.rise ? this.rise.tail ? s - MID : MID - s : 0; }
+    _lift() {
+        const {line, rise: {path, k, tail}} = this, last = path.length - 1, way = tail ? -1 : 1;
+        for (let j = 0; j < ROWS; j++) {
+            const d = this.raised(FROM + j / FINE); if (d <= 0) continue;
+            const q = Math.min(last - .001, d * 19 * (1 + .45 * smooth(d / 2)) / LIFT), i = Math.floor(q), f = q - i, a = path[i], b = path[i + 1], w = k * smooth(d / 1.1), o = j * 6, tx = (b[0] - a[0]) / LIFT * way, ty = (b[1] - a[1]) / LIFT * way;
+            line[o] += (a[0] + (b[0] - a[0]) * f - line[o]) * w; line[o + 1] += (a[1] + (b[1] - a[1]) * f - line[o + 1]) * w; line[o + 2] += (tx - line[o + 2]) * w; line[o + 3] += (ty - line[o + 3]) * w;
+        }
     }
 
     // Terbang ia memanjang searah lajunya; membentur atau mendarat ia tergencet, lalu bergoyang kenyal sampai reda. Isinya tetap: yang memanjang menipis.
@@ -154,7 +169,8 @@ export class Mass {
     // Lebar tubuh dihitung sekali per langkah, lalu dibaca ribuan kali oleh serat.
     half(s) {
         const q = clamp(s, 0, 5) * 12, k = Math.min(59, Math.floor(q)), over = Math.max(0, -s, s - 5), w = this.width;
-        return (w[k] + (w[k + 1] - w[k]) * (q - k)) * (1 - .55 * Math.min(1, over));
+        const h = (w[k] + (w[k + 1] - w[k]) * (q - k)) * (1 - .55 * Math.min(1, over));
+        return this.rise ? h + (THROAT - h) * this.rise.k * smooth((this.raised(s) - .5) / 1.6) : h; // menyempit sampai selebar lehernya
     }
 
     _half(s) {

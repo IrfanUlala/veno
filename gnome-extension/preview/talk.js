@@ -1,6 +1,7 @@
 // Berbicara: serat di badan Veno menyembur menjadi leher dan kepala, kepalanya bergerak mengikuti suaranya, lalu terserap lagi.
 // Hanya sikap dan geraknya; gambarnya di head.js. Suaranya dibaca lewat clock(), letak yang sedang terdengar, jadi mulutnya tidak bisa melenceng.
 import {read} from './lips.js';
+import {LIFT, MID} from './mass.js';
 
 const LEAD = .05;  // mulut membuka sedikit sebelum bunyinya terdengar
 export const RISE = 2.5, QUICK = 1.4, SINK = .95, SMILE = .45, STAY = 4, SIZE = 72; // detik keluar pertama kali, keluar berikutnya, terserap, menyeringai, dan tinggal mendengarkan; besar kepala dalam piksel
@@ -35,13 +36,16 @@ export class Talk {
     gulp(u) { let s = 0; for (const w of this.waves) s += w.force * Math.exp(-(((u - 1 + w.age * 1.5) / .1) ** 2)); return s; }
 
     step(dt, mass, bounds) {
-        if (!this.on) { this.away += dt; mass.veno.brace = 0; return; }
+        if (!this.on) { this.away += dt; mass.veno.brace = 0; mass.rise = null; return; }
         this.t += dt; this.away = 0;
-        const {pose, speed, t} = this, root = mass.at(1.2, 0), mid = bounds.x + bounds.width / 2;
-        if (!this.at) this.side = root[0] > mid ? -1 : 1; // menghadap ke tengah layar
+        const {pose, speed, t} = this, root = mass.at(MID, 0), p = mass.veno.spine, mid = bounds.x + bounds.width / 2;
+        if (!this.at) { // menghadap ke tengah layar; lehernya tumbuh dari ujung badan yang membelakangi arah itu
+            this.side = root[0] > mid ? -1 : 1;
+            const fit = (a, b) => (-this.side * (a.x - b.x) - .5 * (a.y - b.y)) / (Math.hypot(a.x - b.x, a.y - b.y) || 1); this.tail = fit(p[5], p[3]) > fit(p[0], p[2]);
+        }
         if (this.phase === 'keluar') { this.out = Math.min(1, this.out + dt / this.rise); if (this.out >= 1) { this.phase = 'bicara'; this.begin?.(); } }
         else if (this.phase === 'dengar') { this.idle += dt; if (this.idle > this.stay) this.stop(); }
-        else if (this.phase === 'masuk') { this.out -= dt / SINK; if (this.out <= 0) { const {end} = this; Object.assign(this, {on: false, out: 0, maw: 0, cover: 0, grin: 0, at: null, neck: [], waves: [], phase: 'diam', jaw: 0, end: null, clock: null}); mass.veno.brace = 0; end?.(); return; } }
+        else if (this.phase === 'masuk') { this.out -= dt / SINK; if (this.out <= 0) { const {end} = this; Object.assign(this, {on: false, out: 0, maw: 0, cover: 0, grin: 0, at: null, neck: [], waves: [], phase: 'diam', jaw: 0, end: null, clock: null}); mass.veno.brace = 0; mass.rise = null; end?.(); return; } }
         const now = this.phase === 'bicara' ? this.clock?.() ?? null : null;
         if (this.phase === 'bicara') { this.idle = now === null ? this.idle + dt : 0; if (this.idle > .5) this.hush(); }
         // Dagingnya menyembur lebih dulu, lalu kulitnya mengalir dari belakang ke wajah.
@@ -85,8 +89,10 @@ export class Talk {
         want[0] = clamp(want[0], bounds.x + S * 1.4, bounds.x + bounds.width - S * 1.4); want[1] = clamp(want[1], bounds.y + S * 1.75, bounds.y + bounds.height - S * 1.3);
         // Lengkung lehernya: mendatar dari badan, naik di sisi belakang, melewati puncak, lalu turun ke tengkuk. Selagi merayap bagian awalnya rebah dan melendut.
         const low = this.phase === 'keluar' ? 1 - smooth((this.out - .36) / .22) : 0, [rx, ry] = root, top = Math.max(bounds.y + 58, Math.min(want[1] - 34 * arch.high, ry - 90)), back = arch.bow;
-        const P = [[rx, ry], [rx - side * (46 * back + 66 * low), ry - 26 + 44 * low], [rx - side * (74 * back + 78 * low), ry + (want[1] - ry) * .55 + 34 * low], [rx - side * 44 * back, top + 26], [(rx + want[0]) / 2 - side * 14, top], want];
-        const curve = w => { const q = clamp(w, 0, 1) * 5, i = Math.min(4, Math.floor(q)), f = q - i, p = j => P[clamp(j, 0, 5)], c = n => { const a = p(i - 1)[n], b = p(i)[n], d = p(i + 1)[n], e = p(i + 2)[n]; return .5 * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f * f * f); }; return [c(0), c(1)]; };
+        // Bagian pertamanya masih badannya sendiri: searah ujung badan yang terangkat.
+        const [e0, e1] = this.tail ? [p[5], p[3]] : [p[0], p[2]], el = Math.hypot(e0.x - e1.x, e0.y - e1.y) || 1, ox = (e0.x - e1.x) / el - side * .7, oy = (e0.y - e1.y) / el - .35, ol = Math.hypot(ox, oy) || 1;
+        const P = [[rx, ry], [rx + ox / ol * (50 * back + 30 * low), ry + oy / ol * (50 * back + 30 * low) + 10 * low], [rx - side * (74 * back + 78 * low), ry + (want[1] - ry) * .55 + 34 * low], [rx - side * 44 * back, top + 26], [(rx + want[0]) / 2 - side * 14, top], want];
+        const curve = w => { const q = clamp(w, 0, 1) * 5, i = Math.min(4, Math.floor(q)), f = q - i, g = j => P[clamp(j, 0, 5)], c = n => { const a = g(i - 1)[n], b = g(i)[n], d = g(i + 1)[n], e = g(i + 2)[n]; return .5 * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f * f * f); }; return [c(0), c(1)]; };
         const far = this.phase === 'keluar' ? way(this.out) : this.phase === 'masuk' ? smooth(this.out * 1.25) : 1, tip = curve(far), old = this.at ??= [...root], f = 1 - Math.exp(-dt * (this.phase === 'keluar' ? 20 : 13)), was = [...old];
         this.at = old.map((x, i) => x + (tip[i] - x) * f);
         // Rantainya: kepala bergerak dulu, tiap ruas menyusul dengan bobotnya sendiri, lalu lewat sedikit dan reda.
@@ -98,10 +104,21 @@ export class Talk {
             p[0] += p[2] * d; p[1] += p[3] * d;
         }
         neck[0] = [...root, 0, 0]; neck[n] = [...this.at, 0, 0];
+        this.mass = mass; mass.rise = this._stem();
         for (const w of this.waves) w.age += dt;
         this.waves = this.waves.filter(w => w.age < .9);
         for (const [i, v] of ['vx', 'vy'].entries()) mass.off[v] += clamp((this.at[i] - was[i]) / dt, -260, 260) * dt * 7; // badannya ikut terseret
         this.root = root;
+    }
+
+    // Garis tengah pangkal lehernya, dengan jarak titik yang tetap, untuk mengangkat ujung badannya (mass.js).
+    _stem() {
+        const {neck} = this, n = neck.length - 1, pts = Array.from({length: 4 * n + 1}, (_, i) => { const k = Math.min(n - 1, i >> 2), f = i / 4 - k; return [neck[k][0] + (neck[k + 1][0] - neck[k][0]) * f, neck[k][1] + (neck[k + 1][1] - neck[k][1]) * f]; });
+        for (let r = 0; r < 10; r++) { let a = pts[0]; for (let i = 1; i < pts.length - 1; i++) { const b = pts[i], d = pts[i + 1]; pts[i] = [(a[0] + 2 * b[0] + d[0]) / 4, (a[1] + 2 * b[1] + d[1]) / 4]; a = b; } }
+        const path = [pts[0]]; let far = 0;
+        for (let i = 1, left = LIFT; i < pts.length && path.length < 40; i++) { let [x, y] = pts[i - 1]; const ex = pts[i][0] - x, ey = pts[i][1] - y, l = Math.hypot(ex, ey); far += l; let at = left; for (; at <= l; at += LIFT) path.push([x + ex / l * at, y + ey / l * at]); left = at - l; }
+        while (path.length < 2) path.push([path[0][0], path[0][1] - LIFT]);
+        return {path, tail: this.tail, k: smooth((far - 40) / 110) * (this.phase === 'masuk' ? smooth(this.out / .6) : 1)};
     }
 
     // Sikap akhirnya, sudah termasuk anggukan.

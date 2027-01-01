@@ -346,11 +346,12 @@ function body(mass) {
             if (s < -.75 || s > 5.75 + end) { has = false; continue; }
             const w = clamp(1.18 * Math.asin(.97 * Math.sin(roll + .16 * (s - 2.5))) * .62 * clamp((Math.min(s + 1.2, 5.7 + end - s) + 1.1) / 1.6, .3, 1) * taper(s) + // tersebar rata, merapat di ujung
                 m.drift * taper(s) * Math.sin(s * 1.5 + m.seed + t * .45) + .12 * Math.sin(s * 3.1 + m.seed * 3 - t * .3), -.99, .99);
-            const brow = Math.min(s - (1.05 * w * w - .45), 5.55 + end * (.55 + .45 * Math.sin(m.seed * 7)) - .9 * w * w - s); // kedua ujungnya tumpul membulat: tiap serat berakhir di lengkungnya, bukan di satu titik
+            const up = mass.raised(s), climb = up > 0 ? mass.rise.k * (.95 + .95 * Math.sin(m.seed * 7)) : 0; // ujung yang menjadi leher: tiap seratnya habis di ketinggian sendiri, jadi tidak ada garis batas
+            const brow = Math.min(s - (1.05 * w * w - .45) - (mass.rise?.tail ? 0 : climb), 5.55 + end * (.55 + .45 * Math.sin(m.seed * 7)) - .9 * w * w - s - (mass.rise?.tail ? climb : 0)); // kedua ujungnya tumpul membulat: tiap serat berakhir di lengkungnya, bukan di satu titik
             if (brow < 0) { has = false; continue; }
             const [x, y] = mass.at(s, w), lift = 3.5 * Math.sin(s * 2.3 + m.seed * 5);
             const z = mass.dome(s, w) + lift, r = m.r * full * clamp(.35 + Math.cos(roll) * 2.4, .1, 1) * Math.sin(Math.PI * clamp(.06 + .9 * u, 0, 1)) ** .6
-                * clamp(.3 + brow * 2.2, .12, 1) * (.35 + .65 * taper(s));
+                * clamp(climb ? .1 + brow * 1.1 : .3 + brow * 2.2, .1, 1) * (.35 + .65 * taper(s));
             const jx = buzz ? buzz * 1.6 * Math.sin(t * 51 + m.seed + s) : 0;
             const g = glint(s * 17 + m.seed * 9, m.seed);
             if (has) tube(lx, ly, lz, lr, x + jx, y, z, r, .45 + .55 * clamp(z / 26, 0, 1), g, lg);
