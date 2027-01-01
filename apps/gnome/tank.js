@@ -32,14 +32,14 @@ export const Tank = GObject.registerClass({
     constructor(settings) {
         super({height_request: 236, overflow: Gtk.Overflow.HIDDEN, css_classes: ['tank'], accessible_role: Gtk.AccessibleRole.IMG});
         this.update_property([Gtk.AccessibleProperty.LABEL], ['Veno']);
-        Object.assign(this, {_settings: settings, _tick: 0, _mood: 'tenang', _pointer: [-999, -999], _skip: 0, _texture: null, always: false});
+        Object.assign(this, {_settings: settings, _tick: 0, _mood: 'tenang', _pointer: [-999, -999], _texture: null, always: false});
         this._veno = new Symbiote(230, 190);
         this._mass = new Mass(this._veno);
         this._reach = new Reach();
         this._watcher = new Watcher();
         this.said = () => {}; // ucapan saat menonton
         this._look();
-        for (const k of ['body-size', 'body-color']) settings.connect(`changed::${k}`, () => { this._look(); if (this._texture) { this._skip = 0; this._step(0); } });
+        for (const k of ['body-size', 'body-color']) settings.connect(`changed::${k}`, () => { this._look(); if (this._texture) this._step(0); });
 
         const motion = new Gtk.EventControllerMotion();
         motion.connect('motion', (_c, x, y) => { this._pointer = [x / this._zoom, y / this._zoom]; if (this._veno.grab) [this._veno.grab.x, this._veno.grab.y] = this._pointer; });
@@ -119,10 +119,9 @@ export const Tank = GObject.registerClass({
         if (v.news) { this._tell(v.news); v.news = null; }
         const mood = this._watcher.on && this._watcher.stage === 'pikir' ? 'berpikir' : MOODS[v.mood.name] ?? 'tenang';
         if (mood !== this._mood) { this._mood = mood; this.notify('mood'); }
-        const core = v.spine[2], still = Math.hypot(core.vx, core.vy) < 6 && !v.grab && !this._reach.arms.length && !v.lively;
-        if (blind || this._skip++ % (still ? 2 : 1)) return;
+        if (blind) return; // digambar di setiap langkah: laju yang berganti-ganti terlihat tersendat
         const d = draw(this._mass, this._reach, bounds);
-        this._texture = Gdk.MemoryTexture.new(d.width, d.height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new GLib.Bytes(d.px), d.width * 4);
+        this._texture = Gdk.MemoryTexture.new(d.width, d.height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new GLib.Bytes(new Uint8Array(d.px.buffer, d.px.byteOffset, d.px.length)), d.width * 4); // larik yang dijepit (clamped) disalin satu per satu oleh GJS: empat puluh kali lebih lambat
         this._spot = d;
         this.queue_draw();
     }

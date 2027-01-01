@@ -38,9 +38,10 @@ export class Host {
     }
 
     // Piksel yang baru ditulis. Ukurannya diperiksa dulu: membaca melewati ujung berkas akan menjatuhkan desktop.
-    pixels(name, size) {
+    pixels(name, size, at = 0) {
         const bytes = GLib.MappedFile.new(`${this.dir}/${name}`, false).get_bytes();
-        return bytes.get_size() >= size ? bytes : null;
+        if (!(at >= 0 && size > 0) || bytes.get_size() < at + size) return null;
+        return at || bytes.get_size() > size ? GLib.Bytes.new_from_bytes(bytes, at, size) : bytes;
     }
 
     _dead() { if (!this.closed) { this.close(true); this.onDead(); } }

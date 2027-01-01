@@ -8,10 +8,15 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Arah cahaya dari kiri atas, dan arah pantulannya ke mata.
 const LX = -.46, LY = -.62, LZ = .635, HX = -.255, HY = -.343, HZ = .904;
 
+// Pita mendatar yang terisi, dari kolom lo sampai hi. Kotak sebuah tentakel panjang hampir seluruhnya kosong; yang dibersihkan dan dikirim ke desktop hanya isinya.
+const BAND = 64, BIG = 150000; // tinggi satu pita, dan luas kanvas yang mulai dipotong menjadi pita, dalam piksel
+let lo = [], hi = [];
+function mark(x0, y0, x1, y1) { for (let b = Math.max(0, y0 / BAND | 0), e = Math.min(lo.length - 1, y1 / BAND | 0); b <= e; b++) { if (x0 < lo[b]) lo[b] = x0; if (x1 > hi[b]) hi[b] = x1; } }
+
 function begin(x, y, w, h) {
-    X0 = x; Y0 = y; W = w; H = h;
-    if (depth.length < w * h) { depth = new Float32Array(w * h); out = new Uint8ClampedArray(w * h * 4); whole = new Uint32Array(out.buffer); keep = new Uint8Array(w * h); }
-    depth.fill(-1e3, 0, w * h); whole.fill(0, 0, w * h);
+    for (let b = 0; b < lo.length; b++) if (hi[b] >= lo[b]) for (let j = b * BAND, e = Math.min(H, j + BAND); j < e; j++) { const a = j * W + Math.max(0, lo[b]), z = j * W + Math.min(W - 1, hi[b]) + 1; depth.fill(-1e3, a, z); whole.fill(0, a, z); } // bekas gambar sebelumnya
+    X0 = x; Y0 = y; W = w; H = h; lo = new Array(Math.ceil(h / BAND)).fill(1e9); hi = new Array(lo.length).fill(-1);
+    if (depth.length < w * h) { const n = Math.ceil(w * h * 1.6); depth = new Float32Array(n).fill(-1e3); out = new Uint8ClampedArray(n * 4); whole = new Uint32Array(out.buffer); keep = new Uint8Array(n); } // dilebihkan: tentakel yang sedang memanjang membutuhkan kanvas lebih besar di tiap gambar
 }
 
 // lit: terang dasar, wet: kuat kilap. Kilap dipecah oleh pemanggil supaya tampak basah, bukan plastik.
@@ -20,7 +25,7 @@ function tube(ax, ay, az, ra, bx, by, bz, rb, lit, wet, wet0 = wet) {
     const pad = Math.max(ra, rb) + 1;
     const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - pad)), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + pad));
     const y0 = Math.max(0, Math.floor(Math.min(ay, by) - pad)), y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by) + pad));
-    if (x0 > x1 || y0 > y1) return;
+    if (x0 > x1 || y0 > y1) return; mark(x0, y0, x1, y1);
     const dx = bx - ax, dy = by - ay, inv = 1 / (dx * dx + dy * dy + 1e-6), dr = rb - ra, dz = bz - az, dw = wet - wet0;
     const len2 = dx * dx + dy * dy, steep = Math.abs(dy) > .01, slope = steep ? dx / dy : 0, half = steep ? pad * Math.sqrt(1 + slope * slope) : 1e9;
     // Kapsulnya muat dalam satu lingkaran; irisannya dengan pita garis memberi batas tiap baris yang rapat.
@@ -55,7 +60,7 @@ function tube(ax, ay, az, ra, bx, by, bz, rb, lit, wet, wet0 = wet) {
 // Isi gelap selalu berada di bawah semua serat, jadi cukup diisi rata per baris.
 function fill(ax, ay, ra, bx, by, rb) {
     ax -= X0; bx -= X0; ay -= Y0; by -= Y0;
-    const r = Math.max(ra, rb), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / Math.max(2, r * .25)));
+    const r = Math.max(ra, rb), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / Math.max(2, r * .25))); mark(Math.max(0, Math.floor(Math.min(ax, bx) - r)), Math.floor(Math.min(ay, by) - r), Math.ceil(Math.max(ax, bx) + r), Math.ceil(Math.max(ay, by) + r));
     for (let k = 0; k <= n; k++) {
         const t = k / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, q = ra + (rb - ra) * t;
         for (let j = Math.max(0, Math.ceil(y - q)); j <= Math.min(H - 1, Math.floor(y + q)); j++) {
@@ -71,7 +76,7 @@ const BLOB = .62, LEVEL = .38; // jari-jari yang terlihat dibanding jangkauan bu
 function goo(balls, thick, clear, z, gain = 1.5) { // gain: makin kecil, makin menggembung sampai ke tengahnya
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y, r] of balls) { const R = r / BLOB + 1; x0 = Math.min(x0, x - R); x1 = Math.max(x1, x + R); y0 = Math.min(y0, y - R); y1 = Math.max(y1, y + R); }
     x0 = Math.max(0, Math.floor(x0 - X0)); y0 = Math.max(0, Math.floor(y0 - Y0)); x1 = Math.min(W - 1, Math.ceil(x1 - X0)); y1 = Math.min(H - 1, Math.ceil(y1 - Y0));
-    const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 3 || h < 3) return;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 3 || h < 3) return; mark(x0, y0, x1, y1);
     if (pool.length < w * h) pool = new Float32Array(w * h); else pool.fill(0, 0, w * h);
     for (const [x, y, r, k = 1] of balls) {
         const R = r / BLOB, i2 = 1 / (R * R), cx = x - X0 - x0, cy = y - Y0 - y0; if (r < .3) continue;
@@ -99,9 +104,9 @@ function sunk(q, p, mass) {
     let near = 0; return p.map((o, j) => { if (j) near += Math.hypot(o.x - p[j - 1].x, o.y - p[j - 1].y); const w = Math.exp(-near / 42) * (1 - j / (p.length - 1)); return {x: o.x + ox * w, y: o.y + oy * w}; });
 }
 // Titik fisikanya selalu sama banyak, jadi pada tentakel panjang jaraknya puluhan piksel. Digambar apa adanya, lengkungnya bersudut dan serat yang melilit terputus di tiap ruas.
-const FINE = 10; // px, jarak terjauh dua titik yang digambar
+const FINE = 10; // px, jarak dua titik yang digambar; yang sangat panjang melengkung lebih landai, jadi boleh sampai 15
 export function fine(p, long) {
-    const last = p.length - 1, n = Math.ceil(long / FINE); if (n <= last) return p;
+    const last = p.length - 1, n = Math.ceil(long / clamp(long / 75, FINE, 15)); if (n <= last) return p;
     return Array.from({length: n + 1}, (_, j) => {
         const s = j / n * last, i = Math.min(last - 1, Math.floor(s)), u = s - i, b = p[i], c = p[i + 1], a = p[i - 1] ?? {x: 2 * b.x - c.x, y: 2 * b.y - c.y}, d = p[i + 2] ?? {x: 2 * c.x - b.x, y: 2 * c.y - b.y};
         const at = k => .5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u * u);
@@ -220,6 +225,7 @@ function hand(q, mass) {
 function flood(pts) {
     let y0 = Infinity, y1 = -Infinity;
     for (const [, y] of pts) { y0 = Math.min(y0, y - Y0); y1 = Math.max(y1, y - Y0); }
+    const xs = pts.map(q => q[0] - X0); mark(Math.max(0, Math.floor(Math.min(...xs))), y0, Math.min(W - 1, Math.ceil(Math.max(...xs))), y1);
     for (let j = Math.max(0, Math.ceil(y0)); j <= Math.min(H - 1, Math.floor(y1)); j++) {
         const cut = [];
         for (let i = 0; i < pts.length; i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % pts.length], a = ay - Y0, b = by - Y0; if (a <= j !== b <= j) cut.push(ax - X0 + (bx - ax) * (j - a) / (b - a)); }
@@ -387,8 +393,19 @@ export function draw(mass, reach, view, head = null) {
     begin(x0, y0, x1 - x0, y1 - y0);
     slime(mass); body(mass);
     for (const q of reach.arms) { trunk(q, mass, mass.veno.t); twigs(q, mass.veno.t); pad(q, mass.veno.t); const e = q.p && extras.get(q); if (e) decor(e, q.f); if (q.p && q.tips) hand(q, mass); if (q.p && q.web && q.phase !== 'go') creep(q, mass); }
-    if (speaks) { keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep}); }
+    if (speaks) { mark(0, 0, W - 1, H - 1); keep.fill(0, 0, W * H); head.paint({W, H, X0, Y0, depth, out, keep}); }
     return {x: x0, y: y0, width: W, height: H, px: out.subarray(0, W * H * 4), keep: speaks ? keep : null};
+}
+
+// Gambar terakhir dipotong menjadi pita yang pas dengan isinya, berurutan di satu larik. Hasil: {px, parts: [[x, y, lebar, tinggi, letaknya dalam larik]]}, atau null bila kanvasnya kecil.
+let strip = new Uint32Array(0);
+export function slices(d) {
+    if (d.keep || W !== d.width || H !== d.height || W * H < BIG) return null;
+    const parts = []; let size = 0;
+    for (let b = 0; b < lo.length; b++) { if (hi[b] < lo[b]) continue; const x = Math.max(0, lo[b]), y = b * BAND, w = Math.min(W - 1, hi[b]) - x + 1, h = Math.min(H, y + BAND) - y; parts.push([x, y, w, h, size]); size += w * h; }
+    if (strip.length < size) strip = new Uint32Array(Math.ceil(size * 1.3));
+    for (const [x, y, w, h, at] of parts) for (let j = 0; j < h; j++) { const n = (y + j) * W + x; strip.set(whole.subarray(n, n + w), at + j * w); }
+    return {px: new Uint8ClampedArray(strip.buffer, 0, size * 4), parts: parts.map(([x, y, w, h, at]) => [x + d.x, y + d.y, w, h, at * 4])};
 }
 
 // Sarang dianyam dari serat yang sama. Hanya digambar saat tumbuh; setelah jadi teksturnya dipakai ulang.
@@ -398,7 +415,7 @@ export function drawNest(nest, front) {
     // Urat yang sudah tenang tidak digambar ulang: gambarnya disimpan tiap beberapa urat, dan dipakai lagi saat sarangnya ditelan dari luar ke dalam.
     let still = 0; if (!nest.broken) while (still < cords.length && nest.settled(cords[still])) still++;
     let from = still; while (from > 0 && !store[from]) from--;
-    begin(0, 0, NEST, NEST);
+    begin(0, 0, NEST, NEST); mark(0, 0, NEST - 1, NEST - 1);
     if (from) { whole.set(store[from].ink); depth.set(store[from].deep); }
     const keepIt = n => { for (const k in store) if (+k !== n && +k % 9) delete store[k]; store[n] = {ink: whole.slice(0, size), deep: depth.slice(0, size)}; };
     cords.forEach((c, i) => {

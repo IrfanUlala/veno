@@ -847,3 +847,9 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
   - Dilempar (`_fly` di `symbiote.js`): melayang, dua tentakel menangkap di depan, mengerem bertahap, lalu tergencet kenyal.
   - Sarang yang robek (`_tie`, `_swing` di `nest.js`): urat berbagi simpul, jadi jaringnya melecut, menjuntai, jatuh bersambung, dan mencair. Cara menelannya tidak diubah.
   - Sarang tampak tersendat karena lajunya berganti-ganti antara 25 dan 8 gambar per detik. Sekarang tetap 25 selama ia terjaga (hemat hanya saat tidur), jadi pemakaian CPU di sarang sedikit naik.
+- **Laju gambar** (2027-01-01, permintaan pengguna: beberapa adegan seperti *frame drop*):
+  - Saat menempel di jendela, 26% gambarnya kembar karena aturan hemat "digambar separuh waktu bila diam" menyala dan mati berganti-ganti. Aturan itu dihapus, di desktop dan di jendela Veno: laju yang tidak rata lebih mengganggu daripada laju yang rendah.
+  - Tentakel yang jauh: kanvasnya selebar layar dan hampir kosong. Sekarang `slices` di `mass-draw.js` hanya mengirim pita yang berisi (kira-kira seperlimanya). Setiap fungsi baru yang menulis piksel wajib memanggil `mark`; diperiksa `tests/pita.js`.
+  - Langkah simulasinya sepanjang waktu yang benar-benar lewat, bukan tetap 40 md.
+  - Jangan memberikan `Uint8ClampedArray` langsung ke `GLib.Bytes` atau `write_all`: GJS menyalinnya satu per satu, sekitar 40 kali lebih lambat. Bungkus dengan `new Uint8Array(px.buffer, px.byteOffset, px.length)`.
+  - Yang masih bisa telat: dua ctrl+klik jauh atau lebih yang beruntun, dan digoyang keras sambil dipegang.

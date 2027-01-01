@@ -7,7 +7,7 @@ import GLib from 'gi://GLib';
 import {Symbiote} from './symbiote.js';
 import {Mass} from './mass.js';
 import {Reach} from './reach.js';
-import {draw, drawNest} from './mass-draw.js';
+import {draw, drawNest, slices} from './mass-draw.js';
 import {tint} from './tint.js';
 import {Watcher} from './watcher.js';
 import {next, urge} from './play.js';
@@ -32,7 +32,7 @@ const send = o => out.write_all(new TextEncoder().encode(`${JSON.stringify(o)}\n
 
 let head, speaker, voice = null; // kepala yang berbicara, dan suara yang sedang dibunyikan jendela Veno
 const talk = new Talk(), clock = () => GLib.get_monotonic_time() / 1e6;
-let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], before = null, hand = null, frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [], shown = null;
+let bounds = null, rects = [], veno, mass, reach, pointer = [0, 0], before = null, hand = null, frame = 0, grown = '', stirred = false, tearing = null, swipe = 0, power = 0, battery = false, hits = [];
 let cfg = {speed: 1, color: 'biru', outings: 'sedang', kinds: null, typing: 'usil', startle: true, social: true, lang: 'id', voice: 'kita'};
 let home = null; // jendela Veno yang terlihat dan letak widgetnya
 const watcher = Object.assign(new Watcher(), {roams: true}), PACE = {jarang: .35, sedang: 1, sering: 2.5};
@@ -135,7 +135,7 @@ function watch(dt) {
 }
 
 function step(q) {
-    if (q.c) { if (q.c.color !== cfg.color) { shown = null; grown = ''; } cfg = q.c; watcher.lang = cfg.lang; watcher.voice = cfg.voice; }
+    if (q.c) { if (q.c.color !== cfg.color) grown = ''; cfg = q.c; watcher.lang = cfg.lang; watcher.voice = cfg.voice; }
     if (q.b) bounds = q.b;
     if (q.r) rects = q.r;
     if (q.v !== undefined) home = q.v;
@@ -151,9 +151,9 @@ function step(q) {
     if (veno.grab) { veno.grab.x = pointer[0]; veno.grab.y = pointer[1]; }
     const hidden = reach.carrying || !cfg.startle && cfg.social === false, from = hidden ? null : before ?? pointer;
     before = hidden ? null : pointer;
-    const pranks = reach.pranks, n = Math.max(1, Math.min(5, Math.round(q.dt / FRAME)));
+    const pranks = reach.pranks, n = Math.max(1, Math.min(5, Math.round(q.dt / FRAME))), each = Math.max(.02, Math.min(.05, q.dt / n)); // langkahnya sepanjang waktu yang benar-benar lewat, supaya lajunya rata walau gambarnya datang tidak rata
     for (let i = 0; i < n; i++) {
-        const t = FRAME * cfg.speed;
+        const t = each * cfg.speed;
         if (veno.mode === 'nest') veno.left -= t * (PACE[cfg.outings] - 1);
         const cling = !cfg.kinds || cfg.kinds.length > 0;
         if (!cling && !veno.act) veno.next = Math.max(veno.next, 5); // tidak mendatangi jendela
@@ -162,16 +162,12 @@ function step(q) {
         veno.step(t, {pointer: at, startle: cfg.startle, social: cfg.social, rects: cling ? rects : [], bounds, kinds: cfg.kinds}); reach.step(t, veno); mass.step(t, reach.drawn); speaker.after(q.dt / n, mass, bounds);
     }
     watch(q.dt);
-    const reply = {}, slot = frame++ % 2, core = veno.spine[2];
-    // Diam menempel di dinding: digambar separuh waktu, selama jendelanya juga diam.
-    const still = !talk.on && veno.act?.phase === 'diam' && !veno.act.swing && !q.r && !q.a && !veno.grab && Math.hypot(core.vx, core.vy) < 6 && !hand && !reach.lively && !veno.lively && reach.arms.every(a => a.phase === 'hold');
-    if (!shown || shown.old || !still) {
-        head.color = cfg.color;
-        const d = draw(mass, reach, bounds, head);
-        save(`body${slot}`, tint(d.px, cfg.color, d.keep), d.width * d.height * 4);
-        shown = {img: [slot, d.x, d.y, d.width, d.height], old: false};
-    } else shown.old = true;
-    reply.img = shown.img;
+    const reply = {}, slot = frame++ % 2;
+    // Digambar di setiap langkah, juga saat ia diam menempel: seratnya tetap hidup, dan laju yang berganti-ganti terlihat tersendat.
+    head.color = cfg.color;
+    const d = draw(mass, reach, bounds, head), cut = slices(d), px = cut?.px ?? d.px; // tentakel yang jauh: hanya pita yang berisi yang diwarnai dan dikirim
+    save(`body${slot}`, tint(px, cfg.color, cut ? null : d.keep), px.length);
+    reply.img = [slot, d.x, d.y, d.width, d.height]; if (cut) reply.parts = cut.parts;
     const nest = veno.ruin ?? veno.nest, key = nest ? `${nest.corner} ${nest.grow + nest.eaten}` : '', stir = !!nest?.stirring;
     if (!nest) { if (grown !== '') reply.nest = null; }
     else if (key !== grown || stir || stirred) {

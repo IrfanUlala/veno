@@ -111,6 +111,7 @@ export default class SymbioteExtension extends Extension {
         this._dialog?.close();
         this._host?.close(); this._host = null;
         for (const a of [this._back, this._skin, this._front, this._bubble, this._shield, this._core]) { a.hide(); if (a !== this._bubble) a.set_content(null); }
+        this._skin.destroy_all_children();
     }
 
     // Prosesnya mati atau macet: hidupkan lagi, tetapi jangan terus-menerus.
@@ -234,8 +235,8 @@ export default class SymbioteExtension extends Extension {
         this._shield.visible = this._back.visible && (this._held || ctrl && !!this._state?.near);
     }
 
-    _paint(actor, name, x, y, w, h) {
-        const bytes = this._host.pixels(name, w * h * 4);
+    _paint(actor, name, x, y, w, h, at = 0) {
+        const bytes = this._host.pixels(name, w * h * 4, at);
         if (!bytes) return;
         if (!actor.content || actor.content.preferred_width !== w || actor.content.preferred_height !== h)
             actor.set_content(St.ImageContent.new_with_preferred_size(w, h));
@@ -250,7 +251,11 @@ export default class SymbioteExtension extends Extension {
         this._state = o;
         const s = this._size, at = [o.at[0] * s, o.at[1] * s];
         const [slot, x, y, w, h] = o.img;
-        this._paint(this._skin, `body${slot}`, x, y, w, h);
+        // Tentakel yang jauh datang sebagai pita-pita; selebihnya satu gambar.
+        const parts = o.parts ?? [[x, y, w, h, 0]], pool = this._skin.get_children();
+        while (pool.length < parts.length) { const a = new St.Widget({reactive: false, visible: false}); this._skin.add_child(a); pool.push(a); }
+        pool.forEach((a, i) => { if (i < parts.length) this._paint(a, `body${slot}`, ...parts[i]); else if (a.visible) { a.hide(); a.set_content(null); } });
+        this._skin.show();
         if (o.nest) {
             const [k, left, top] = o.nest;
             this._paint(this._back, `back${k}`, left, top, NEST, NEST); this._paint(this._front, `front${k}`, left, top, NEST, NEST);
