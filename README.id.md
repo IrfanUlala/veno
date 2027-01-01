@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/veno.png" width="260" alt="Veno, huruf V dari serat hitam mengilap di atas warna emas"></p>
+<p align="center"><img src="assets/veno.png" width="260" alt="Veno, wajah lendir keemasan yang menyeringai dengan mata bertentakel"></p>
 
 # Veno
 

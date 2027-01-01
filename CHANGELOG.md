@@ -64,4 +64,4 @@
 - Veno checks its work in proportion to the change instead of running every test for a small edit
 - Veno walks to one beat: the body stretches as the front tentacle reaches, then contracts as it pulls, and each root steps as the wave passes
 - Veno leans into turns: its weight shifts inward with speed, inner tentacles shorten and outer ones reach out to brace
-- New icon: a V woven from Veno's glossy black strands on gold, drawn by `tools/render-icon.js`, which writes every size
+- New icon: a grinning stencil face whose eyes fray into tentacles and drip slime, in gold on midnight blue. The source is `assets/veno.svg`; `tools/render-icon.js` writes every size
