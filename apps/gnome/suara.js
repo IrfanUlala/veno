@@ -7,7 +7,7 @@ import * as pocket from './agent/pocket.js';
 import {sleep} from './agent/run.js';
 import {Ears, canHear, noisy} from './agent/telinga.js';
 import {folderProblem} from './agent/tools.js';
-import {either, meant, order} from './agent/ucapan.js';
+import {either, meant, order, tongue} from './agent/ucapan.js';
 import {homeOf} from './projects.js';
 import {textRow} from './row.js';
 import {bin, boxed, padded, sheet, small} from './sheet.js';
@@ -18,7 +18,7 @@ export async function say(app, text, more = {}) {
     const {settings, keyring} = app, voice = settings.get_string('voice-id');
     let key = null;
     if (voice) try { key = await keyring.get(KEY); } catch (e) { logError(e, 'Veno'); }
-    const bad = await speak(text, settings.get_string('language'), key ? {key, voice, paid: settings.get_boolean('voice-paid'), ...more} : null);
+    const usual = settings.get_string('language'), bad = await speak(text, settings.get_boolean('follow-language') ? tongue(text, usual) : usual, key ? {key, voice, paid: settings.get_boolean('voice-paid'), ...more} : null);
     if (bad && !app.mute) app.toast(`Suara fish.audio tidak bisa dipakai: ${bad.message}`);
     app.mute = !!bad;
     return bad;

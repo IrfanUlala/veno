@@ -859,3 +859,18 @@ Semua usulan disetujui pengguna. Baru ada di pratinjau; pemasangan ke desktop me
   - Sambungan: satu ujung badan benar-benar terangkat dan menjadi pangkal leher (`rise` dan `_lift` di `mass.js`; `_stem` di `talk.js`). Yang naik adalah ujung yang membelakangi arah hadapnya. Serat punggung habis di ketinggian yang berbeda-beda, dan 13 serat berangkat dari sekujur badan lalu memanjat lehernya (`roots`).
   - Saat kepalanya masuk, `rise.k` ikut turun. Tanpa itu badannya melompat sekitar 50 px. Diperiksa `tests/talk.js`.
   - Waktu gambarnya 2-3 md di atas versi lama (sekitar 37 md). Lompatan 40 px masih mungkin bila ia bicara terjepit di pojok; `speaker.js` mencegahnya dengan mencari tempat lapang dulu.
+
+## 48. Gerak video, rancangan, dan pratinjau di percakapan (2027-01-01)
+
+Asalnya tinjauan satu sesi membuat video dengan otak Sonnet: Veno hanya memeriksa satu gambar diam per adegan, lalu melaporkan gerak yang tidak pernah dilihatnya; kalimat pembukanya berbeda dari rancangan yang disetujui tanpa disebutkan; pratinjaunya membuka halaman awal; dan jawabannya berbahasa Inggris.
+
+- **Melihat gerak** (`agent/gerak.js`, alat `lihat_gerak`): bingkai berurutan dalam satu gambar beserta detiknya, dan bagian yang hampir tidak berubah selama 3 detik atau lebih. Batas `SAME` .12 diukur dari tiga video sungguhan. Berkas bernama `cuplikan-veno.*` dihapus setelah dilihat.
+- **Pengawas** (`Guard` di `agent/loop.js`): pekerjaan video yang mengubah sesuatu belum boleh selesai sebelum geraknya dilihat. Rancangan yang disetujui pengguna (`agreed`) dicocokkan sekali sebelum selesai. Keduanya ditagih bersama rencana yang belum beres (`tick`), dalam satu pesan. Rencana yang terlupa diingatkan tiap lima alat (`stale`).
+- **Pratinjau langsung** (`pratinjau.js`): halaman dari server lokal hidup di dalam percakapan lewat WebKitGTK, hanya satu sekaligus. Tanpa WebKitGTK, saat dimatikan, atau bila pengguna menyebut peramban, halamannya dibuka di peramban. `jalankan_latar` punya `halaman`, supaya yang terbuka langsung yang baru dikerjakan.
+- **Bahasa**: jawaban dan suaranya mengikuti bahasa pesan (`follow-language`). Petunjuknya tetap, tidak berubah tiap giliran, supaya simpanan konteksnya tetap terpakai.
+- Aturan di README proyek tidak perlu dibaca ulang: rangkuman proyeknya sudah memuatnya. Yang kurang adalah pemeriksaannya.
+- Belum dicoba dengan model sungguhan.
+
+## 49. Lisensi (2027-01-01, keputusan pengguna)
+
+Kode program tetap GPL-2.0-or-later. Tubuh, gerak, sifat, dan gambar Veno memakai `LICENSE-CHARACTER.md`: hanya boleh diterbitkan di fork yang terhubung ke repo utama. Kode baru untuk karakternya taruh di `gnome-extension/preview/`. Berkas yang mengimpor GNOME Shell (`extension.js`, `bridge.js`, `lock.js`) dan yang mereka impor (`lines.js`, `lips.js`) harus tetap GPL, jadi jangan menaruh bentuk atau gerak Veno di sana.

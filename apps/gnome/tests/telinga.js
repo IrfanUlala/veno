@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {exit, programArgs} from 'system';
 import {Ears, canHear, noisy} from '../agent/telinga.js';
-import {answer, either, meant, order} from '../agent/ucapan.js';
+import {answer, either, meant, order, tongue} from '../agent/ucapan.js';
 import {freed} from '../agent/consent.js';
 import {sleep} from '../agent/run.js';
 
@@ -21,6 +21,8 @@ async function main() {
     // Perbincangan: mikrofon dibuka tanpa sapaan, dan ditutup lagi
     const more = new Ears(on, {argv: ['sh', '-c', `cat > ${sent}`], talks: () => false}); more.start(); more.open(12); more.close(); await sleep(200); more.stop(); await sleep(200); ok(new TextDecoder().decode(GLib.file_get_contents(sent)[1]) === 'lanjut 12\ntutup\n', 'dibuka tanpa sapaan'); more.open(5);
     ok(!await noisy(async () => '[]') && !await noisy(async () => '[{"corked":true,"mute":false}]') && await noisy(async () => '[{"corked":false,"mute":false,"properties":{"application.name":"Firefox"}}]') && await noisy(async () => 'rusak') && await noisy(async () => { throw new Error('x'); }), 'suara lain dari komputer ini');
+    // Suara bacaannya mengikuti bahasa jawabannya
+    for (const [text, usual, want] of [['Videonya sudah jadi dan bisa dilihat di sini.', 'en', 'id'], ['The video is ready and you can play it here.', 'id', 'en'], ['Beres.', 'en', 'en'], ['', 'id', 'id'], ['Sudah saya ubah di `the and of to is are` untuk adegan ini.', 'en', 'id']]) if (tongue(text, usual) !== want) throw new Error(`bahasa: ${text}`);
     // Jawaban izin: "ya" harus seluruh ucapannya
     for (const t of ['Ya.', 'Iya, boleh.', 'Oke', 'Ya, saya izinkan.', 'Yes, go ahead.', 'Setuju', 'Ya Veno', 'Lanjutkan aja.']) ok(answer(t) === 'ya', `setuju: ${t}`);
     for (const t of ['Tidak.', 'Jangan dulu', 'Ya, jangan.', "Don't do it", 'No', 'Nggak usah', 'Batal']) ok(answer(t) === 'tidak', `menolak: ${t}`);

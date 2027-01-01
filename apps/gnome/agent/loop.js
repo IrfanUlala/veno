@@ -5,7 +5,7 @@ import {sleep} from './run.js';
 export const STATUS = ['belum', 'jalan', 'selesai', 'batal'];
 const REFUSED = /^Pengguna menolak/;
 // Alat yang hanya melihat. Keberhasilannya tidak mengubah keadaan, jadi tidak membuat langkah yang gagal layak diulang.
-export const READ = /^(rencana|alat_lain|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|pakai_folder|selidiki|lihat_github|lihat_halaman|tampilkan_gambar|periksa_diri|lapor_kurang)$/;
+export const READ = /^(rencana|alat_lain|baca_berkas|daftar_berkas|cari_teks|cari_web|baca_web|daftar_jendela|cari_skill|pakai_skill|ingat|lupakan|lihat_latar|pakai_folder|selidiki|lihat_github|lihat_halaman|lihat_gerak|tampilkan_gambar|periksa_diri|lapor_kurang)$/;
 // Alat yang hasilnya isi jendela. Bila yang terlihat itu-itu lagi, modelnya sedang berputar walau setiap langkahnya "berhasil".
 const EYES = /^(lihat_jendela|gulir|tekan|perbesar|beruntun)$/, HANDS = /^(klik|ketik)$/, WARN = 2, HALT = 5;
 
@@ -79,6 +79,16 @@ const IDLE = 8, FULL = 15; // putaran membaca berturut-turut tanpa mengubah atau
 const STILL = /_latar$|^(buka|lihat|fokus|pindah_workspace|tubuh)/; // berbuat sesuatu, tetapi tidak menghasilkan berkas
 const FREE = /^(rencana|alat_lain|ingat|lupakan|lapor_kurang)$/;
 
+// Perintah yang mengerjakan video atau animasi. Dibaca juga dari keluarannya, karena "npm run studio" tidak menyebut alatnya.
+const FILMING = /\b(remotion|hyperframes|manim|motion-canvas)\b|\b(render\w*|saved?|wrote|created|tersimpan)\b.*\.(mp4|webm|mov)\b/i;
+
+// Rancangan yang baru saja disetujui: jawaban terakhir yang menawarkan sesuatu, dibalas dengan persetujuan singkat. Hasil: isinya, atau kosong.
+const AGREE = /\b(ok|oke|okay|setuju|sip|siap|gas|lanjut(kan)?|kerjakan|buat(kan)?|ya|iya|boleh|mantap|cocok|pilih|yes|yep|agreed?|approved?|go|follow|pick|create|do it)\b/i, REFUSE = /^\W*(jangan|tidak|nggak|enggak|gak|batal|no|nope|don'?t|cancel)\b/i;
+export function agreed(messages, text, room = 4000) {
+    const offer = messages.findLast(m => m.role === 'assistant' && m.text)?.text ?? '';
+    return offer.length >= 600 && asks(offer) && text.length <= 300 && AGREE.test(text) && !REFUSE.test(text) ? offer.slice(0, room) : '';
+}
+
 // Gambar yang bisa dilihat lewat "baca_berkas", dan baris keluaran yang menyebut gambar baru saja dibuat.
 export const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i;
 const MADE = /\b(saved?|wrote|written|rendered|created|generated|tersimpan|disimpan|dibuat)\b.*?([^\s"'`:]+\.(?:png|jpe?g|webp))\b/i;
@@ -88,8 +98,11 @@ const NONE = /\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|\bno tests?
 const PAGE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss)$/i, LARGE = 1500; // perubahan tampilan sebesar ini harus dilihat dulu
 // Berkas tes, menurut namanya. Tes yang hanya terbukti lolos bisa saja tidak menguji apa-apa.
 const SUITE = /(^|\/)(tests?|__tests__|spec)\/|(^|\/)test_[^/]*$|[._-](test|tests|spec)\.\w+$/i;
-export const prove = ({files, failed, unseen, page, weak, spec}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
+const draft = text => `Rancangan yang disetujui pengguna ada di bawah. Cocokkan butir demi butir: kalimat pembuka, urutan, angka, dan setiap janjinya. Yang berbeda tanpa diminta pengguna dikembalikan seperti rancangannya; bila memang harus berbeda, sebutkan bedanya dan sebabnya di laporanmu.\n<rancangan>\n${text}\n</rancangan>\n`;
+export const prove = ({files, failed, unseen, page, weak, spec, gerak, naskah}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
     : unseen ? `Gambar ini kamu buat tetapi belum kamu lihat: ${unseen.join(', ')}. Buka dengan "baca_berkas", lalu cocokkan dengan yang diminta: apakah benda yang disebut memang terlihat, dan tidak ada yang terpotong atau bertumpuk. Perbaiki yang tidak cocok, buat lagi, dan lihat lagi. Bila tidak bisa dilihat, katakan terus terang.`
+    : gerak ? `Ini pekerjaan video atau animasi, tetapi geraknya belum kamu lihat; gambar diam tidak membuktikannya. Render dulu cuplikan kecil untuk kamu periksa sendiri, bukan hasil akhirnya: namanya cuplikan-veno.mp4 di folder keluaran proyek, skala sekitar 0.25, dengan pengaturan grafis proyeknya. Lalu buka dengan "lihat_gerak". Bila yang berubah hanya sebagian, cukup bagian itu. Periksa tiap adegan: yang disebut narasinya benar-benar terjadi di layar, tidak ada yang terpotong, tertutup tulisan, atau terbawa dari adegan lain, dan tidak ada bagian panjang yang gambarnya sama. Perbaiki yang tidak cocok, lalu lihat lagi bagian itu. Di laporanmu, tulis hanya gerak yang benar-benar kamu lihat.${naskah ? `\n${draft(naskah)}` : ''}`
+    : naskah ? draft(naskah)
     : page ? `Tampilan ini kamu ubah tetapi belum kamu lihat: ${page.join(', ')}. Jalankan servernya dengan "jalankan_latar" tanpa "buka", potret sekali dengan "lihat_halaman", lalu cocokkan satu per satu dengan permintaannya. Bila permintaannya menyebut contoh yang harus ditiru, bandingkan dengan contohnya; jangan mengaku sama bila contohnya belum kamu lihat. Perbaiki yang tidak cocok. Hentikan lagi servernya bila pengguna tidak memintanya berjalan. Bila tidak bisa dilihat, katakan terus terang.`
     : spec ? `Pengguna meminta hasilnya sesuai dokumen di bawah. Cocokkan sekarang, butir demi butir: untuk setiap aturan, jalankan satu contoh yang sengaja menyulitkan aturan itu (di tengah dan bukan hanya di ujung, ganda, kosong, tepat di batas, digabung dengan aturan lain), lalu bandingkan hasilnya dengan bunyi aturannya, bukan dengan dugaanmu. Kerjakan semuanya dalam satu perintah, dan perbaiki yang tidak cocok.\n${spec.map(d => `<dokumen letak="${d.name}">\n${d.text}\n</dokumen>`).join('\n')}\n`
     : weak ? `Tes ini baru terbukti lolos, belum terbukti bisa gagal: ${weak.join(', ')}. Buktikan dengan satu perintah "jalankan" berisi skrip pendek: salin foldernya ke folder sementara, lalu di salinan itu rusak kode yang diuji satu hal setiap kali. Setiap batas digeser satu ke atas dan satu ke bawah, dan setiap syarat dibuang satu per satu. Jalankan tesnya untuk tiap kerusakan, kembalikan, dan cetak kerusakan yang tesnya masih lolos. Tambahkan tes untuk yang masih lolos itu. Berkas aslinya jangan dirusak.`
@@ -101,7 +114,7 @@ export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu be
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.looks = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.edits = new Set(); this.shelled = false; this.known = new Set(); this.building = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.draft = ''; this.looks = false; this.films = false; this.filming = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.edits = new Set(); this.shelled = false; this.known = new Set(); this.building = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this.idle = 0; this.told = 0; this._fresh(); }
     _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
@@ -178,6 +191,8 @@ export class Guard {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && PAGE.test(args.letak ?? '')) this.painted.set(args.letak, (this.painted.get(args.letak) ?? 0) + (args.isi ?? args.baru ?? '').length);
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.touched.add(args.letak);
+        if (/^jalankan(_latar)?$/.test(name) && r.ok && !looking(args.perintah ?? '') && FILMING.test(`${args.perintah}\n${r.text ?? ''}`)) this.filming = true;
+        if (name === 'lihat_gerak') { this.films = false; this.unseen.clear(); } // sekali cukup; yang gagal dilihat juga tidak ditagih lagi
         if (name === 'lihat_halaman') this.painted.clear(); // sekali cukup; yang gagal dipotret juga tidak ditagih lagi
         if (r.ok && name === 'buang_berkas') { this.dirty.delete(args.letak); this.painted.delete(args.letak); this.edits.delete(args.letak); this.touched.delete(args.letak); }
         if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
@@ -191,12 +206,15 @@ export class Guard {
     // Yang masih harus dibuktikan sebelum boleh berhenti, atau null.
     owed(answer = '') {
         if (this.check && !this.check.ok && !FAILED.test(answer) && !ADMITS.test(answer) && !asks(answer)) return {failed: this.check.cmd.replace(/\s+/g, ' ').slice(0, 200)};
+        const made = this.edits.size || this.shelled;
+        if (this.films && this.filming && made) return {gerak: true, naskah: this.draft}; // films: alat untuk melihat gerak memang tersedia
         if (this.dirty.size && ![...this.refused].some(k => k.startsWith('jalankan '))) return {files: [...this.dirty].slice(0, 8)};
         if (this.unseen.size) return {unseen: [...this.unseen].slice(-6)};
         if (this.touched.size && this.specs.length) return {spec: this.specs};
         if (this.touched.size && this.check?.ok && [...this.touched].every(f => SUITE.test(f))) return {weak: [...this.touched].slice(0, 6)}; // hanya menulis tes
         // looks: alat untuk memotret halaman memang tersedia
-        return this.looks && [...this.painted.values()].reduce((n, x) => n + x, 0) >= LARGE ? {page: [...this.painted.keys()].slice(0, 6)} : null;
+        if (this.looks && [...this.painted.values()].reduce((n, x) => n + x, 0) >= LARGE) return {page: [...this.painted.keys()].slice(0, 6)};
+        return this.draft && made ? {naskah: this.draft} : null;
     }
     // Modelnya tampak macet: patut ditawari model lain.
     get stuck() { return this.dizzy || this.most >= 3 || !!this.check && !this.check.ok; }
@@ -216,7 +234,13 @@ export class Guard {
 const ADMITS = /\b(masih|tetap)\s+gagal\b|\b(tidak|belum)\s+(bisa|dapat|mungkin|lolos)\b|bertentangan|still fail/i;
 const FAILED = /^\W*(maaf\W+)?((saya|aku|kita|veno)\s+)?(tidak|belum)\s+(bisa|dapat|berhasil|menemukan)\b/i;
 
-export const nudge = plan => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] Langkah ini belum ditandai selesai:\n${open(plan).map(s => `- ${s.isi}`).join('\n')}\nLanjutkan sekarang bila masih bisa. Bila sudah beres, tandai lewat "rencana" beserta buktinya; bila tidak bisa, tandai "batal" beserta alasannya. Lalu tutup dengan laporan jujur: apa yang selesai dan apa yang belum.`;
+// said: laporan yang baru ditulisnya. Bila sudah lengkap, tidak perlu ditulis dua kali.
+export const nudge = (plan, said = '') => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] Langkah ini belum ditandai selesai:\n${open(plan).map(s => `- ${s.isi}`).join('\n')}\nLanjutkan sekarang bila masih bisa. Bila sudah beres, tandai lewat "rencana" beserta buktinya; bila tidak bisa atau tidak lagi diminta, tandai "batal" beserta alasannya. ${said.length >= 300 ? 'Laporanmu barusan sudah dibaca pengguna, jadi jangan mengulangnya: cukup satu atau dua kalimat tentang yang berubah sesudahnya, atau yang ternyata belum selesai.' : 'Lalu tutup dengan laporan jujur: apa yang selesai dan apa yang belum.'}`;
+// Diselipkan ke pemeriksaan lain, supaya rencananya tidak ditagih terpisah.
+export const tick = plan => `\nSekalian tandai langkah rencana yang masih terbuka lewat "rencana" (selesai beserta buktinya, atau batal beserta alasannya): ${open(plan).map(s => `"${s.isi}"`).join(', ')}.`;
+// Rencana yang lama tidak diperbarui. n: banyaknya alat sejak terakhir ditandai. Hasil: pengingat, atau kosong.
+const FORGOT = 5;
+export const stale = (plan, n) => n && n % FORGOT === 0 && open(plan).length ? `\n(Sudah ${n} alat sejak rencanamu diperbarui, dan ${open(plan).length} langkahnya masih terbuka. Tandai yang sudah selesai, dan batalkan yang tidak lagi diminta, lewat "rencana" bersama alat berikutnya, sebelum menulis laporan.)` : '';
 
 // Menjalankan ulang permintaan ke penyedia yang terganggu sebentar. Aman diulang karena alat baru dijalankan setelah jawabannya utuh.
 export async function again(work, {can, waits, tell, cancel}) {

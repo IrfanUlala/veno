@@ -15,6 +15,7 @@ import {cancelled} from './agent/http.js';
 import {short, useText} from './agent/loop.js';
 import {describe, folderProblem} from './agent/tools.js';
 import {ROUTINE, photo} from './potret.js';
+import {preview} from './pratinjau.js';
 import {plain, toMarkup} from './markup.js';
 import {Background, terminal} from './terminal.js';
 import {stageOf} from './status.js';
@@ -469,6 +470,8 @@ export class ChatPage {
                 if (r.name === 'jalankan') this._output(s, r); else this.note(failed, r.undo ? 'Urungkan' : null, r.undo && (() => this._undo(r.undo, chat)));
                 if (shot) this._add(shot);
             }),
+            // Halaman dari server lokal, hidup di dalam percakapan. Hasil: berhasil diperlihatkan atau tidak.
+            preview: async page => { const w = await preview(app, page); if (w) this.on(t, () => { flush(); live = null; this._add(w); }); return !!w; },
             plan: at(steps => { flush(); live = null; if (!card) this._add(card = new Gtk.Box({orientation: V, spacing: 4, css_classes: ['rencana']})); this._plan(card, steps); }),
             // Perintah yang sedang berjalan. Setelah selesai diganti hasil akhirnya dari note().
             live: at((title, source) => {

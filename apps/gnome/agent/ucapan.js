@@ -11,6 +11,13 @@ export function answer(text) {
     return words.length <= 4 && words.every(w => YES.has(w) || SOFT.has(w)) && words.some(w => CORE.has(w)) ? 'ya' : null;
 }
 
+// Bahasa sebuah tulisan menurut kata-kata kecilnya: 'id', 'en', atau bawaannya bila tidak jelas.
+const ID = new Set('yang dan di ke dari ini itu untuk dengan tidak sudah belum akan bisa ada pada saya kamu anda kami kita atau juga karena jadi lalu bila agar supaya sebagai adalah oleh lebih hanya masih apa bagaimana'.split(' ')), EN = new Set('the and of to is are in it that for with not have has was were will can this you i we or also because so then if as by be only still what how your my'.split(' '));
+export function tongue(text, usual) {
+    const words = tidy(text.replace(/```[\s\S]*?(```|$)|`[^`]*`|https?:\S+/g, ' ')).split(' ').slice(0, 400), count = set => words.filter(w => set.has(w)).length, id = count(ID), en = count(EN);
+    return id > en * 1.5 ? 'id' : en > id * 1.5 ? 'en' : usual;
+}
+
 // Ucapan pendek ditulis dalam dua bahasa. Penolakan di salah satunya selalu menang.
 export function either(text, other = '') { const all = [answer(text), answer(other)]; return all.includes('tidak') ? 'tidak' : all.includes('ya') ? 'ya' : null; }
 

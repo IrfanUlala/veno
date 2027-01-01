@@ -13,7 +13,7 @@ import {newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {HttpError, tooLong} from '../agent/http.js';
 import {Lessons, corrects} from '../agent/lessons.js';
-import {Guard, prove} from '../agent/loop.js';
+import {Guard, agreed, nudge, prove, stale, tick} from '../agent/loop.js';
 import {fix, loose, splice, spoken} from '../agent/mend.js';
 import {sleep} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
@@ -78,6 +78,16 @@ function guardTests() {
     eq(u('test_sandi.py'), {weak: ['test_sandi.py']}, 'hanya menulis tes: buktikan bisa gagal'); ok(prove(u('src/a.test.ts')).includes('belum terbukti bisa gagal') && u('tests/a.py'), 'nama tes lain'); eq([u('sandi.py', 'test_sandi.py'), u('contest.py'), u('catatan.md')], [null, null, null], 'kode biasa tidak ditagih');
     const sp = new Guard(); sp.specs = [{name: 'SPEK.md', text: 'Spasi dibuang.'}]; eq(sp.owed('ok'), null, 'belum menulis kode'); sp.after('tulis_berkas', {letak: 'a.py', isi: 'x'}, {ok: true}); sp.after('jalankan', {perintah: 'python3 -m unittest'}, {ok: true, code: 0, text: 'OK'}); ok(prove(sp.owed('ok')).includes('Spasi dibuang.'), 'dicocokkan dengan dokumennya');
     const sd = GLib.dir_make_tmp('veno-spek-XXXXXX'); GLib.file_set_contents(`${sd}/SPEK.md`, 'Aturan.'); eq([named('Buat sesuai SPEK.md. Ya', sd), named('lihat ../SPEK.md dan TIDAK.md', sd), named('buat a.py', sd)], [[{name: 'SPEK.md', text: 'Aturan.'}], [], []], 'dokumen yang disebut'); GLib.unlink(`${sd}/SPEK.md`); GLib.rmdir(sd);
+    // Video: urutannya seperti sesi yang dulu lolos tanpa geraknya pernah dilihat.
+    const film = () => { const f = new Guard(); f.films = true; f.draft = 'Bulan terbit.'; return f; }, f = film(), cmd = (x, perintah, text = '', name = 'jalankan') => x.after(name, {perintah}, {ok: true, ...name === 'jalankan' ? {code: 0} : {}, text});
+    cmd(f, 'cat > src/Moon.tsx <<E\nx\nE'); eq(f.owed('ok'), {naskah: 'Bulan terbit.'}, 'belum membuat video: hanya rancangannya'); cmd(f, 'npx remotion still /tmp/b moon out/a.png --frame=15 >/dev/null'); f.after('baca_berkas', {letak: 'out/a.png'}, {ok: true, text: ''});
+    eq(f.owed('Selesai.'), {gerak: true, naskah: 'Bulan terbit.'}, 'gambar diam tidak cukup'); ok(prove(f.owed('ok')).includes('lihat_gerak') && prove(f.owed('ok')).includes('Bulan terbit.'), 'rancangannya ikut dicocokkan'); f.after('lihat_gerak', {letak: 'out/cuplikan-veno.mp4'}, {ok: true, text: ''}); eq(f.owed('ok'), {naskah: 'Bulan terbit.'}, 'geraknya sudah dilihat');
+    const st = film(); cmd(st, 'npm run studio', '> remotion studio src/index.ts', 'jalankan_latar'); eq(st.owed('ok'), null, 'hanya membuka pratinjau'); st.after('ubah_berkas', {letak: 'a.json'}, {ok: true, text: ''}); ok(st.owed('ok').gerak, 'dikenali dari keluarannya');
+    const nf = film(); nf.films = false; cmd(nf, 'npx remotion still a > b'); ok(!nf.owed('ok')?.gerak, 'tanpa alatnya tidak ditagih'); const lk = film(); cmd(lk, 'grep -rn remotion src'); lk.after('ubah_berkas', {letak: 'a.md'}, {ok: true, text: ''}); ok(!lk.owed('ok').gerak, 'mencari katanya bukan membuat video');
+    const offer = [{role: 'user', text: 'ada ide?'}, {role: 'assistant', text: `${'Rancangan. '.repeat(70)}Mana yang Anda suka?`}];
+    ok(agreed(offer, 'oke i follow your pick. create one') && agreed(offer, 'setuju, kerjakan'), 'disetujui'); eq([agreed(offer, 'jangan dulu, oke?'), agreed(offer, 'berapa harganya'), agreed([{role: 'assistant', text: 'Mau lanjut?'}], 'ya'), agreed([], 'ya')], ['', '', '', ''], 'bukan persetujuan atas sebuah rancangan');
+    const plan = [{isi: 'Tulis', status: 'jalan'}, {isi: 'Render', status: 'belum'}]; ok(nudge(plan, 'x'.repeat(400)).includes('jangan mengulangnya') && nudge(plan, 'Beres.').includes('laporan jujur'), 'laporan yang sudah lengkap tidak diminta dua kali'); ok(tick(plan).includes('"Render"'), 'ditagih sekalian');
+    eq([stale(plan, 4), stale([{isi: 'a', status: 'selesai'}], 5), stale(null, 5)], ['', '', ''], 'belum perlu diingatkan'); ok(stale(plan, 5).includes('2 langkahnya') && stale(plan, 10), 'rencana yang terlupa');
     const z = new Guard(); z.after('tulis_berkas', {letak: 'a.md'}, {ok: true, text: ''}); z.after('jalankan', {perintah: 'git diff'}, {ok: false, code: 129, text: ''}); eq(z.verdict(null, 'Beres.'), 'selesai', 'git diff yang gagal bukan kegagalan tugasnya');
     for (const [perintah, text, akhir] of [['pytest -q', 'bash: line 1: pytest: command not found', 'selesai'], ['python -m pytest', '/usr/bin/python: No module named pytest', 'selesai'], ['git diff --check && python - <<X', 'warning: Not a git repository', 'selesai'], ['pytest -q', 'FAILED a.py::t', 'sebagian'], ['npm test', "Error: Cannot find module './a'", 'sebagian']]) {
         const y = new Guard(); y.after('ubah_berkas', {letak: 'a.py'}, {ok: true, text: ''}); y.after('jalankan', {perintah}, {ok: false, code: 1, text}); y.after('jalankan', {perintah: "python - <<'PY'\nassert 1 # test\nPY"}, {ok: true, code: 0, text: ''}); eq(y.verdict(null, 'Beres.'), akhir, `${perintah}: ${text}`);

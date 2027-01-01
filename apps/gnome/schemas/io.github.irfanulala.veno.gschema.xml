@@ -8,6 +8,8 @@
     <key name="ollama-url" type="s"><default>'http://localhost:11434/v1'</default><summary>Ollama address</summary></key>
     <key name="customs" type="s"><default>'[]'</default><summary>Custom providers as JSON: id, name, url, api. Tokens live in the keyring</summary></key>
     <key name="language" type="s"><choices><choice value="en"/><choice value="id"/></choices><default>'en'</default><summary>Language Veno speaks</summary></key>
+    <key name="follow-language" type="b"><default>true</default><summary>Answer in the language of the user's latest message; 'language' is used when it is unclear and for remarks on the desktop</summary></key>
+    <key name="live-preview" type="b"><default>true</default><summary>Show pages from a local dev server inside the conversation instead of opening the browser</summary></key>
     <key name="voice" type="s"><choices><choice value="kita"/><choice value="ramah"/><choice value="singkat"/></choices><default>'kita'</default><summary>How Veno speaks</summary></key>
     <key name="daily-limit" type="i"><range min="0" max="1000"/><default>100</default><summary>Messages per day; 0 means no limit</summary></key>
     <key name="used" type="s"><default>''</default><summary>Messages sent today, as date and count</summary></key>

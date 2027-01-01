@@ -7,6 +7,7 @@ import {N, S, T} from './def.js';
 import {picture} from './attach.js';
 import * as files from './files.js';
 import * as form from './form.js';
+import * as gerak from './gerak.js';
 import * as git from './git.js';
 import * as habit from './habit.js';
 import * as health from './health.js';
@@ -30,7 +31,7 @@ import * as web from './web.js';
 // Pengaturan yang boleh diubah lewat obrolan: hanya tubuh, bahasa, dan interaksi. Kunci, otak, dan izin tidak pernah.
 export const TUNABLE = {
     'body-size': [.7, 1.3], 'body-speed': [.5, 1.5], 'body-color': ['biru', 'merah', 'hijau', 'ungu', 'emas', 'putih', 'toska', 'jingga', 'mawar', 'limau', 'nila', 'perak'], outings: ['jarang', 'sedang', 'sering'],
-    typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['en', 'id'],
+    typing: ['diam', 'intip', 'usil'], chatter: ['diam', 'jarang', 'biasa'], language: ['en', 'id'], 'follow-language': 'bool',
     startle: 'bool', social: 'bool', draggable: 'bool', 'ctrl-strike': 'bool', 'watch-comments': 'bool',
 };
 const WINDOW = 'Bagian dari judul jendela, nama aplikasi, nomor jendelanya, atau "terakhir" untuk jendela yang terakhir dipakai pengguna';
@@ -41,8 +42,8 @@ const MAX = 40000;
 const clip = t => t.length > MAX ? `${t.slice(0, MAX)}\n… ${t.length - MAX} huruf berikutnya dipotong` : t;
 
 // Kelompok alat di berkas lain. Masing-masing: tools(ctx), say (kalimat untuk pengguna), aim (sasaran untuk log), dan run.
-const MORE = [form, upload, recall, health, habit, wants, links, files, jobs, git, scout, project];
-const INSIDE = [files, jobs, git]; // bekerja di folder kerja
+const MORE = [form, upload, recall, health, habit, wants, links, files, jobs, gerak, git, scout, project];
+const INSIDE = [files, jobs, gerak, git]; // bekerja di folder kerja
 // Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
 export const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
 
@@ -111,7 +112,7 @@ export function toolsFor(ctx) {
     if (project.local(ctx)) list.push(
         T('daftar_berkas', 'Melihat isi sebuah folder di dalam folder kerja.', {folder: S('Letak relatif terhadap folder kerja; "." untuk folder kerjanya')}),
         T('cari_teks', 'Mencari teks di semua berkas dalam folder kerja (ungkapan reguler grep -E).', {pola: S('Pola'), folder: S('Folder relatif, "." untuk semuanya')}, ['pola']),
-        T('baca_berkas', 'Membaca berkas teks, atau melihat berkas gambar (PNG, JPG, WebP). Untuk video, ambil dulu beberapa bingkainya sebagai gambar.', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
+        T('baca_berkas', 'Membaca berkas teks, atau melihat berkas gambar (PNG, JPG, WebP). Untuk video pakai "lihat_gerak".', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
         T('tulis_berkas', 'Membuat berkas baru atau mengganti seluruh isinya.', {letak: S('Letak berkas'), isi: S('Isi lengkapnya')}),
         T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama, tanpa nomor baris, dan hanya muncul sekali kecuali "semua" diisi true.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya'), semua: {type: 'boolean', description: 'Ganti semua kemunculannya, misalnya untuk mengganti nama'}}, ['letak', 'lama', 'baru']),
         T('jalankan', 'Menjalankan perintah bash di folder kerja sampai selesai, tanpa masukan. /tmp selalu kosong di awal setiap perintah, jadi buat dan pakai berkas sementara dalam satu perintah. Untuk server atau perintah yang terus berjalan pakai "jalankan_latar".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}, detik: N('Batas waktunya, bawaan 120, paling lama 600. Naikkan untuk build dan tes yang lama')}, ['perintah', 'alasan']));
@@ -399,6 +400,7 @@ async function perform(name, args, ctx) {
         if (rule === 'bool' ? !['true', 'false'].includes(v) : typeof rule[0] === 'number' ? !(num >= rule[0] && num <= rule[1]) : !rule.includes(v)) return no('Nilainya di luar pilihan.');
         if (!await may('allow-settings', `Ubah ${args.nama} menjadi ${v}?`)) return refused;
         if (rule === 'bool') settings.set_boolean(args.nama, v === 'true'); else if (typeof rule[0] === 'number') settings.set_double(args.nama, num); else settings.set_string(args.nama, v);
+        if (args.nama === 'language') settings.set_boolean('follow-language', false); // memilih satu bahasa berarti tidak lagi mengikuti pesannya
         return yes('Pengaturannya sudah berubah.');
     }
     case 'ingat': {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Veno the character (body, movement, behaviour, artwork) is now under the Veno Character License; the program code stays GPL-2.0-or-later
+- Live preview: pages from a local server run inside the conversation, and open at the page that was just worked on
+- Veno looks at the motion of a video before reporting it done, and checks the result against the draft you approved
+- Answers and the voice follow the language of your message
 - GNOME Shell 50 extension: animated body, dragging, command box, app, window and workspace actions, emergency stop
 - Tauri desktop app skeleton and multi-platform release workflow
 - Veno's body is now a constantly morphing liquid mass: it clumps, stretches, splits, melts, grows and snaps arms, and leaves sticky strings, drips and bubbles

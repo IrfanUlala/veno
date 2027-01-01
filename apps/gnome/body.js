@@ -93,7 +93,8 @@ export function interactPage(settings, voice = null) {
     avoid.add(add);
     entries(settings, 'avoid-apps', avoid, v => [v, ''], 'Hapus dari daftar');
     return pageOf(
-        group('Bahasa dan ucapan', '', choice(settings, 'language', 'Bahasa jawaban', {en: 'English', id: 'Indonesia'}, 'Dipakai saat menjawab, membacakan, dan berceletuk. Tulisan di jendela ini tetap bahasa Indonesia.'),
+        group('Bahasa dan ucapan', '', toggle(settings, 'follow-language', 'Ikuti bahasa pesan saya', 'Ditanya dalam bahasa Indonesia, dijawab dalam bahasa Indonesia'),
+            choice(settings, 'language', 'Bahasa utama', {en: 'English', id: 'Indonesia'}, 'Dipakai saat berceletuk, dan untuk semua jawaban bila pilihan di atas dimatikan. Tulisan di jendela ini tetap bahasa Indonesia.'),
             choice(settings, 'chatter', 'Celetukan di desktop', CHATTER), toggle(settings, 'watch-comments', 'Berkomentar saat menonton tugas', 'Makin lama tugasnya, makin bosan ia'),
             toggle(settings, 'speak', 'Membacakan jawaban', canSpeak() ? 'Dengan suara di komputer ini, atau suara fish.audio bila dipasang di bawah' : 'Pasang espeak-ng atau speech-dispatcher dulu')),
         ...voice ? [voice] : [],

@@ -20,7 +20,7 @@ const WIDTH = {lebar: 1280, ponsel: 390}, TALL = 1500, SNAP = 40; // TALL: tingg
 let last = 0;
 
 export const tools = ({mode, settings}) => mode !== 'work' || !settings.get_boolean('allow-work') ? [] : [
-    T('jalankan_latar', 'Menjalankan perintah yang terus berjalan di folder kerja, misalnya server pengembangan. Untuk server, kembalinya setelah alamatnya menjawab (paling lama sekitar satu menit), jadi tidak perlu menunggu dengan sleep atau memeriksa dengan curl. Pakai skrip proyeknya, misalnya "npm run dev". Untuk perintah yang selesai sendiri pakai "jalankan".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), buka: B('true bila pengguna ingin melihatnya: halamannya langsung dibuka di perambannya begitu siap. false bila ia minta tidak dibuka')}, ['perintah', 'alasan']),
+    T('jalankan_latar', 'Menjalankan perintah yang terus berjalan di folder kerja, misalnya server pengembangan. Untuk server, kembalinya setelah alamatnya menjawab (paling lama sekitar satu menit), jadi tidak perlu menunggu dengan sleep atau memeriksa dengan curl. Pakai skrip proyeknya, misalnya "npm run dev". Untuk perintah yang selesai sendiri pakai "jalankan".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), buka: B('true bila pengguna ingin melihatnya: halamannya langsung diperlihatkan kepadanya begitu siap, hidup di dalam percakapan atau di perambannya. false bila ia minta tidak dibuka'), halaman: S('Halaman yang diperlihatkan, misalnya "/tentang" atau di Remotion Studio "/id-komposisi". Isi dengan yang baru kamu kerjakan; bawaannya halaman awal')}, ['perintah', 'alasan']),
     T('lihat_latar', 'Melihat keluaran terbaru dan keadaan perintah dari jalankan_latar, dan memeriksa apakah halamannya menjawab. Satu-satunya cara memeriksa servernya: "jalankan" tidak bisa menjangkau localhost.', {nomor: N('Nomornya'), halaman: S('Halaman yang diperiksa, misalnya "/tentang"; bawaan "/"')}, ['nomor']),
     T('lihat_halaman', 'Memotret halaman dari server jalankan_latar untuk memeriksa tampilannya, seutuhnya dari atas sampai bawah, tanpa menyentuh layar pengguna. Pakai ini, bukan menggulir peramban.', {nomor: N('Nomor perintah latarnya'), halaman: S('Halamannya, misalnya "/tentang"; bawaan "/"'), layar: S('Lebar layarnya, bawaan "lebar"', {enum: Object.keys(WIDTH)}), bagian: N('Potongan ke berapa dari atas, bawaan 1. Jumlah potongannya disebut di hasilnya')}, ['nomor']),
     T('hentikan_latar', 'Menghentikan perintah dari jalankan_latar. Hentikan yang sudah tidak diperlukan.', {nomor: N('Nomornya')}),
@@ -75,24 +75,28 @@ async function probe(at, page = at.page, secs = 30) {
     } catch { return {code: 0, text: ''}; }
 }
 // Sekali untuk tiap pesan pengguna, supaya tidak ada tab yang bertumpuk. Hasil: keterangan untuk modelnya.
+// Diperlihatkan hidup di dalam percakapan, kecuali pengguna menyebut peramban atau jendelanya tidak bisa.
+const OUTSIDE = /\b(browser|peramban|chrome|firefox)\b/i;
 async function show(j, url, ctx) {
     j.seen = turnOf(ctx);
+    if (ctx.preview && ctx.settings.get_boolean('live-preview') && !OUTSIDE.test(ctx.asks?.at(-1) ?? '') && await ctx.preview({url, alive: () => j.code === null})) return ' Halamannya sekarang tampil hidup di dalam percakapan ini, dengan tombol untuk membesarkannya dan membukanya di peramban.';
     return ctx.desktop.openUrl(url).then(() => ' Halamannya sudah dibuka di peramban pengguna.', e => ` Perambannya tidak bisa dibuka: ${e.message}`);
 }
 const turnOf = ctx => `${ctx.asks?.length ?? 0} ${ctx.asks?.at(-1) ?? ctx.asked ?? ''}`;
 const wished = (j, ctx) => { const q = ctx.asks?.at(-1) ?? ctx.asked ?? ''; return !ctx.quiet && j.seen !== turnOf(ctx) && SEE.test(q) && (WANTED.test(q) || /tampil/i.test(q)) && !HIDE.test(q); };
 const verdict = (at, page, r) => !r.code ? `${at.base}${page} belum menjawab.` : `${at.base}${page} menjawab dengan kode ${r.code}.${r.code < 400 ? '' : ` Halamannya bermasalah:\n${r.text.replace(/<(script|style)[\s\S]*?<\/\1>|<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500)}`}`;
 // Menunggu alamatnya muncul dan menjawab, lalu membukanya bila diminta. Hasil: keterangannya, atau kosong bila ini bukan server.
-async function ready(j, open, ctx) {
+async function ready(j, open, ctx, page = null) {
     open ??= SERVER.test(j.command) && wished(j, ctx);
     const wait = open || SERVER.test(j.command) ? READY * 4 : 16;
     let at = null;
     for (let i = 0; i < wait && j.code === null && !(at = address(j)); i++) { await sleep(250); if (ctx.cancel?.is_cancelled()) return ''; if (wait === 16 && i >= 7 && j.out.raw.length) break; }
     if (!at) return wait > 16 && j.code === null ? '\n\nServernya belum menyebut alamatnya. Lihat lagi nanti dengan "lihat_latar".' : '';
     let r = {code: 0};
-    for (let i = 0; i < 20 && !r.code && j.code === null && !ctx.cancel?.is_cancelled(); i++) { r = await probe(at); if (!r.code) await sleep(500); }
-    let text = `\n\n${verdict(at, at.page, r)}`;
-    if (open && r.code) text += await show(j, at.base + at.page, ctx);
+    for (let i = 0; i < 20 && !r.code && j.code === null && !ctx.cancel?.is_cancelled(); i++) { r = await probe(at, page ?? at.page); if (!r.code) await sleep(500); }
+    page ??= at.page;
+    let text = `\n\n${verdict(at, page, r)}`;
+    if (open && r.code) text += await show(j, at.base + page, ctx);
     return text;
 }
 
@@ -126,12 +130,14 @@ function start(command, root, inside) {
 }
 
 export const run = {
-    async jalankan_latar({perintah, alasan, buka}, ctx, {no, refused, root, free, loose}) {
+    async jalankan_latar({perintah, alasan, buka, halaman}, ctx, {no, refused, root, free, loose}) {
         const cmd = perintah.trim(), inside = ctx.settings.get_boolean('sandbox') && caged();
         if (!cmd || cmd.includes('\0')) return no('Perintahnya kosong.');
         if (needsRoot(cmd)) return no('Perintah administrator (sudo dan sejenisnya) tidak pernah dijalankan. Minta pengguna menjalankannya sendiri.');
+        const page = halaman?.trim() || null;
+        if (page && !/^\/[^\s\\]*$/.test(page)) return no('Halamannya harus diawali "/", tanpa spasi.');
         const same = alive().find(j => j.command === cmd && j.root === root);
-        if (same) return {ok: true, text: `Perintah itu sudah berjalan.\n${state(same)}${await ready(same, buka, ctx)}`};
+        if (same) return {ok: true, text: `Perintah itu sudah berjalan.\n${state(same)}${await ready(same, buka, ctx, page)}`};
         if (alive().length >= MOST) return no(`Sudah ada ${MOST} perintah latar. Hentikan salah satunya dulu: ${alive().map(j => `${j.id} (${j.command})`).join(', ')}.`);
         // Jaringannya terbuka, karena tanpa itu servernya tidak bisa dibuka dari peramban. Karena itu ditanyakan, kecuali skrip server proyek yang memang diminta pengguna,
         // atau perintah sama yang sudah ia setujui di percakapan ini.
@@ -140,7 +146,7 @@ export const run = {
         if (!agreed.includes(key)) agreed.push(key);
         ctx.begin();
         const j = start(cmd, root, inside);
-        const news = await ready(j, buka, ctx);
+        const news = await ready(j, buka, ctx, page);
         if (ctx.cancel?.is_cancelled()) { end(j, 'anda'); ctx.cancel.set_error_if_cancelled(); }
         return {ok: j.code === null || j.code === 0, text: state(j) + news};
     },

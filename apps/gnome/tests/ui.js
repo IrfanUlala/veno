@@ -404,6 +404,19 @@ async function talks({w, settings, chats, desktop, shot}) {
     w.agent.send = old; w.toasts.dismiss_all(); w.win.set_default_size(360, 700); await shot('21-sempit', 700); settings.set_boolean('listen', false); calls.stop(); ok(calls.state === 'mati' && !calls.mark.visible, 'dimatikan'); GLib.rmdir(one); GLib.rmdir(base);
 }
 // Setiap sesi jelas milik proyek mana, dan yang sedang ditulis tidak hilang saat pindah.
+// Pratinjau langsung: halaman dari server lokal yang hidup di percakapan.
+async function livePages(w, root, settings, desktop, shot, seen) {
+    if (!await import('gi://WebKit?version=6.0').catch(() => null)) { print('dilewati: tanpa WebKit'); return; }
+    const port = 20000 + Math.floor(Math.random() * 12000), file = `${root}/hidup.html`, ui = {url: `http://localhost:${port}/hidup.html`}, until = async (f, m) => { for (let i = 0; i < 100 && !f(); i++) await wait(100); ok(f(), m); };
+    GLib.file_set_contents(file, '<title>hidup</title><body style="margin:0;background:#123;color:#fff;font:60px sans-serif"><p id=a>0</p><script>let n=0;setInterval(()=>{a.textContent="Bulan "+ ++n;document.title="hidup "+n},100)</script>');
+    const ctx = {settings, session: {}, desktop, approve: async () => 'yes', begin() {}}, x = {no: text => ({ok: false, text}), yes: text => ({ok: true, text}), root}, r = await latar.jalankan_latar({perintah: `python3 -u -m http.server ${port} --bind 127.0.0.1`, alasan: ''}, ctx, x), id = Number(/Nomor (\d+)/.exec(r.text)[1]), alive = () => list().some(j => j.id === id);
+    const {preview} = await import('../pratinjau.js'), card = await preview(w, {...ui, alive}); w.work._add(card);
+    await until(() => /hidup [1-9]/.test(card.page.view?.title ?? ''), 'halamannya hidup, bukan gambar'); ok(seen().some(l => l.startsWith('Pratinjau localhost')) && card.page.view.zoom_level < 1, 'diperkecil supaya muat'); w.work.toBottom(); await shot('23-pratinjau', 600);
+    const press = tip => [...walk(card)].find(b => b instanceof Gtk.Button && b.tooltip_text === tip).emit('clicked'), first = card.page.view; press('Perbesar'); await wait(500); ok(card.page.dialog && first.zoom_level === 1, 'dibesarkan'); await shot('24-pratinjau-besar', 600); card.page.dialog.close(); await until(() => !card.page.dialog && card.page.view === first && first.zoom_level < 1, 'kembali ke percakapan');
+    const other = await preview(w, {...ui, alive}); w.work._add(other); await wait(300); ok(!card.page.view && other.page.view && labels(card).includes('Pratinjau lain sedang tampil.'), 'hanya satu yang hidup');
+    await latar.hentikan_latar({nomor: id}, ctx, x); await until(() => !other.page.view && labels(other).some(l => l.startsWith('Servernya sudah berhenti')), 'servernya mati: pratinjaunya tidak berpura-pura hidup'); for (const c of [card, other]) w.work.now.list.remove(c); GLib.unlink(file);
+}
+
 async function projects({w, settings, store, keyring, chats, desktop, activity, shot}) {
     const base = GLib.dir_make_tmp('veno-ui-XXXXXX'), one = `${base}/tukang-ngayoutube`, two = `${base}/veno`; for (const d of [one, two]) GLib.mkdir_with_parents(d, 0o755);
     const side = () => labels(w.side.widget), sub = () => w.heading.subtitle;
@@ -446,6 +459,7 @@ async function projects({w, settings, store, keyring, chats, desktop, activity, 
     ok(seen().includes('Riwayat latar') && seen().some(l => l.startsWith('Anda menghentikan perintah latar: echo')), `penghentiannya tercatat di percakapan: ${seen()}`);
     const book = w.work.background.showPast(), told = () => labels(book.dialog); await wait(500); const line = [...walk(book.dialog)].find(x => x instanceof Adw.ExpanderRow); line.expanded = true; await shot('20-riwayat-latar', 600);
     ok(told().some(l => l.startsWith('Dihentikan oleh Anda')) && told().some(l => l.includes('latar siap')), `riwayat latar: ${told()}`); [...walk(book.dialog)].find(x => x instanceof Adw.ButtonRow).emit('activated'); await wait(500); ok(!history().length && !w.work.background.widget.visible, 'riwayatnya bisa dikosongkan');
+    await livePages(w, two, settings, desktop, shot, seen);
     w.agent.send = old; GLib.unlink(`${two}/tidak-ada`);
     // Dibuka lagi: langsung di proyek terakhir.
     const again = new VenoWindow(app, {settings, store, keyring, chats, desktop, activity, programs: demoPrograms(), demo: false}); await again.ready; ok(again.talk === again.work && again.heading.subtitle.startsWith('veno'), 'mulai di proyek terakhir'); again.win.destroy();
