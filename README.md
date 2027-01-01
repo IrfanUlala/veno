@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/veno.png" width="260" alt="Veno, a golden slime with branching veins"></p>
+<p align="center"><img src="assets/veno.png" width="260" alt="Veno, a V woven from glossy black strands on gold"></p>
 
 # Veno
 

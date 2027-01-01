@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/veno.png" width="260" alt="Veno, lendir keemasan dengan urat bercabang"></p>
+<p align="center"><img src="assets/veno.png" width="260" alt="Veno, huruf V dari serat hitam mengilap di atas warna emas"></p>
 
 # Veno
 
