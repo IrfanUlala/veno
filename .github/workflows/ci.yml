@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y gjs libglib2.0-dev-bin gir1.2-soup-3.0 gir1.2-secret-1 gir1.2-gdkpixbuf-2.0 gir1.2-gtk-4.0 gir1.2-adw-1 bubblewrap poppler-utils rsync
+      - run: sudo apt-get update && sudo apt-get install -y gjs libglib2.0-dev-bin gir1.2-soup-3.0 gir1.2-secret-1 gir1.2-gdkpixbuf-2.0 gir1.2-gtk-4.0 gir1.2-adw-1 bubblewrap poppler-utils rsync ffmpeg
       - run: glib-compile-schemas --strict --dry-run gnome-extension/veno@venoslime/schemas
       - run: glib-compile-schemas --strict apps/gnome/schemas
       # Ubuntu blocks the user namespaces that bubblewrap needs.
@@ -30,6 +30,8 @@ jobs:
             gnome-extension/tests/path.js \
             gnome-extension/tests/bond.js \
             gnome-extension/tests/pull.js \
+            gnome-extension/tests/lentur.js \
+            gnome-extension/tests/pita.js \
             gnome-extension/tests/visit.js \
             gnome-extension/tests/play.js \
             gnome-extension/tests/nest.js \
@@ -49,6 +51,7 @@ jobs:
             apps/gnome/tests/upload.js \
             apps/gnome/tests/koding.js \
             apps/gnome/tests/halaman.js \
+            apps/gnome/tests/gerak.js \
             apps/gnome/tests/setara.js \
             apps/gnome/tests/kerangka.js \
             apps/gnome/tests/suara.js \
