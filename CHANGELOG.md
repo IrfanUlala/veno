@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- After reading anything from outside (web pages, windows, documents, attachments), Veno asks before opening a web address that you, a search result or a link on a page did not give it
+- A task only ends as finished when its result is proven: code that was never run after its last change, or images, pages and motion nobody looked at, end as not finished yet, with the reason shown
 - Project hooks: your own commands that Veno always runs after it edits a file or before it closes a task. A failing hook is sent back to be fixed, and a task whose hook still fails is not reported as done
 - One `jadwal` tool creates, lists and deletes schedules, instead of three separate tools
 - Lighter requests: the form, video upload and schedule tools are only described to the model when it needs them in chat, and several edits to one file go in a single call
+- After reading anything from outside (web pages, windows, documents, attachments), Veno asks before opening a web address that you, a search result or a link on a page did not give it
 - Veno the character (body, movement, behaviour, artwork) is now under the Veno Character License; the program code stays GPL-2.0-or-later
 - Live preview: pages from a local server run inside the conversation, and open at the page that was just worked on
 - Veno looks at the motion of a video before reporting it done, and checks the result against the draft you approved

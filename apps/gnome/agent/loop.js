@@ -75,6 +75,12 @@ const looking = cmd => cmd.split(/&&|\|\||;|\n/).every(p => !p.trim() || LOOKS.t
 const WRITES = />|\btee\b|\b(sed|perl)\s+(-\w+\s+)*-\w*i|\b(cp|mv|touch|mkdir|rm)\s|\bgit\s+(add|commit|checkout|switch|restore|merge|rebase|apply|stash|rm|mv|reset|revert|cherry-pick|init|clone|pull)\b/;
 const plain = cmd => cmd.replace(/\\["']/g, '').replace(/"[^"]*"|'[^']*'/g, 'x').replace(/\d?>{1,2}\s*(&\d|\/dev\/null)/g, '');
 const browsing = cmd => { const q = plain(cmd); return looking(q) && !WRITES.test(q); };
+// Perintah yang tidak menjalankan kodenya sama sekali, jadi tidak membuktikan apa pun: melihat, menulis berkas, memasang paket. Isi heredoc dan tanda kutip tidak ikut dibaca.
+const INERT = /^\s*(chmod|sleep|true|export|source|xargs|sort|uniq|tr|cut|jq|less|tee|ln|(npm|pnpm|yarn|bun)\s+(i|ci|install|add)|(python3?\s+-m\s+)?pip3?\s+install)\b/;
+const unfed = cmd => cmd.replace(/(?<!<)<<-?\s*(['"]?)(\w+)\1([^\n]*)[\s\S]*?(\n\2\b|$)/g, ' $3 ');
+const inert = cmd => plain(unfed(cmd)).split(/&&|\|\|?|;|\n/).every(p => !p.trim() || LOOKS.test(p) || INERT.test(p) || /^\s*cd\s/.test(p));
+// Berkas kode yang ditulis lewat terminal: tujuan ">" dan "tee", serta yang disunting dengan "sed -i".
+const typed = cmd => { const q = unfed(cmd); return [...[...q.matchAll(/(?:>|\btee\s+(?:-a\s+)?)\s*["']?([\w./~@-]+)/g)].map(m => m[1]), ...[...plain(q).matchAll(/\b(?:sed|perl)\s+(?:-\w+\s+)*-\w*i[^&|;\n]*/g)].flatMap(m => m[0].split(/\s+/))].filter(f => CODE.test(f) && !f.startsWith('/tmp/')); };
 const IDLE = 8, FULL = 15; // putaran membaca berturut-turut tanpa mengubah atau menjalankan apa pun: diperingatkan, lalu ditahan
 const STILL = /_latar$|^(buka|lihat|fokus|pindah_workspace|tubuh)/; // berbuat sesuatu, tetapi tidak menghasilkan berkas
 const FREE = /^(rencana|alat_lain|ingat|lupakan|lapor_kurang)$/;
@@ -114,7 +120,7 @@ export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu be
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.draft = ''; this.looks = false; this.films = false; this.filming = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.edits = new Set(); this.shelled = false; this.known = new Set(); this.building = false; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.draft = ''; this.looks = false; this.films = false; this.filming = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.edits = new Set(); this.shelled = false; this.known = new Set(); this.building = false; this.vain = new Set(); this.proofs = 0; this.proof = true; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this.idle = 0; this.told = 0; this._fresh(); }
     _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
@@ -192,17 +198,23 @@ export class Guard {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && PAGE.test(args.letak ?? '')) this.painted.set(args.letak, (this.painted.get(args.letak) ?? 0) + (args.isi ?? [args, ...args.potongan ?? []].map(p => p.baru ?? '').join('')).length);
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.touched.add(args.letak);
         if (/^jalankan(_latar)?$/.test(name) && r.ok && !looking(args.perintah ?? '') && FILMING.test(`${args.perintah}\n${r.text ?? ''}`)) this.filming = true;
+        // Dicoba dilihat tetapi gagal: tidak ditagih lagi, tetapi juga belum terbukti.
+        const eyed = name === 'lihat_gerak' ? this.films && this.filming && 'gerak' : name === 'lihat_halaman' ? this._large && 'page' : name === 'baca_berkas' && PICTURE.test(args.letak ?? '') && this.unseen.size ? 'unseen' : '';
+        if (r.ok) this.vain.delete({lihat_gerak: 'gerak', lihat_halaman: 'page'}[name] ?? (name === 'baca_berkas' && PICTURE.test(args.letak ?? '') ? 'unseen' : '')); else if (eyed) this.vain.add(eyed);
+        if (name === 'lihat_halaman' && r.ok) for (const f of this.dirty) if (PAGE.test(f)) this.dirty.delete(f); // halamannya sudah terbuka dengan kode itu
         if (name === 'lihat_gerak') { this.films = false; this.unseen.clear(); } // sekali cukup; yang gagal dilihat juga tidak ditagih lagi
         if (name === 'lihat_halaman') this.painted.clear(); // sekali cukup; yang gagal dipotret juga tidak ditagih lagi
         if (r.ok && name === 'buang_berkas') { this.dirty.delete(args.letak); this.painted.delete(args.letak); this.edits.delete(args.letak); this.touched.delete(args.letak); }
         if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
         if (name === 'jalankan' && r.code === 0 && !looking(args.perintah ?? '')) for (const l of (r.text ?? '').split('\n')) { const m = MADE.exec(l); if (m) this.unseen.add(m[2]); }
-        if (name !== 'jalankan' || r.code === undefined || looking(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
+        if (r.ok && name === 'jalankan' && inert(args.perintah ?? '')) for (const f of typed(args.perintah ?? '')) this.dirty.add(f);
+        if (name !== 'jalankan' || r.code === undefined || inert(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
         const cmd = args.perintah, suite = TESTS.test(bare(cmd)), ok = r.code === 0 && !(suite && BROKE.test(r.text ?? '')), was = this.check;
         // Tes proyek yang gagal hanya bisa ditutup oleh tes proyek juga, atau perintah yang sama persis.
         if (suite || cmd === was?.cmd || QUICK.test(cmd) && !(was?.suite && !was.ok)) { if (was && !was.ok && ok) this.turned = true; this.check = {cmd, ok, suite}; }
-        if (r.code === 0 || suite) this.dirty.clear();
+        if (r.code === 0 || suite) { if (this.dirty.size) this.proofs++; this.dirty.clear(); }
     }
+    get _large() { return [...this.painted.values()].reduce((n, x) => n + x, 0) >= LARGE; }
     // Yang masih harus dibuktikan sebelum boleh berhenti, atau null.
     owed(answer = '') {
         if (this.check && !this.check.ok && !FAILED.test(answer) && !ADMITS.test(answer) && !asks(answer)) return {failed: this.check.cmd.replace(/\s+/g, ' ').slice(0, 200)};
@@ -213,19 +225,31 @@ export class Guard {
         if (this.touched.size && this.specs.length) return {spec: this.specs};
         if (this.touched.size && this.check?.ok && [...this.touched].every(f => SUITE.test(f))) return {weak: [...this.touched].slice(0, 6)}; // hanya menulis tes
         // looks: alat untuk memotret halaman memang tersedia
-        if (this.looks && [...this.painted.values()].reduce((n, x) => n + x, 0) >= LARGE) return {page: [...this.painted.keys()].slice(0, 6)};
+        if (this.looks && this._large) return {page: [...this.painted.keys()].slice(0, 6)};
         return this.draft && made ? {naskah: this.draft} : null;
     }
     // Modelnya tampak macet: patut ditawari model lain.
     get stuck() { return this.dizzy || this.most >= 3 || !!this.check && !this.check.ok; }
 
-    // selesai: semua langkah berbukti dan aksi terakhirnya berhasil. sebagian: ada yang dibatalkan, ditolak, atau tertinggal.
+    // Yang belum terbukti saat pekerjaannya ditutup, untuk dibaca pengguna. Kosong bila semuanya terbukti. proof: hanya di mode tugas; di obrolan tidak pernah ditagih.
+    get lacks() {
+        const out = [], some = list => `${list.slice(0, 4).join(', ')}${list.length > 4 ? `, dan ${list.length - 4} lainnya` : ''}`;
+        if (this.check && !this.check.ok) out.push(`pemeriksaan terakhirnya masih gagal (${this.check.cmd.replace(/\s+/g, ' ').slice(0, 120)})`);
+        if (!this.proof) return out;
+        if (this.dirty.size) out.push(`${some([...this.dirty])} belum dijalankan sejak diubah`);
+        if (this.films && this.filming && (this.edits.size || this.shelled) || this.vain.has('gerak')) out.push('gerak videonya belum dilihat');
+        if (this.unseen.size) out.push(`gambar ${some([...this.unseen])} belum dilihat`); else if (this.vain.has('unseen')) out.push('gambar yang dibuat belum bisa dilihat');
+        if (this.looks && this._large || this.vain.has('page')) out.push('tampilannya belum dilihat');
+        return out;
+    }
+
+    // selesai: semua langkah berbukti, hasilnya sudah dijalankan atau dilihat, dan aksi terakhirnya berhasil. sebagian: ada yang dibatalkan, ditolak, tertinggal, atau belum terbukti.
     // bertanya: berhenti untuk menunggu jawaban pengguna.
     verdict(plan, answer = '') {
-        const broken = !!this.check && !this.check.ok;
-        if (!broken && plan?.every(s => s.status === 'selesai')) return 'selesai';
+        const unsure = this.lacks.length > 0;
+        if (!unsure && plan?.every(s => s.status === 'selesai')) return 'selesai';
         if (asks(answer)) return 'bertanya';
-        if (broken) return 'sebagian';
+        if (unsure) return 'sebagian';
         return plan || this.last && (!this.last.ok || MORE.test(answer) || FAILED.test(answer)) ? 'sebagian' : 'selesai';
     }
 }

@@ -536,6 +536,7 @@ export class ChatPage {
         const state = ok ? chat.state ?? 'selesai' : 'terhenti', used = chat.last?.rounds > 1 ? useText(chat.last.use) : '';
         this.on(t, () => {
             if (used) this.note(`${chat.last.rounds} putaran, ${used}`);
+            if (ok && chat.last?.kurang?.length) this.note(`Belum terbukti: ${chat.last.kurang.join('; ')}.`);
             const more = ok && chat.last?.macet ? app.agent.stronger(chat) : null;
             if (more) this.note(`Modelnya tampak kesulitan. ${more.nama} bisa mencobanya untuk satu pesan; pemakaiannya masuk ke akun itu.`, `Lanjutkan dengan ${more.nama}`, () => this.send({said: 'Lanjutkan pekerjaan tadi sampai tuntas. Pendekatan sebelumnya belum berhasil, jadi cari penyebabnya dari awal.', pick: more}));
             if (chat.salinan) this._copied(t);
