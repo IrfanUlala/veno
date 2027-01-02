@@ -10,8 +10,9 @@ import {askClaude} from './claude.js';
 import {present} from './files.js';
 import {cancelled, tooLong, transient} from './http.js';
 import {computerGuide, pathGuide} from './guide.js';
-import {follow, peeks, sleep} from './run.js';
+import {follow, peeks, secrets, sleep} from './run.js';
 import {reason} from './health.js';
+import {Runner} from './hooks.js';
 import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, agreed, asks, building, doubt, nudge, open, planText, prove, short, stale, tick, trails} from './loop.js';
 import {PROMPT, corrects} from './lessons.js';
 import * as lore from './lore.js';
@@ -248,7 +249,7 @@ export class Agent {
         const full = this._count();
         if (full) throw new Error(full);
         if (chat.mode === 'work' && chat.plan) chat.plan = doubt(chat.plan, present(chat.folder));
-        const work = {plan: chat.plan ?? null, before: chat.jejak?.length, touched: false, strict: false, nudged: false, rounds: 0, use: {}, guard: new Guard(), queue: []}, name = `${p.id} ${this._model(p, chat.mode, pick)}`, t0 = GLib.get_monotonic_time();
+        const work = {plan: chat.plan ?? null, before: chat.jejak?.length, touched: false, strict: false, nudged: false, rounds: 0, acted: 0, use: {}, guard: new Guard(), queue: []}, name = `${p.id} ${this._model(p, chat.mode, pick)}`, t0 = GLib.get_monotonic_time();
         const broken = this._broken(chat), {activity} = app;
         mend(chat.messages);
         const turn = [{role: 'user', text, jam: clock(), ...spoken ? {lisan: true} : {}, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
@@ -263,6 +264,7 @@ export class Agent {
             // Yang diucapkan bisa salah dengar atau datang dari orang lain, jadi tidak pernah dihitung sebagai izin.
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => m.text).join('\n'); },
             get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
+        const hooks = ctx.hooks = new Runner(app.hooks, () => { const d = desk(ctx); return d ? {root: rootOf(d.root), cwd: d.root, hide: secrets(d.root)} : chat.mode === 'work' && chat.folder ? {root: rootOf(home), cwd: chat.folder} : null; }, ctx, ui);
         const system = systemPrompt(ctx, text), tools = shown(ctx);
         work.guard.looks = tools.some(t => t.name === 'lihat_halaman');
         work.guard.films = tools.some(t => t.name === 'lihat_gerak') && !this.blind.has(name);
@@ -288,6 +290,7 @@ export class Agent {
                 r = stuck ? {ok: false, text: stuck} : await use(name, args, ctx);
             } catch (e) { r = {ok: false, text: cancel.is_cancelled() || cancelled(e) ? 'Dihentikan pengguna.' : e.message}; }
             if (!stuck) { hands.note(name, args, r, view, ctx.session.view); r = {...r, text: work.guard.after(name, args, r)}; }
+            if (!stuck && !READ.test(name)) work.acted++;
             if (!stuck && name !== 'rencana' && work.touched) r = {...r, text: r.text + stale(work.plan, work.since = (work.since ?? 0) + 1)};
             if (name === 'rencana') { if (r.ok) { work.since = 0; chat.plan = work.plan; ui.plan?.(work.plan); } return r; }
             const {undo} = r, said = describe(name, args);
@@ -299,13 +302,25 @@ export class Agent {
             ui.note(said, {...r, name});
             return {...r, said};
         };
+        // Apakah pesan ini benar-benar mengubah berkas. Tugas yang hanya melihat atau menjalankan tes tidak memicu hook.
+        const altered = async () => {
+            if (work.guard.edits.size) return true;
+            try { const from = touched ? await photo : null; return from ? !!(await snap.diff(app.trail, chat.folder, from)).berkas.length : work.guard.shelled; } catch { return work.guard.shelled; }
+        };
+        // Hook pengguna dijalankan paling akhir, setelah modelnya sendiri merasa selesai.
+        const closing = async answer => {
+            const said = answer && app.hooks?.items.length && await altered() ? await hooks.close(work.acted) : null;
+            cancel.set_error_if_cancelled();
+            if (said) push({role: 'user', text: said, auto: true});
+            return [said, work.queue.length ? this._take(work, push) : null].filter(Boolean).join('\n\n') || null; // pesan pengguna bisa masuk selama hooknya berjalan
+        };
         // Setelah modelnya berhenti: pesan yang menunggu, atau satu kali pemeriksaan bahwa pekerjaannya memang tuntas. Hasil: teks lanjutannya, atau null bila memang selesai.
-        const next = (stop, answer) => {
+        const next = async (stop, answer) => {
             if (work.queue.length) return this._take(work, push);
             const left = work.touched && open(work.plan).length;
             if (stop) return null;
             const due = chat.mode === 'work' ? work.guard.owed(answer) : null, kind = due && Object.keys(due)[0], owed = kind && !(work.proved ??= new Set()).has(kind) ? due : null; // tiap jenis ditagih sekali
-            if (!owed && (work.nudged || !left && !(work.guard.last && trails(answer) && !asks(answer)))) return null;
+            if (!owed && (work.nudged || !left && !(work.guard.last && trails(answer) && !asks(answer)))) return closing(answer);
             if (owed) work.proved.add(kind);
             if (owed?.naskah) work.guard.draft = '';
             const both = owed && left && !work.nudged;
@@ -327,6 +342,8 @@ export class Agent {
                 r = await go(b);
             }
             state = r.stop ? 'sebagian' : work.guard.verdict(work.touched ? work.plan : null, r.text);
+            if (hooks.failed && state === 'selesai') state = 'sebagian';
+            if (hooks.failed) ui.note('Hook proyek ini belum lolos, jadi tugasnya belum tuntas.', {ok: false});
             return r.text;
         } catch (e) { if (!cancel.is_cancelled()) sebab = reason(String(e.message)); throw e; } finally {
             this.runs.delete(cancel); this.live.delete(chat.id);
@@ -606,7 +623,7 @@ export class Agent {
             if (r.stop === 'tolak') ui.note('Penyedianya menolak menjawab permintaan ini.', {ok: false});
             if (!r.calls.length) {
                 if (!r.text && !r.stop) ui.note('Modelnya tidak menjawab apa-apa. Coba lagi atau pilih model lain.', {ok: false});
-                if (next(r.stop, r.text) === null) return {text: r.text, stop: r.stop ?? (r.text ? null : 'kosong')};
+                if (await next(r.stop, r.text) === null) return {text: r.text, stop: r.stop ?? (r.text ? null : 'kosong')};
                 continue;
             }
             if (this._spent(work)) { ui.note('Berhenti dulu karena batas token untuk satu pesan sudah tercapai. Tulis "lanjut" untuk meneruskan.', {ok: false}); return {text: r.text, stop: 'batas'}; }
@@ -656,7 +673,7 @@ export class Agent {
             addUse(work.use, r.use); ui.usage?.(work.use);
             push({role: 'assistant', text: r.text, calls: []}); keep(r.session);
             if (r.stop) ui.note('Berhenti dulu karena langkahnya sudah terlalu banyak. Tulis "lanjut" untuk meneruskan.', {ok: false});
-            const more = r.stop ? null : next(null, r.text);
+            const more = r.stop ? null : await next(null, r.text);
             if (more === null) return {text: r.text, stop: r.stop ?? (work.rounds > limit ? 'batas' : null)};
             prompt = more; images = []; seen = ''; keep(session);
         }
