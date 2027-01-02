@@ -15,6 +15,7 @@ Jalankan hanya tes yang terkait dengan berkas yang diubah: `gjs -m <berkas>`. Ja
 | kepala dan mulut saat berbicara | `gnome-extension/tests/talk.js` |
 | alat dan izin di `agent/` | `apps/gnome/tests/` `gate`, `loop`, `agent` |
 | peramban tersembunyi (`agent/halaman.js`) | `apps/gnome/tests/halaman.js`, butuh Firefox atau Chrome |
+| hook pengguna (`agent/hooks.js`) | `apps/gnome/tests/hook.js` |
 | proyek dan riwayat | `apps/gnome/tests/proyek.js` |
 
 Di dalam kurungan Veno, `links`, `setara`, dan `kerangka` selalu gagal karena Sampah tidak tersedia di sana. Itu bukan akibat perubahanmu. `ui.js` butuh layar virtual; jangan dicoba di dalam kurungan.

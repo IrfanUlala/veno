@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- Page checks go deeper: the hidden browser reports console errors and failed requests, and can try clicks before taking the picture. Buttons that delete or send still ask first
+- Project hooks: your own commands that Veno always runs after it edits a file or before it closes a task. A failing hook is sent back to be fixed, and a task whose hook still fails is not reported as done
 - One `jadwal` tool creates, lists and deletes schedules, instead of three separate tools
 - Lighter requests: the form, video upload and schedule tools are only described to the model when it needs them in chat, and several edits to one file go in a single call
 - Veno the character (body, movement, behaviour, artwork) is now under the Veno Character License; the program code stays GPL-2.0-or-later
 - Live preview: pages from a local server run inside the conversation, and open at the page that was just worked on
 - Veno looks at the motion of a video before reporting it done, and checks the result against the draft you approved
+- Page checks go deeper: the hidden browser reports console errors and failed requests, and can try clicks before taking the picture. Buttons that delete or send still ask first
 - Answers and the voice follow the language of your message
 - GNOME Shell 50 extension: animated body, dragging, command box, app, window and workspace actions, emergency stop
 - Tauri desktop app skeleton and multi-platform release workflow

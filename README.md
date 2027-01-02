@@ -79,6 +79,7 @@ Where you talk to Veno and configure everything. Press `Super+Alt+V` or click it
 - **Chat**: searches the web, uses apps such as Firefox for you, opens apps, switches windows and workspaces, remembers things about you, searches old chats and documents
 - **Tasks**: the brain works in one folder you choose, reading and editing files and running commands, while Veno watches and gets bored. Off by default
 - **Brain**: 9router, Anthropic, Claude (Claude Code login), Gemini, GPT, Ollama, or any provider with its own URL and token. Existing setups on the machine can be imported
+- **Project hooks**: your own commands, such as a linter, that always run after Veno edits a file or before it closes a task. Add them on the project page. They run in the same sandbox as Veno's commands, without internet; without `bubblewrap` they run with all your permissions. Their output is sent to the active brain
 - **Abilities**: skills and plugins from Claude Code, Codex and others. Only the skills inside a plugin are supported, not its MCP servers or hooks
 - **Connections**: MCP servers and API services you register yourself
 - **Activity**: Veno's health, repeated problems, schedules and the log

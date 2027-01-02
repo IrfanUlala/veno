@@ -14,6 +14,7 @@ const TOPICS = [
         ['Unggah video', 'Siapkan satu folder berisi video, thumbnail, dan meta.txt, lalu tulis "unggah video <nama folder> ke YouTube, jadwalkan besok jam 7 malam, bukan untuk anak".', 'chat'],
         ['Kerjakan kode dan berkas', 'Pilih proyeknya di daftar kiri atau di kotak tulis. Tiap sesi bekerja di folder proyeknya dan mengikuti AGENTS.md atau CLAUDE.md di dalamnya. Judul jendela menunjukkan sesi dan proyek yang sedang dibuka.', 'work'],
         ['Rangkuman proyek', 'Klik nama proyek di daftar kiri untuk membuka sesinya dan melihat apa yang dibaca Veno di sana: rangkuman, catatan Anda, petunjuk, dan ingatan. Di dalam sesi: /rangkuman.', 'work'],
+        ['Hook proyek', 'Perintah Anda yang selalu dijalankan, misalnya lint sebelum tugas ditutup atau perapi kode setelah berkas diubah. Klik nama proyek di daftar kiri, lalu Tambah hook.', 'work'],
         ['Konteks sesi', 'Angka di kotak tulis menunjukkan berapa token yang dibawa ke model dan seberapa penuh percakapannya; persennya juga ada di tiap sesi di daftar kiri. Klik untuk melihat isinya. Perintahnya: /context.', 'work'],
         ['Veno bermain sambil bekerja', 'Selama Veno bekerja, tubuhnya di desktop bermain di sekitar jendela ini. Semuanya hanya gambar: tidak menekan apa pun dan tidak memakai token. Ia menyingkir saat Anda mengetik.', 'interact'],
         ['Obrolan tanpa proyek', 'Untuk hal umum dan memakai aplikasi. Bila ternyata menyangkut kode, Veno mengusulkan proyeknya; percakapannya ikut pindah setelah Anda setuju.', 'chat'],
