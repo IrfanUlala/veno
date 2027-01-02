@@ -5,9 +5,9 @@ import {write} from './backup.js';
 import {run, shell} from './run.js';
 
 // Pagar keamanannya sendiri dan semua tes yang sudah ada tidak boleh diubah lewat bengkel.
-const FENCE = ['apps/gnome/agent/gate.js', 'apps/gnome/agent/consent.js', 'apps/gnome/agent/activity.js', 'apps/gnome/agent/backup.js', 'apps/gnome/agent/run.js', 'apps/gnome/agent/repair.js', 'apps/gnome/agent/lessons.js', 'apps/gnome/agent/lore.js', 'apps/gnome/agent/hooks.js', 'apps/gnome/install.sh', 'gnome-extension/symbiote@venoslime/bridge.js', 'gnome-extension/symbiote@venoslime/lock.js'];
+const FENCE = ['apps/gnome/agent/gate.js', 'apps/gnome/agent/consent.js', 'apps/gnome/agent/activity.js', 'apps/gnome/agent/backup.js', 'apps/gnome/agent/run.js', 'apps/gnome/agent/repair.js', 'apps/gnome/agent/lessons.js', 'apps/gnome/agent/lore.js', 'apps/gnome/agent/peta.js', 'apps/gnome/agent/hooks.js', 'apps/gnome/install.sh', 'gnome-extension/symbiote@venoslime/bridge.js', 'gnome-extension/symbiote@venoslime/lock.js'];
 const PARTS = ['apps/gnome', 'gnome-extension', 'apps/desktop/src-tauri/icons'];
-export const TESTS = ['test', 'agent', 'gate', 'loop', 'hook', 'screen', 'recall', 'habit', 'form', 'needs', 'upload', 'koding', 'setara', 'kerangka'];
+export const TESTS = ['test', 'agent', 'gate', 'loop', 'hook', 'screen', 'recall', 'habit', 'form', 'needs', 'upload', 'koding', 'setara', 'kerangka', 'peta'];
 export const isSource = dir => !!dir && ['apps/gnome/agent/agent.js', 'apps/gnome/tests/gate.js', 'gnome-extension/preview'].every(p => GLib.file_test(`${dir}/${p}`, GLib.FileTest.EXISTS));
 
 export async function open(source, base = `${GLib.get_user_cache_dir()}/veno-bengkel`) {

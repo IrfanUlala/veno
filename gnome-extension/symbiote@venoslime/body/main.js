@@ -52,15 +52,22 @@ function onBattery() {
 const work = () => { veno.sleeping = false; veno.work = veno.t + 1.4; };
 let ours = 0; // sampai kapan ketikan dianggap buatan Veno
 const typing = () => veno.t < ours;
-const strike = (id, x, y) => { work(); reach.strike(x, y, () => { if (id) hits.push(id); }); };
+const lineOf = area => ({x: area.x + area.width / 2 - 60, y: area.y + area.height * .8, w: 60, h: 16}); // letak kursor teksnya tidak diketahui: kira-kira di bagian bawah jendelanya
+const strike = (id, x, y) => { work(); reach.strike(x, y, () => { if (id) hits.push(id); }, !!id); };
+let hover = null; // tentakel yang menunggu sebuah jendela muncul
 // Sebagian aplikasi melaporkan letak kursor teks yang ngawur, jauh di luar layar.
 const onScreen = (x, y) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height;
 const DO = {
     strike, work,
     // Memegang kursor selama Veno memindahkannya, lalu melepasnya.
-    carry: id => { work(); reach.carry(() => hand ?? pointer, () => hits.push(id)); },
+    carry: id => { work(); reach.carry(() => hand ?? pointer, () => hits.push(id), true); },
     drop: secs => reach.drop(secs),
-    seize: (id, rect) => { work(); reach.seize(rect, () => hits.push(id)); },
+    seize: (id, rect) => { work(); hover = null; reach.seize(rect, () => hits.push(id), .8, true); },
+    // Menjulur ke tempat jendela baru akan muncul dan bertahan di sana. Begitu jendelanya terlihat, seize mencengkeramnya.
+    hover: (id, x, y) => { work(); const mine = hover = {}; reach.strike(x, y, () => hits.push(id), true, 16, () => hover !== mine); },
+    unhover: () => { hover = null; },
+    // Mendekat ke tempat ia bekerja di layar.
+    near: (x, y) => { if (!veno.grab && onScreen(x, y)) veno.near(x, y, bounds); },
     sleep: on => { if (on) DO.quiet(true); veno.sleeping = on; },
     // Mengucapkan satu potong suara. Kepalanya keluar dulu; id dijawab saat ia siap, lalu jendela Veno membunyikannya dan mengabarkan letaknya lewat heard.
     speak: (id, track) => {
@@ -91,11 +98,13 @@ const DO = {
     tap: area => {
         ours = veno.t + .8; work();
         if (reach.line && reach.t - reach.lastKey < 1.2 && reach.arms.some(q => q.tag === 'under')) reach.tap();
-        else if (!reach.line || reach.t - reach.lastKey >= 1.2) reach.typed({x: area.x + area.width / 2 - 60, y: area.y + area.height * .8, w: 60, h: 16});
+        else if (!reach.line || reach.t - reach.lastKey >= 1.2) reach.typed(lineOf(area));
     },
+    // Sebelum mengetik: tentakelnya menyentuh dulu. line: letak kursor teksnya bila diketahui.
+    ready: (id, area, line = null) => { ours = veno.t + 2; work(); reach.ready(line && onScreen(line.x + line.w, line.y) ? line : lineOf(area), () => hits.push(id)); },
     // Agent sedang bekerja: Veno keluar dari sarangnya dan menirukan pekerjaannya.
-    watch: (on, ok = true) => { if (on) { watcher.start(); return; } const secs = watcher.t, was = watcher.on, last = watcher.stop(ok); if (was && secs > 6) veno.mood.remember(ok, secs); says = last ?? says; },
-    stage: name => { watcher.stage = name; },
+    watch: (on, ok = true) => { if (on) { watcher.start(); return; } veno.post = hover = null; const secs = watcher.t, was = watcher.on, last = watcher.stop(ok); if (was && secs > 6) veno.mood.remember(ok, secs); says = last ?? says; },
+    stage: name => { watcher.stage = name; if (name && !/^(layar|pikir|jawab)$/.test(name)) veno.post = null; }, // tahap lain: pekerjaan layarnya selesai
     asked: () => { says = watcher.ask(); veno.mood.feel('penasaran', 3); },
     // Ctrl ditekan di layar: merobek bila di atas sarang, selain itu tentakel menyambar titik itu.
     down: (x, y) => { if (veno.nest && veno.nest.near(x, y, bounds) < 14) tearing = {x, y, moved: 0, from: [x, y]}; else if (!veno.sleeping) strike(0, x, y); },
@@ -117,7 +126,8 @@ function watch(dt) {
     says = watcher.step(dt) ?? says;
     veno.watching = watcher.on;
     // Selama bekerja ia bermain di jendela Veno, bukan di jendela lain. Aturan pengguna tentang mendatangi jendela tetap berlaku.
-    watcher.still = !!speaker.spot;
+    if (veno.post && (veno.t > veno.post.until || speaker.spot)) veno.post = null;
+    watcher.still = !!speaker.spot || !!veno.post; // bekerja di layar: tidak bermain dan tidak memeragakan
     const host = watcher.on && !battery && !watcher.still && home && (!cfg.kinds || cfg.kinds.length) ? home : null, c = veno.spine[2];
     if (host && !veno.plan) { veno.next = Math.min(veno.next, .2); if (veno.act && !veno.act.home) veno.act.over = true; }
     if (!host && veno.act?.home) veno.act.over = true;
@@ -127,6 +137,7 @@ function watch(dt) {
     if (battery && !watcher.hearing) watcher.result = null; // tanda akhirnya tidak diperagakan, jadi tidak ditunggu
     if (watcher.showing && (!battery || watcher.hearing)) watcher.act(veno, bounds, dt);
     if (watcher.hearing && !watcher.still && !veno.sleeping) veno.attend(); // mendengarkan di luar sarangnya, supaya terlihat
+    if (veno.post && !veno.sleeping) veno.attend();
     if (!watcher.on || watcher.still || veno.sleeping || veno.grab || veno.food || veno.bond.busy) return; // diajak bermain sambil menonton tetap terasa
     if (!battery) veno.attend();
     else if (veno.mode === 'roam') veno.goHome(); // dengan baterai ia menonton dari sarangnya, supaya ringan
@@ -153,7 +164,7 @@ function step(q) {
     before = hidden ? null : pointer;
     const pranks = reach.pranks, n = Math.max(1, Math.min(5, Math.round(q.dt / FRAME))), each = Math.max(.02, Math.min(.05, q.dt / n)); // langkahnya sepanjang waktu yang benar-benar lewat, supaya lajunya rata walau gambarnya datang tidak rata
     for (let i = 0; i < n; i++) {
-        const t = each * cfg.speed;
+        const t = each * cfg.speed; reach.pace = cfg.speed;
         if (veno.mode === 'nest') veno.left -= t * (PACE[cfg.outings] - 1);
         const cling = !cfg.kinds || cfg.kinds.length > 0;
         if (!cling && !veno.act) veno.next = Math.max(veno.next, 5); // tidak mendatangi jendela

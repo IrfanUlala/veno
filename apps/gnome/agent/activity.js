@@ -60,7 +60,7 @@ export function target(name, args, {view = null, hits = []} = {}, own = null) {
     const host = u => { try { return hostOf(hits[Number(u) - 1] ?? (/^https?:/i.test(u) ? u : `https://${u}`)) || 'alamat tidak sah'; } catch { return 'alamat tidak sah'; } };
     const t = {
         buka_aplikasi: () => a.nama, cari_web: () => `kata pencarian ${size(a.kata)}`, baca_web: () => host(a.alamat), buka_web: () => host(a.alamat),
-        klik: () => `${item ? item.jenis : 'titik'} di ${on}`, gulir: () => on, ketik: () => `${size(a.teks)}${a.enter ? ' lalu Enter' : ''}`, tekan: () => /\+|^\w{2,}$/.test(a.tombol ?? '') ? a.tombol : 'satu huruf',
+        klik: () => `${item ? item.jenis : a.nama ? 'unsur' : 'titik'} di ${on}`, gulir: () => on, ketik: () => `${size(a.teks)}${a.enter ? ' lalu Enter' : ''}`, tekan: () => /\+|^\w{2,}$/.test(a.tombol ?? '') ? a.tombol : 'satu huruf',
         pindah_workspace: () => a.ke, tubuh: () => a.aksi, ubah_pengaturan: () => `${a.nama}=${a.nilai}`, ingat: () => a.jenis, pakai_skill: () => a.nama,
         daftar_berkas: () => a.folder, baca_berkas: () => a.letak, tulis_berkas: () => a.letak, ubah_berkas: () => a.letak, jalankan: () => program(a.perintah), jalankan_latar: () => program(a.perintah), baca_pilihan: () => a.dari, beruntun: () => (Array.isArray(a.langkah) ? a.langkah : []).map(s => s?.alat).join(' '), rencana: () => `${Array.isArray(a.langkah) ? a.langkah.length : 0} langkah`,
     }[name] ?? (own && (() => own(a)));

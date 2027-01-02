@@ -6,6 +6,7 @@ import Adw from 'gi://Adw?version=1';
 import {textRow} from './row.js';
 import {KINDS} from './store.js';
 import {appName, isApp} from './agent/lore.js';
+import {nameOf} from './projects.js';
 import {folderProblem} from './agent/tools.js';
 import {bin, pressed} from './sheet.js';
 
@@ -39,6 +40,8 @@ export class MemoryPage {
         app.settings.bind('learn', learn, 'active', Gio.SettingsBindFlags.DEFAULT);
         this.taught.add(learn); this.taughtRows = [];
         this.widget.add(this.taught); this.lessons();
+        this.atlas = new Adw.PreferencesGroup({title: 'Peta aplikasi', description: 'Nama tombol yang pernah berhasil ditekan Veno, supaya pekerjaan berikutnya lebih cepat. Dipakai di semua percakapan dan proyek. Isi pesan dan jendela bank, sandi, atau penjelajahan pribadi tidak dicatat.'});
+        this.atlasRows = []; this.widget.add(this.atlas); this.map();
         app.store.watch(() => this.refresh());
         this.refresh();
     }
@@ -75,6 +78,22 @@ export class MemoryPage {
             this.taught.add(row);
             return row;
         });
+    }
+
+    // Yang dikenal Veno di tiap aplikasi, nama lain aplikasinya, dan kanal tiap proyek.
+    map() {
+        const {app} = this, {peta} = app, out = [], put = (title, subtitle, tip, drop) => {
+            const row = textRow(Adw.ActionRow, {title, subtitle, title_lines: 0, subtitle_lines: 3});
+            row.add_suffix(bin(tip, () => { drop(); this.map(); }));
+            out.push(row);
+        };
+        for (const r of this.atlasRows) this.atlas.remove(r);
+        for (const [root, k] of Object.entries(peta?.kanal ?? {})) put(`Kanal proyek ${nameOf(root)}`, `${k.nama || 'tanpa nama'} · ${k.id}`, 'Lepaskan kanal ini dari proyeknya', () => peta.unbind(root));
+        for (const [said, name] of Object.entries(peta?.nama ?? {})) put(`"${said}" berarti ${name}`, 'nama lain aplikasi', 'Hapus nama ini', () => peta.unname(said));
+        for (const [place, a] of Object.entries(peta?.apps ?? {}).sort((a, b) => b[1].at - a[1].at)) put(appName(place), `${a.tombol.length} tombol: ${a.tombol.map(t => t.nama).join(', ')}`, 'Hapus peta aplikasi ini', () => peta.forget(place));
+        if (!out.length) out.push(new Adw.ActionRow({title: 'Belum ada yang dipetakan', css_classes: ['dimmed']}));
+        for (const r of out) this.atlas.add(r);
+        this.atlasRows = out;
     }
 
     _docs() {

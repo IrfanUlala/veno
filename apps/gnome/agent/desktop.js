@@ -60,6 +60,8 @@ export class Desktop {
         return {ok: true, id: w.id, pid: w.pid, title: w.title};
     }
     form(w, ask, cancel) { return screen.form(w, ask, cancel); }
+    // Hanya gerak tubuh: mendekat ke titik di jendela itu. Ekstensi versi lama mengabaikannya.
+    lean(query, x, y) { this._ask({type: 'lean', query, x, y}); }
     _tell(method, args) { if (this.alive) this._call(method, args).catch(e => logError(e, 'Veno')); }
     say(text) { this._tell('Say', new GLib.Variant('(s)', [text])); }
     // ok: true, false, atau 'sebagian'.
