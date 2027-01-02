@@ -78,6 +78,7 @@ async function main() {
     for (const [a, b, more] of [['Pasang di halaman', 'src/app/page.tsx diubah'], ['Baca kode', 'sim.js, draw.js sudah dibaca', {wrote: false}], ['Buat ringkasan temuan', 'Ditulis di jawaban', {wrote: false}], ['Hapus berkas lama', 'src/lama.js dihapus'], ['Periksa server', 'http://localhost:3000/a/b.html menjawab 200', {wrote: false}], ['Periksa', 'React.js/Next.js cocok', {wrote: false}]]) ok(!done(a, b, more), `yang wajar diterima: ${a}`);
     eq(doubt([step(...[claim[0], 'selesai', claim[1]]), step('Baca', 'selesai', 'docs/a.md')], there).map(s => s.status), ['belum', 'selesai'], 'rencana lama dengan bukti palsu dibuka lagi'); eq(doubt(null, there), null, 'tanpa rencana');
     ok(!trails('ikon "N" adalah penanda dev Next.js, bukan bagian halaman.') && !trails('Jalankan next dev untuk mencoba.') && trails('Next, I will edit it.') && trails('Selanjutnya saya pasang.'), 'nama Next.js bukan pekerjaan berikutnya');
+    ok(!trails('Selesai. Fungsi `berikutnya` sudah ditambahkan dan diuji.') && !trails('Selesai: berikutnya(jadwal, hari, menit) sudah ada.') && trails('`buka` sudah benar. Langkah berikutnya: menambah tesnya.'), 'nama fungsi di kode bukan pekerjaan berikutnya');
 
     // Terlalu lama membaca tanpa menulis
     const long = new Guard(), cmd = (g, perintah, code = 0) => g.after('jalankan', {perintah}, {ok: !code, code, text: 'isi'}), sees = i => { long.turn(); return cmd(long, `cd ~/x && grep -n "a\\|b > c" f${i}.js 2>/dev/null | head -80`); };
