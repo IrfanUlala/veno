@@ -20,7 +20,7 @@ import * as upload from './upload.js';
 import * as wants from './wants.js';
 import {write} from './backup.js';
 import {computerGuide} from './guide.js';
-import {fix, linter, splice} from './mend.js';
+import {fix, linter, splices} from './mend.js';
 import {PICTURE, checkPlan, planText} from './loop.js';
 import {allows, answered, freed} from './consent.js';
 import {keying, needsFocus, pointing, pressing, told} from './gate.js';
@@ -50,8 +50,11 @@ export const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir',
 // Di dalam proyek alat layar dan alat pribadi disembunyikan di balik "alat_lain", supaya daftar yang dibaca model tetap pendek.
 const ASIDE = new Set([...LOUD, 'daftar_jendela', 'buka_aplikasi', 'tubuh', 'periksa_diri', 'jadwalkan', 'lihat_jadwal', 'hapus_jadwal', 'cari_dokumen', 'buka_dokumen']);
 ASIDE.delete('pakai_alat');
+// Di obrolan umum alat layar sering dipakai, jadi yang disembunyikan hanya yang jarang.
+const RARE = new Set(['baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas', 'jadwalkan', 'lihat_jadwal', 'hapus_jadwal']);
+const aside = ctx => ctx.mode === 'work' ? ASIDE : RARE;
 // Yang diperlihatkan ke modelnya. Alat yang tersembunyi tetap lewat pintu izin yang sama.
-export const shown = ctx => toolsFor(ctx).filter(t => ctx.mode === 'work' && !ctx.scouting ? !ASIDE.has(t.name) : t.name !== 'alat_lain');
+export const shown = ctx => toolsFor(ctx).filter(t => ctx.scouting || !aside(ctx).has(t.name));
 // Membuka bungkus "alat_lain" dan membetulkan bentuk panggilannya. Hasil: {name, args, why?}
 export function prepare(name, args, ctx) {
     const r = unwrap(name, args, ctx);
@@ -114,12 +117,14 @@ export function toolsFor(ctx) {
         T('cari_teks', 'Mencari teks di semua berkas dalam folder kerja (ungkapan reguler grep -E).', {pola: S('Pola'), folder: S('Folder relatif, "." untuk semuanya')}, ['pola']),
         T('baca_berkas', 'Membaca berkas teks, atau melihat berkas gambar (PNG, JPG, WebP). Untuk video pakai "lihat_gerak".', {letak: S('Letak berkas'), mulai: {type: 'integer', description: 'Nomor baris pertama'}, jumlah: {type: 'integer', description: 'Banyaknya baris, bawaan 400'}}, ['letak']),
         T('tulis_berkas', 'Membuat berkas baru atau mengganti seluruh isinya.', {letak: S('Letak berkas'), isi: S('Isi lengkapnya')}),
-        T('ubah_berkas', 'Mengganti satu potongan teks dalam berkas. Potongan lama harus persis sama, tanpa nomor baris, dan hanya muncul sekali kecuali "semua" diisi true.', {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya'), semua: {type: 'boolean', description: 'Ganti semua kemunculannya, misalnya untuk mengganti nama'}}, ['letak', 'lama', 'baru']),
+        T('ubah_berkas', 'Mengganti potongan teks dalam berkas. Teks lama harus persis sama, tanpa nomor baris, dan hanya muncul sekali kecuali "semua" diisi true. Beberapa perubahan di satu berkas: kirim sekaligus lewat "potongan", bukan satu per satu.',
+            {letak: S('Letak berkas'), lama: S('Teks yang diganti'), baru: S('Teks penggantinya'), semua: {type: 'boolean', description: 'Ganti semua kemunculannya, misalnya untuk mengganti nama'},
+                potongan: {type: 'array', description: 'Pengganti "lama" dan "baru" untuk beberapa perubahan. Semuanya dicocokkan dengan isi awal berkas; bila satu gagal, tidak ada yang diubah', items: {type: 'object', required: ['lama', 'baru'], properties: {lama: {type: 'string'}, baru: {type: 'string'}, semua: {type: 'boolean'}}}}}, ['letak']),
         T('jalankan', 'Menjalankan perintah bash di folder kerja sampai selesai, tanpa masukan. /tmp selalu kosong di awal setiap perintah, jadi buat dan pakai berkas sementara dalam satu perintah. Untuk server atau perintah yang terus berjalan pakai "jalankan_latar".', {perintah: S('Perintahnya'), alasan: S('Satu kalimat: untuk apa'), internet: {type: 'boolean', description: 'Isi true hanya bila perintahnya memang butuh internet, misalnya memasang paket'}, detik: N('Batas waktunya, bawaan 120, paling lama 600. Naikkan untuk build dan tes yang lama')}, ['perintah', 'alasan']));
     const all = [...list, ...MORE.flatMap(m => m.tools(ctx))];
     if (ctx.scouting) return all.filter(t => scout.MAY.has(t.name));
-    const may = ctx.quiet ? all.filter(t => !LOUD.has(t.name)) : all, aside = may.filter(t => ASIDE.has(t.name));
-    if (mode === 'work' && aside.length) may.push(T('alat_lain', `Alat di luar ngoding: ${aside.map(t => t.name).join(', ')}. Panggil tanpa isian untuk melihat cara memakainya, lalu panggil lagi dengan "nama" dan "isian".`, {nama: S('Nama alatnya'), isian: {type: 'object', description: 'Isian alat itu'}}, []));
+    const may = ctx.quiet ? all.filter(t => !LOUD.has(t.name)) : all, rest = may.filter(t => aside(ctx).has(t.name));
+    if (rest.length) may.push(T('alat_lain', `${mode === 'work' ? 'Alat di luar ngoding' : 'Alat yang jarang dipakai'}: ${rest.map(t => t.name).join(', ')}. Panggil tanpa isian untuk melihat cara memakainya, lalu panggil lagi dengan "nama" dan "isian".`, {nama: S('Nama alatnya'), isian: {type: 'object', description: 'Isian alat itu'}}, []));
     return may;
 }
 
@@ -131,7 +136,7 @@ export function describe(name, args) {
         ketik: () => `Mengetik "${a.teks}" di ${a.jendela}`, cari_web: () => `Mencari "${a.kata}" di internet`, baca_web: () => `Membaca ${a.alamat}`, buka_web: () => `Membuka ${a.alamat}`,
         tampilkan_gambar: () => a.letak ? `Menampilkan ${a.letak}` : 'Mengambil tangkapan layar', lihat_jendela: () => `Melihat isi ${a.jendela}`, klik: () => a.nomor ? `Mengklik unsur ${a.nomor}` : `Mengklik titik ${a.x}, ${a.y}`, tekan: () => `Menekan ${a.tombol} di ${a.jendela}`, gulir: () => `Menggulir ke ${a.arah}`,
         rencana: () => 'Menyusun rencana', baca_pilihan: () => a.dari === 'disorot' ? 'Membaca teks yang disorot' : 'Membaca papan klip', perbesar: () => 'Melihat lebih dekat',
-        alat_lain: () => 'Melihat alat lain', beruntun: () => (Array.isArray(a.langkah) ? a.langkah : []).map(s => describe(s?.alat, s?.isian)).join(', lalu '), cari_skill: () => `Mencari skill ${a.kata}`, pakai_skill: () => `Memakai skill ${a.nama}`, daftar_berkas: () => `Melihat folder ${a.folder}`, cari_teks: () => `Mencari "${a.pola}"`,
+        alat_lain: () => a.nama && a.nama !== 'alat_lain' ? describe(a.nama, typeof a.isian === 'object' ? a.isian : {}) : 'Melihat alat lain', beruntun: () => (Array.isArray(a.langkah) ? a.langkah : []).map(s => describe(s?.alat, s?.isian)).join(', lalu '), cari_skill: () => `Mencari skill ${a.kata}`, pakai_skill: () => `Memakai skill ${a.nama}`, daftar_berkas: () => `Melihat folder ${a.folder}`, cari_teks: () => `Mencari "${a.pola}"`,
         baca_berkas: () => `Membaca ${a.letak}`, tulis_berkas: () => `Menulis ${a.letak}`, ubah_berkas: () => `Mengubah ${a.letak}`, jalankan: () => `Menjalankan ${a.perintah}`,
     }[name] ?? (() => { const f = MORE.find(m => Object.hasOwn(m.say, name)); return f && (() => f.say[name](a)); })();
     return (t ? t() : name).replace(/\s+/g, ' ').slice(0, 160);
@@ -421,7 +426,7 @@ async function perform(name, args, ctx) {
         Object.assign(work, {plan: r.plan, touched: true, strict: true});
         return yes(`Tercatat.\n${planText(r.plan)}${r.plan.some(s => s.status === 'belum' || s.status === 'jalan') ? '\nKerjakan sekarang. Jangan memanggil "rencana" sendirian lagi: tandai kemajuannya bersama alat lain di giliran yang sama, atau semuanya sekaligus di akhir.' : ''}`);
     }
-    case 'alat_lain': return yes(`${computerGuide(settings)}\n\nAlatnya:\n${toolsFor(ctx).filter(t => ASIDE.has(t.name)).map(t => JSON.stringify({nama: t.name, guna: t.description, isian: t.parameters.properties, wajib: t.parameters.required})).join('\n')}`);
+    case 'alat_lain': return yes(`${ctx.mode === 'work' ? `${computerGuide(settings)}\n\n` : ''}Alatnya:\n${toolsFor(ctx).filter(t => aside(ctx).has(t.name)).map(t => JSON.stringify({nama: t.name, guna: t.description, isian: t.parameters.properties, wajib: t.parameters.required})).join('\n')}`);
     case 'cari_skill': { const f = skills.search(args.kata); return f.length ? yes(f.map(s => `${s.id}: ${s.about.slice(0, 200)}`).join('\n')) : no('Tidak ada skill aktif yang cocok.'); }
     case 'pakai_skill': { const s = skills.open(args.nama); return s ? yes(`Folder skill: ${s.path}\n\n${s.text}`) : no('Skill itu tidak ada atau tidak aktif.'); }
     }
@@ -509,10 +514,14 @@ async function perform(name, args, ctx) {
     }
     if (name === 'ubah_berkas') {
         if (!exists) return no('Berkasnya tidak ada.');
-        const r = splice(load(path), args.lama, args.baru, args.semua === true);
+        if (args.potongan !== undefined && args.potongan !== null && !Array.isArray(args.potongan)) return no('"potongan" harus berupa daftar.');
+        // Sebagian model mengisi "lama" dan "baru" dengan teks kosong bila memakai "potongan".
+        const many = args.potongan ?? [], list = args.lama || !many.length ? [args, ...many] : many;
+        if (list.some(p => !p || typeof p !== 'object' || [p.lama, p.baru].some(t => t === undefined || t === null))) return no('Isi "lama" dan "baru", atau daftar "potongan" yang masing-masing berisi "lama" dan "baru".');
+        const r = splices(load(path), list.map(p => ({lama: String(p.lama), baru: String(p.baru), semua: p.semua === true || p.semua === 'true'})));
         if (r.why) return no(SECRET.test(path) ? 'Teks lamanya tidak ditemukan.' : r.why); // isi berkas rahasia tidak ikut keluar lewat pesan kesalahan
         body = r.body;
-        shown = `${r.count > 1 ? `Di ${r.count} tempat:\n` : ''}${[...r.old.split('\n').map(l => `− ${l}`), ...r.fresh.split('\n').map(l => `+ ${l}`)].join('\n')}`;
+        shown = r.parts.map(p => `${p.count > 1 ? `Di ${p.count} tempat:\n` : ''}${[...p.old.split('\n').map(l => `− ${l}`), ...p.fresh.split('\n').map(l => `+ ${l}`)].join('\n')}`).join('\n\n');
     }
     if (!(grant.edits || free) || SECRET.test(path)) {
         const said = await ctx.approve({title: `${exists ? name === 'ubah_berkas' ? 'Ubah' : 'Ganti seluruh isi' : 'Buat'} ${short(path)}?`, detail: shown, ...SECRET.test(path) ? {} : {lisan: [exists ? 'ubah' : 'buat', short(path)]}, always: 'Izinkan semua perubahan di tugas ini'});
