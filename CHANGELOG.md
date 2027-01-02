@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Veno also learns from work on the screen, in chat as well as in tasks: lessons are kept per app or site and come back when that app is looked at again
 - Lighter requests: the form, video upload and schedule tools are only described to the model when it needs them in chat, and several edits to one file go in a single call
 - Veno the character (body, movement, behaviour, artwork) is now under the Veno Character License; the program code stays GPL-2.0-or-later
 - Live preview: pages from a local server run inside the conversation, and open at the page that was just worked on

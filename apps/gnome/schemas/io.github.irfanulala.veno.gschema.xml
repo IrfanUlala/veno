@@ -19,7 +19,7 @@
     <key name="telegram" type="s"><default>''</default><summary>Paired Telegram account as JSON: id, name, bot, on. The bot token lives in the keyring</summary></key>
     <key name="learn" type="b">
       <default>true</default>
-      <summary>Mencatat pelajaran dari koreksi pengguna dan tes yang gagal lalu berhasil</summary>
+      <summary>Mencatat pelajaran dari koreksi pengguna, tes yang gagal lalu berhasil, dan pekerjaan di layar</summary>
     </key>
     <key name="brief" type="b"><default>true</default><summary>Summarise a project after a task that read many files, and carry the summary into its sessions</summary></key>
     <key name="telegram-approve" type="b"><default>false</default><summary>Allow approving actions from Telegram; otherwise they are declined there</summary></key>

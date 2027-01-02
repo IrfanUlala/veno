@@ -207,7 +207,7 @@ function show(ctx, v, lead) {
     const image = ctx.blind?.() ? null : v.image, body = list(v);
     const note = !v.isi.length ? v.fresh ? 'Layanan aksesibilitas baru saja dinyalakan. Aplikasi yang sudah terbuka baru terbaca setelah dibuka ulang.' : 'Aplikasi ini tidak memperlihatkan daftar unsurnya.' : '';
     const shot = image ? `Potretnya terlampir, ${image.width}x${image.height}. Titik x dan y untuk "klik" dihitung dari pojok kiri atasnya.` : !v.isi.length ? 'Potretnya juga tidak bisa dilihat oleh otak ini, jadi pakai "tekan" dengan pintasan papan ketik.' : '';
-    return {ok: true, text: [`${lead}Jendela #${v.id} "${v.title}"`, note, body, v.bawah?.length ? `BELUM TERLIHAT, masih ada ${v.bawah.length} isian di luar layar: ${v.bawah.join(', ')}. Pakai "baca_formulir" lalu "isi_formulir" supaya tidak ada yang terlewat.` : '', shot].filter(Boolean).join('\n'), ...image ? {image} : {}};
+    return {ok: true, text: [`${lead}Jendela #${v.id} "${v.title}"`, ctx.lore?.(ctx.session.view), note, body, v.bawah?.length ? `BELUM TERLIHAT, masih ada ${v.bawah.length} isian di luar layar: ${v.bawah.join(', ')}. Pakai "baca_formulir" lalu "isi_formulir" supaya tidak ada yang terlewat.` : '', shot].filter(Boolean).join('\n'), ...image ? {image} : {}};
 }
 
 // Beberapa langkah sekaligus. Tiap langkah tetap lewat gerbang izin dan log yang sama.
