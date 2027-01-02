@@ -40,6 +40,7 @@ jobs:
             apps/gnome/tests/proyek.js \
             apps/gnome/tests/gate.js \
             apps/gnome/tests/loop.js \
+            apps/gnome/tests/hook.js \
             apps/gnome/tests/screen.js \
             apps/gnome/tests/recall.js \
             apps/gnome/tests/habit.js \
