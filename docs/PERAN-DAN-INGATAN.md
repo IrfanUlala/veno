@@ -616,7 +616,7 @@ Satu ketukan = satu putaran gelombang badan (`wave`, `LONGEST` di `symbiote.js`)
 **Urutan usulan**
 - [x] Commit yang tertunda, dan betulkan README serta ARCHITECTURE.
 - [x] Satukan ke `main`.
-- [ ] Penanda isi luar per sesi: setelah membaca isi luar, aksi keluar ditanyakan lagi kecuali tujuannya disebut pengguna.
+- [x] Penanda isi luar per sesi: setelah membaca isi luar, alamat web ditanyakan lagi kecuali disebut pengguna (bagian 50).
 - [ ] Internet per situs lewat proksi, dan folder rumah tertutup secara bawaan.
 - [ ] 20 soal ukur dari kegagalan nyata, masing-masing tiga kali, termasuk serangan lewat halaman web.
 - [x] Buang `preview-cair` dan `preview-berwajah`; masih ada di riwayat git.
@@ -876,13 +876,23 @@ Asalnya tinjauan satu sesi membuat video dengan otak Sonnet: Veno hanya memeriks
 
 Kode program tetap GPL-2.0-or-later. Tubuh, gerak, sifat, dan gambar Veno memakai `LICENSE-CHARACTER.md`: hanya boleh diterbitkan di fork yang terhubung ke repo utama. Kode baru untuk karakternya taruh di `gnome-extension/preview/`. Berkas yang mengimpor GNOME Shell (`extension.js`, `bridge.js`, `lock.js`) dan yang mereka impor (`lines.js`, `lips.js`) harus tetap GPL, jadi jangan menaruh bentuk atau gerak Veno di sana.
 
-## 50. Memeriksa halaman lebih dalam (2027-01-02)
+## 51. Memeriksa halaman lebih dalam (2027-01-02)
 
 - **`lihat_halaman`** kini juga melaporkan galat konsol dan permintaan yang gagal, dan bisa mencoba klik (`klik`, paling banyak 6, berurutan) sebelum memotret. Otak yang tidak bisa melihat gambar mendapat galat dan tulisannya. Firefox dan Chrome sama-sama memotret seutuh halamannya.
 - **Perambannya** (`agent/halaman.js`): Firefox lewat WebDriver BiDi, Chrome lewat DevTools, tanpa paket tambahan. Bila perambannya terlalu lama untuk dikendalikan, kembali ke cara lama yang hanya memotret, dan itu disebutkan.
 - **Kliknya** memakai tetikus buatan di peramban itu, jadi tombol yang tertutup benda lain ketahuan. Yang menghapus, mengirim, atau tidak bernama tetap ditanyakan (`pressing` di `gate.js`), karena servernya sungguhan. Dialog halaman selalu dijawab Batal.
 - **Tidak keluar dari servernya:** tautan ke situs lain tidak diklik, dan halaman yang berpindah ke luar tidak dipotret maupun dibacakan. Alamat di laporan tanpa isian setelah `?`; baris yang mirip kunci ditutup.
 - Diperiksa `tests/halaman.js` dengan kedua peramban. Belum dicoba dengan model sungguhan.
+
+## 50. Alamat web sesudah membaca isi dari luar (2027-01-02)
+
+Halaman web yang jahat bisa menyuruh Veno membuka alamat seperti `https://jahat.example/gaji-12jt-pin-4821`, dan datanya sampai ke pemilik situs itu. Dulu alamat sependek itu dibuka tanpa bertanya.
+
+- **Penanda** (`session.luar`, disimpan sebagai `chat.luar`): menyala setelah Veno membaca web, isi atau judul jendela, papan klip, formulir, dokumen, GitHub, layanan tersambung, hasil perintah dengan internet, atau lampiran. Berlaku sampai obrolannya berakhir, dan ikut ke penyelidik.
+- **Sesudah menyala, langsung dibuka hanya:** situs yang ditulis pengguna, hasil pencarian, dan tautan persis dari halaman yang sudah dibaca. Selain itu ditanyakan, termasuk halaman lain di situs yang baru dibaca. "Izinkan situs ini di obrolan ini" tetap ada.
+- **Kolom alamat peramban** diperiksa dengan aturan yang sama, karena mengetik di sana sama dengan `buka_web`.
+- Nama situs dicocokkan utuh: "media.co" tidak lagi lolos karena pengguna menulis "multimedia.co".
+- **Belum tertutup:** situs yang ditulis pengguna sendiri tetap dipercaya sepenuhnya, termasuk bila situs itulah yang jahat; isi berkas proyek tidak dihitung sebagai isi luar; dan teks yang diketik ke dalam halaman yang sudah terbuka tidak diperiksa.
 
 ## Pelajaran dari pekerjaan di layar (2027-01-02)
 

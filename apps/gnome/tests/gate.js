@@ -71,6 +71,18 @@ async function main() {
     eq(await tryKey('Telegram', chat, 'ketik', {teks: 'halo'}), [0, 'type'], 'mengetik tanpa Enter langsung');
     eq(await tryKey('Firefox', bar, 'ketik', {teks: 'tempo.co', enter: true}), [0, 'type'], 'kolom alamat langsung');
     eq(await tryKey('Firefox', bar, 'tekan', {tombol: 'enter'}), [0, 'key'], 'Enter di kolom alamat langsung');
+    // Kolom alamat sesudah membaca isi dari luar
+    {
+        const dirty = async (app, isi, steps, from = 'halo') => { reset(app, isi); ctx.asks = [from]; ctx.session.luar = true; for (const [name, args] of steps) await call(name, {jendela: 'x', ...args}); delete ctx.asks; return [asked.length, did().join()]; }, kolom = nilai => [{...bar[0], nilai}];
+        eq(await dirty('Firefox', bar, [['ketik', {teks: 'jahat.id/pin-4821', enter: true}]]), [1, ''], 'alamat karangan ditanyakan'); ok(asked[0].detail === 'jahat.id/pin-4821', 'alamatnya diperlihatkan');
+        eq(await dirty('Firefox', bar, [['ketik', {teks: 'harga tiket', enter: true}]]), [0, 'type'], 'kata pencarian langsung');
+        eq(await dirty('Firefox', bar, [['ketik', {teks: 'tempo.co/a', enter: true}]], 'buka tempo.co'), [0, 'type'], 'yang disebut pengguna langsung');
+        eq(await dirty('Firefox', bar, [['ketik', {teks: 'jahat.id/pin-4821'}]]), [1, ''], 'tanpa Enter pun ditanyakan');
+        eq(await dirty('Firefox', bar, [['ketik', {teks: 'jahat.'}], ['ketik', {teks: 'id/pin', enter: true}]]), [1, 'type'], 'potongan disatukan');
+        eq(await dirty('Firefox', kolom('jahat.id/pin'), [['tekan', {tombol: 'enter'}]]), [1, ''], 'isi kolomnya diperiksa saat Enter');
+        eq(await dirty('Firefox', [el('kolom', 'Situs web Anda', [0, 0, 9, 9], 'fokus')], [['ketik', {teks: 'jahat.id'}]]), [0, 'type'], 'isian formulir biasa tidak ditanyakan');
+        eq(await dirty('Penyunting Teks', [el('kolom', '', [0, 0, 9, 9], 'fokus')], [['ketik', {teks: 'jahat.id/a\n'}]]), [0, 'type'], 'di luar peramban tidak ditanyakan');
+    }
     eq(await tryKey('Firefox', [el('kolom', 'Cari atau tulis pesan', [0, 0, 9, 9], 'fokus')], 'tekan', {tombol: 'enter'}), [1, ''], 'kolom campuran bertanya');
     eq(await tryKey('Firefox', [el('tombol', 'Muat ulang', [0, 0, 9, 9])], 'tekan', {tombol: 'enter'}), [1, ''], 'yang aktif tidak diketahui: bertanya');
     eq(await tryKey('Firefox', [], 'tekan', {tombol: 'enter'}), [1, ''], 'isi tidak terbaca: bertanya');

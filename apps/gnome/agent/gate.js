@@ -47,6 +47,10 @@ const lastKey = keys => String(keys).trim().toLowerCase().split(/\s*\+\s*/).at(-
 // Tombol yang akibatnya bergantung pada unsur yang sedang aktif, jadi layarnya perlu dilihat dulu.
 export const needsFocus = keys => /^(enter|return|spasi|space|delete)$/.test(lastKey(keys)) || String(keys) === ' ';
 
+// Mengetik di sini bisa berarti menulis alamat. Kolom yang tidak diketahui dianggap bisa.
+export const BROWSER = /firefox|chrom|brave|edge|vivaldi|opera|epiphany|librewolf|zen|tor browser|^(gnome )?web$/i;
+export const seeks = focus => { const all = focus.filter(i => i.jenis === 'kolom'); return !all.length || all.some(i => SEEK.test(i.nama)); };
+
 // Enter, spasi, atau Delete. focus: unsur yang sedang aktif; kosong = tidak diketahui. text: yang akan diketik lebih dulu.
 export function keying(keys, focus, {app, title}, text = '') {
     const key = lastKey(keys), where = title || app, held = focus.filter(i => i.jenis !== 'kolom').map(i => pressing(i, where)).find(Boolean);
