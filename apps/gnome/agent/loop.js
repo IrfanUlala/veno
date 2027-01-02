@@ -55,7 +55,7 @@ export function checkPlan(raw, old, {worked = false, strict = false, wrote = tru
 export const asks = text => /\?(\s|$|[*_)"”])/.test(text.replace(/```[\s\S]*?(```|$)|`[^`]*`|https?:\S+/g, '').trim().slice(-400));
 
 // Menyebut pekerjaan berikutnya lalu berhenti: tanda giliran yang putus sebelum waktunya. Salah duga hanya berbiaya satu putaran.
-export const trails = text => /\b(berikutnya|selanjutnya|lanjut ke|(saya|aku|kita) (akan|lanjutkan)|sekarang (saya|aku|kita)|next(?!\.?js|[-/.]\w|\s+(dev|build|start|lint)\b)|i'?ll|i will|let me)\b/i.test(text.replace(/```[\s\S]*?(```|$)/g, '').trim().slice(-300));
+export const trails = text => /\b(berikutnya(?!\()|selanjutnya|lanjut ke|(saya|aku|kita) (akan|lanjutkan)|sekarang (saya|aku|kita)|next(?!\.?js|[-/.]\w|\s+(dev|build|start|lint)\b)|i'?ll|i will|let me)\b/i.test(text.replace(/```[\s\S]*?(```|$)|`[^`]*`/g, '').trim().slice(-300));
 const MORE = /\b(ketik|tulis|balas|kirim|bilang|say|type|reply)\s+["“'*`]*(lanjut|continue)/i; // modelnya sendiri mengaku masih ada sisa
 export const PUSH_ON = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Jawabanmu menyebut pekerjaan berikutnya, tetapi giliranmu berakhir. Bila itu masih bagian dari permintaan pengguna, kerjakan sekarang sampai tuntas. Bila semuanya memang sudah selesai, cukup tutup dengan laporan singkat.';
 
