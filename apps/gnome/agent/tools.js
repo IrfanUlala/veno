@@ -48,10 +48,10 @@ const INSIDE = [files, jobs, gerak, git]; // bekerja di folder kerja
 export const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
 
 // Di dalam proyek alat layar dan alat pribadi disembunyikan di balik "alat_lain", supaya daftar yang dibaca model tetap pendek.
-const ASIDE = new Set([...LOUD, 'daftar_jendela', 'buka_aplikasi', 'tubuh', 'periksa_diri', 'jadwalkan', 'lihat_jadwal', 'hapus_jadwal', 'cari_dokumen', 'buka_dokumen']);
+const ASIDE = new Set([...LOUD, 'daftar_jendela', 'buka_aplikasi', 'tubuh', 'periksa_diri', 'jadwal', 'cari_dokumen', 'buka_dokumen']);
 ASIDE.delete('pakai_alat');
 // Di obrolan umum alat layar sering dipakai, jadi yang disembunyikan hanya yang jarang.
-const RARE = new Set(['baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas', 'jadwalkan', 'lihat_jadwal', 'hapus_jadwal']);
+const RARE = new Set(['baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas', 'jadwal']);
 const aside = ctx => ctx.mode === 'work' ? ASIDE : RARE;
 // Yang diperlihatkan ke modelnya. Alat yang tersembunyi tetap lewat pintu izin yang sama.
 export const shown = ctx => toolsFor(ctx).filter(t => ctx.scouting || !aside(ctx).has(t.name));
