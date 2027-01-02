@@ -14,6 +14,7 @@ Jalankan hanya tes yang terkait dengan berkas yang diubah: `gjs -m <berkas>`. Ja
 | sarang (`preview/nest.js`) | `gnome-extension/tests/` `nest`, `lentur` |
 | kepala dan mulut saat berbicara | `gnome-extension/tests/talk.js` |
 | alat dan izin di `agent/` | `apps/gnome/tests/` `gate`, `loop`, `agent` |
+| giliran layar antar percakapan (`agent/giliran.js`) | `apps/gnome/tests/giliran.js` |
 | peramban tersembunyi (`agent/halaman.js`) | `apps/gnome/tests/halaman.js`, butuh Firefox atau Chrome |
 | hook pengguna (`agent/hooks.js`) | `apps/gnome/tests/hook.js` |
 | proyek dan riwayat | `apps/gnome/tests/proyek.js` |

@@ -450,7 +450,7 @@ export class ChatPage {
         const {app} = this, t = this.now, {chat} = t, cancel = t.cancel = new Gio.Cancellable();
         let live = null, shown = '', timer = 0, ok = false, answer = '', card = null, sick = false, to = null;
         // Semua kabar ditulis ke percakapan ini, walau pengguna sedang membuka yang lain.
-        const at = f => (...a) => this.on(t, () => f(...a)), away = () => t !== this.shown, name = () => chat.title || text.replace(/\s+/g, ' ').slice(0, 60), doing = (stage, label = null, state = 'jalan') => { if (t.status.stage !== stage) app.staging(stage); t.status.set(stage, label); if (t.state !== state) this._state(t, state); };
+        const at = f => (...a) => this.on(t, () => f(...a)), away = () => t !== this.shown, name = () => chat.title || text.replace(/\s+/g, ' ').slice(0, 60), doing = (stage, label = null, state = app.agent.hand === chat.id ? 'memakai' : 'jalan') => { if (t.status.stage !== stage) app.staging(stage); t.status.set(stage, label); if (t.state !== state) this._state(t, state); };
         const save = () => { if (sick) return; try { if (chat.messages.length) app.chats.save(chat); } catch (e) { sick = true; logError(e, 'Veno'); this.on(t, () => this.note('Riwayat obrolan ini tidak bisa disimpan.')); } };
         const flush = () => { if (timer) GLib.source_remove(timer); timer = 0; if (live) this._fill(live, shown); };
         const ui = {
