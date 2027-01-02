@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A task only ends as finished when its result is proven: code that was never run after its last change, or images, pages and motion nobody looked at, end as not finished yet, with the reason shown
 - Lighter requests: the form, video upload and schedule tools are only described to the model when it needs them in chat, and several edits to one file go in a single call
 - Veno the character (body, movement, behaviour, artwork) is now under the Veno Character License; the program code stays GPL-2.0-or-later
 - Live preview: pages from a local server run inside the conversation, and open at the page that was just worked on
