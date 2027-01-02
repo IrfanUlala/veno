@@ -62,6 +62,15 @@ const INSIDE = [files, jobs, gerak, git]; // bekerja di folder kerja
 // Saat tidak ada yang menonton (tugas terjadwal), Veno tidak menyentuh penunjuk, papan ketik, dan jendela pengguna.
 export const LOUD = new Set(['lihat_jendela', 'klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'fokus_jendela', 'tutup_jendela', 'pindah_workspace', 'baca_pilihan', 'buka_web', 'ubah_pengaturan', 'pakai_alat', 'baca_formulir', 'isi_formulir', 'baca_paket_video', 'pilih_berkas']);
 
+// Yang harus bergantian antar percakapan (giliran.js), dan yang menunjuk ke unsur atau isi jendela yang terakhir dilihat.
+export const SCREEN = new Set([...LOUD, 'buka_aplikasi']);
+const AIMED = new Set(['klik', 'ketik', 'tekan', 'gulir', 'perbesar', 'beruntun', 'pilih_berkas']);
+// Layarnya sempat dipakai percakapan lain sejak terakhir dilihat. turn: giliran yang sekarang. Hasil: penjelasan untuk modelnya, atau null.
+export function outdated(name, {view, form, layar}, turn) {
+    const old = AIMED.has(name) ? view && layar?.view !== turn : name === 'isi_formulir' && form && layar?.form !== turn;
+    return old ? `Belum dijalankan: layar sempat dipakai percakapan lain sejak terakhir kamu melihatnya, jadi isinya bisa sudah berubah. Panggil "${name === 'isi_formulir' ? 'baca_formulir' : 'lihat_jendela'}" dulu, lalu lanjutkan dari keadaannya sekarang.` : null;
+}
+
 // Di dalam proyek alat layar dan alat pribadi disembunyikan di balik "alat_lain", supaya daftar yang dibaca model tetap pendek.
 const ASIDE = new Set([...LOUD, 'daftar_jendela', 'buka_aplikasi', 'tubuh', 'periksa_diri', 'jadwal', 'cari_dokumen', 'buka_dokumen']);
 ASIDE.delete('pakai_alat');
@@ -377,7 +386,7 @@ async function perform(name, args, ctx) {
     case 'cari_web': {
         if (!args.kata.trim()) return no('Kata pencariannya kosong.');
         if (!await may('allow-web', `Cari "${args.kata}" di internet?`)) return refused;
-        const show = args.tampilkan !== false && !ctx.quiet;
+        const show = args.tampilkan !== false && !ctx.quiet && ctx.once?.() !== false; // tidak memunculkan tab di tengah pekerjaan percakapan lain
         const opened = show ? await desktop.openUrl(web.searchPage(args.kata)).then(() => 'Halaman pencariannya sudah dibuka di peramban pengguna.', e => `Perambannya tidak bisa dibuka: ${e.message}`) : '';
         let hits = [], why = '';
         try { hits = await (ctx.web ?? web).search(args.kata, cancel); } catch (e) { if (cancel?.is_cancelled()) throw e; why = ` ${e.message}`; }

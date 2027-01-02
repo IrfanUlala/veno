@@ -138,7 +138,7 @@ export class Telegram {
             const said = await app.agent.send(chat, text, ui, cancel, {quiet: !ask});
             await this._reply(`${said || 'Selesai, tanpa keterangan.'}${waiting.length ? `\n\nTidak dijalankan karena butuh persetujuan di komputer: ${[...new Set(waiting)].join(' ')}` : ''}`);
         } catch (e) { await this._reply(cancel.is_cancelled() || cancelled(e) ? 'Dihentikan.' : e.message); }
-        finally { GLib.source_remove(timer); if (this.cancel === cancel) this.cancel = null; app.desktop.done?.(); save(); }
+        finally { GLib.source_remove(timer); if (this.cancel === cancel) this.cancel = null; if (!app.agent.hand) app.desktop.done?.(); save(); }
     }
 
     // Satu kartu persetujuan. Nomornya acak dan hanya berlaku sekali, jadi tombol lama tidak menyetujui hal baru.

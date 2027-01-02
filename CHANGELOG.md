@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Chats take turns on the screen: a chat lets go once its screen part is over instead of at the end of the task, turns go in order of arrival, opening an app waits too, and you can see which chat is using the screen. A chat that gets the screen back has to look again before it clicks
 - Veno also learns from work on the screen, in chat as well as in tasks: lessons are kept per app or site and come back when that app is looked at again
 - A task only ends as finished when its result is proven: code that was never run after its last change, or images, pages and motion nobody looked at, end as not finished yet, with the reason shown
 - Project hooks: your own commands that Veno always runs after it edits a file or before it closes a task. A failing hook is sent back to be fixed, and a task whose hook still fails is not reported as done

@@ -83,6 +83,7 @@ const OUTSIDE = /\b(browser|peramban|chrome|firefox)\b/i;
 async function show(j, url, ctx) {
     j.seen = turnOf(ctx);
     if (ctx.preview && ctx.settings.get_boolean('live-preview') && !OUTSIDE.test(ctx.asks?.at(-1) ?? '') && await ctx.preview({url, alive: () => j.code === null})) return ' Halamannya sekarang tampil hidup di dalam percakapan ini, dengan tombol untuk membesarkannya dan membukanya di peramban.';
+    if (ctx.once?.() === false) return ` Layar sedang dipakai percakapan lain, jadi ${url} belum dibuka di peramban. Sebutkan alamatnya ke pengguna.`;
     return ctx.desktop.openUrl(url).then(() => ' Halamannya sudah dibuka di peramban pengguna.', e => ` Perambannya tidak bisa dibuka: ${e.message}`);
 }
 const turnOf = ctx => `${ctx.asks?.length ?? 0} ${ctx.asks?.at(-1) ?? ctx.asked ?? ''}`;

@@ -7,7 +7,7 @@ import {follow} from './terminal.js';
 export const MOST = 3; // tugas yang berjalan bersamaan di satu halaman
 const KEPT = 6; // yang sudah berhenti tetap di daftar sampai sebanyak ini
 const V = Gtk.Orientation.VERTICAL;
-const SAY = {jalan: 'Berjalan', izin: 'Menunggu izin', layar: 'Menunggu layar', selesai: 'Selesai', sebagian: 'Belum tuntas', bertanya: 'Bertanya', terhenti: 'Berhenti'};
+const SAY = {jalan: 'Berjalan', izin: 'Menunggu izin', layar: 'Menunggu layar', memakai: 'Memakai layar', selesai: 'Selesai', sebagian: 'Belum tuntas', bertanya: 'Bertanya', terhenti: 'Berhenti'};
 const ICON = {izin: 'dialog-question-symbolic', layar: 'input-mouse-symbolic', selesai: 'object-select-symbolic', sebagian: 'dialog-warning-symbolic', bertanya: 'user-available-symbolic', terhenti: 'media-playback-stop-symbolic'};
 
 export class Thread {
@@ -50,7 +50,7 @@ export class Threads {
         if (!this.strip.visible) return;
         for (const t of this.all) {
             const state = SAY[t.state] ?? 'Baru', name = (t.title || t.chat.title || 'Sesi baru').replace(/\s+/g, ' '), text = new Gtk.Box({orientation: V}), box = new Gtk.Box({spacing: 8});
-            box.append(t.state === 'jalan' ? new Adw.Spinner() : new Gtk.Image({icon_name: ICON[t.state] ?? 'document-new-symbolic'}));
+            box.append(['jalan', 'memakai'].includes(t.state) ? new Adw.Spinner() : new Gtk.Image({icon_name: ICON[t.state] ?? 'document-new-symbolic'}));
             text.append(new Gtk.Label({label: name, xalign: 0, ellipsize: 3, max_width_chars: 20}));
             text.append(new Gtk.Label({label: `${state}${t.chat.salinan ? ', di salinan' : ''}`, xalign: 0, css_classes: ['caption', 'dimmed']}));
             box.append(text);

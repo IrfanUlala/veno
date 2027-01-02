@@ -9,6 +9,7 @@ import {ROOM, carried, fullness, trim} from './chats.js';
 import {askClaude} from './claude.js';
 import {present} from './files.js';
 import {cancelled, tooLong, transient} from './http.js';
+import {Line} from './giliran.js';
 import {computerGuide, pathGuide} from './guide.js';
 import {follow, peeks, secrets, sleep} from './run.js';
 import {reason} from './health.js';
@@ -17,7 +18,7 @@ import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, ahead, agreed, asks, buildi
 import {PROMPT, corrects} from './lessons.js';
 import * as lore from './lore.js';
 import * as snap from './snap.js';
-import {LOUD, describe, prepare, shown, use} from './tools.js';
+import {SCREEN, describe, outdated, prepare, shown, use} from './tools.js';
 
 const LANG = {id: 'bahasa Indonesia', en: 'bahasa Inggris', jv: 'bahasa Jawa ngoko yang sopan', su: 'bahasa Sunda yang akrab'};
 const VOICE = {
@@ -181,7 +182,10 @@ const final = (name, args) => /^(kirim_git|buat_pr|panggil_api|pakai_alat)$/.tes
 
 export class Agent {
     // app: {settings, store, skills, desktop, keyring, programs, provider(id), urlOf(p), models}
-    constructor(app) { this.app = app; this.runs = new Set(); this.blind = new Set(); this.tame = new Map(); this.live = new Map(); this.room = new Map(); this.hand = null; this.waits = [2000, 8000]; }
+    constructor(app) { this.app = app; this.runs = new Set(); this.blind = new Set(); this.tame = new Map(); this.live = new Map(); this.room = new Map(); this.line = new Line(sleep); this.waits = [2000, 8000]; }
+
+    // Percakapan yang sedang memakai layar, atau null.
+    get hand() { return this.line.user; }
 
     // Pesan pengguna di tengah tugas; dibaca setelah langkah yang sedang berjalan. Hasil: pesan masalah, atau null.
     // spoken: diucapkan. sent: dipanggil dengan pesannya begitu masuk ke riwayat.
@@ -232,11 +236,10 @@ export class Agent {
         return b && b.id !== (chat.pick?.id ?? p?.id) && !app.lack?.(b) ? {id: b.id, model: this._model(b, chat.mode), nama: `${b.name} ${this._model(b, chat.mode)}`} : null;
     }
 
-    // Layar, penunjuk, dan papan ketik hanya satu: tugas lain menunggu sampai pemakainya selesai.
-    async _hold(chat, cancel, tell) {
-        for (let told = false; this.hand && this.hand !== chat.id && this.live.has(this.hand); told = true) { if (!told) tell(); cancel.set_error_if_cancelled(); await sleep(400); }
-        cancel.set_error_if_cancelled();
-        this.hand = chat.id;
+    // Layar, penunjuk, dan papan ketik hanya satu: percakapan lain menunggu gilirannya, lihat giliran.js.
+    _hold(chat, text, cancel, ui) {
+        const name = (chat.title || text).replace(/\s+/g, ' ').slice(0, 40);
+        return this.line.take(chat.id, name, {check: () => cancel.set_error_if_cancelled(), tell: (who, ahead) => ui.waiting?.(`Menunggu layar${who ? `, sedang dipakai "${who}"` : ''}${ahead ? `, ${ahead} lagi di depan` : ''}`)});
     }
 
     // ui: {text(teks), note(teks, {ok, undo}), approve(permintaan), round()}, dan bila ada: plan(langkah), wait(detik), saved(), left(pesan yang belum terbaca).
@@ -261,7 +264,7 @@ export class Agent {
         if (wrong && chat.pelajaran?.length) { lessons?.judge(chat.pelajaran, false); chat.pelajaran = null; } // hasil yang dibetulkan pengguna bukan keberhasilan
         Object.assign(chat, {state: 'berjalan', run: turn[0].giliran = GLib.uuid_string_random().slice(0, 8)}); // giliran: menghubungkan pesan dengan berkas yang diubahnya
         chat.messages.push(turn[0]); sent?.(turn[0]);
-        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, lore: v => hands.tell(v), brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, preview: ui.preview ?? null, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
+        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, lore: v => hands.tell(v), brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, preview: ui.preview ?? null, once: () => this.line.once(chat.id), approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
             // Yang diucapkan bisa salah dengar atau datang dari orang lain, jadi tidak pernah dihitung sebagai izin.
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => m.text).join('\n'); },
             get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
@@ -279,19 +282,40 @@ export class Agent {
         const push = m => { turn.push(m); chat.messages.push(m); ui.saved?.(); };
         const round = () => { work.rounds++; if (chat.mode === 'work') work.guard.turn(); ui.round(); };
         const runTool = async (name, args) => {
-            let r, why;
-            const view = ctx.session.view;
+            let r, why, done = null, slot = this.line.turn; // slot: giliran layar yang dipakai alat ini
+            const {view, form} = ctx.session;
             ({name, args, why} = prepare(name, args, ctx));
             work.guard.building = work.touched && building(work.plan);
             const stuck = why ?? work.guard.before(name, args);
             try {
                 cancel.set_error_if_cancelled();
                 if (photo && !stuck && (!READ.test(name) || args.klik?.length)) { ctx.undoable = !quiet && !!await photo; touched = true; }
-                if (!stuck && LOUD.has(name)) await this._hold(chat, cancel, () => ui.waiting?.('Menunggu tugas lain selesai memakai layar…'));
+                let late = null, its = ctx;
+                if (!stuck && SCREEN.has(name)) {
+                    await this._hold(chat, text, cancel, ui);
+                    done = () => this.line.rest(chat.id);
+                    slot = this.line.turn;
+                    late = outdated(name, ctx.session, slot);
+                    its = {...ctx, approve: async req => {
+                        const [said, mine] = await this.line.asking(chat.id, () => ctx.approve(req));
+                        if (said === 'no' || mine) return said;
+                        await this._hold(chat, text, cancel, ui); // jawabannya lama, dan layarnya sudah dipakai percakapan lain
+                        ui.begin?.(name, describe(name, args));
+                        const gone = outdated(name, ctx.session, this.line.turn);
+                        if (gone) throw new Error(gone);
+                        slot = this.line.turn;
+                        return said;
+                    }};
+                } else if (!stuck && !/^(rencana|alat_lain|daftar_jendela)$/.test(name)) done = this.line.aside(chat.id);
                 ctx.tetap = final(name, args);
                 if (!stuck && name !== 'rencana') ui.begin?.(name, describe(name, args));
-                r = stuck ? {ok: false, text: stuck} : await use(name, args, ctx);
+                r = stuck || late ? {ok: false, text: stuck ?? late} : await use(name, args, its);
             } catch (e) { r = {ok: false, text: cancel.is_cancelled() || cancelled(e) ? 'Dihentikan pengguna.' : e.message}; }
+            if (SCREEN.has(name)) { // yang baru dilihat berlaku untuk giliran ini
+                const s = ctx.session;
+                s.layar = {...s.layar, ...s.view !== view ? {view: slot} : {}, ...s.form !== form ? {form: slot} : {}};
+            }
+            done?.();
             if (ctx.session.luar) chat.luar = true;
             if (!stuck) { hands.note(name, args, r, view, ctx.session.view); r = {...r, text: work.guard.after(name, args, r)}; }
             if (!stuck && !READ.test(name)) work.acted++;
@@ -351,7 +375,7 @@ export class Agent {
             return r.text;
         } catch (e) { if (!cancel.is_cancelled()) sebab = reason(String(e.message)); throw e; } finally {
             this.runs.delete(cancel); this.live.delete(chat.id);
-            if (this.hand === chat.id) this.hand = null;
+            this.line.leave(chat.id);
             if (work.queue.length) ui.left?.(work.queue.splice(0).map(q => q.text));
             this._tidy(chat, turn);
             if (work.guard.circled && state !== 'selesai') sebab ??= 'berputar';

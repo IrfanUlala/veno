@@ -6,7 +6,7 @@ import Adw from 'gi://Adw?version=1';
 const FEW = 5; // sesi yang langsung terlihat di tiap proyek
 const V = Gtk.Orientation.VERTICAL;
 const HOME = GLib.get_home_dir();
-const LIVE = {jalan: 'Berjalan', izin: 'Menunggu izin', layar: 'Menunggu layar'};
+const LIVE = {jalan: 'Berjalan', izin: 'Menunggu izin', layar: 'Menunggu layar', memakai: 'Memakai layar'};
 const ENDED = {berjalan: 'Terputus', terputus: 'Terputus', terhenti: 'Berhenti', sebagian: 'Belum tuntas', bertanya: 'Bertanya'};
 
 export const NONE = 'Tanpa proyek';

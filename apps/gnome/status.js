@@ -2,7 +2,7 @@
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {short} from './agent/loop.js';
-import {LOUD} from './agent/tools.js';
+import {SCREEN} from './agent/tools.js';
 
 // Semua tahap yang dikenal. Kata pertama yang lugas; selebihnya selingan, dan tidak dipakai bila gaya bicaranya singkat.
 export const STAGES = {
@@ -26,7 +26,7 @@ const KIND = [
     ['perintah', /^(jalankan(_latar)?|hentikan_latar|kirim_git|buat_pr|panggil_api|pakai_alat)$/],
 ];
 // Tahap untuk sebuah alat.
-export const stageOf = name => KIND.find(k => k[1].test(name))?.[0] ?? (LOUD.has(name) ? 'layar' : 'pikir');
+export const stageOf = name => KIND.find(k => k[1].test(name))?.[0] ?? (SCREEN.has(name) ? 'layar' : 'pikir');
 
 export const clock = secs => secs < 60 ? `${secs} dtk` : `${Math.floor(secs / 60)} mnt ${secs % 60} dtk`;
 // Keterangan di belakang tahapnya. use: {masuk, keluar}
