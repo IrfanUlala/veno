@@ -8,7 +8,7 @@ sumber yang sama dan Veno tidak perlu diubah. Soal dan penilainya dari soal.js d
 Claude Code dijalankan dengan petunjuk dan alat bawaannya, tanpa pengaturan, MCP, dan CLAUDE.md milik pengguna, di dalam bwrap.
 --batas: dolar menurut harga API. Diperiksa sebelum tiap jalan, jadi bisa lewat sebesar satu jalan.
 """
-import argparse, json, os, pathlib, random, shutil, signal, statistics, subprocess, sys, tempfile, time
+import argparse, json, os, pathlib, random, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 SINI = pathlib.Path(__file__).resolve()
 JENIS = {'masuk': 'input_tokens', 'tulis_cache': 'cache_creation_input_tokens', 'baca_cache': 'cache_read_input_tokens', 'keluar': 'output_tokens'}
@@ -35,15 +35,21 @@ def bungkus(argv):
 
 
 def hitung(folder):
-    """Jumlah token dari semua panggilan claude di satu jalan. modelUsage ikut menghitung model pembantu dan subagen."""
+    """Jumlah token dari semua panggilan claude di satu jalan. modelUsage ikut menghitung model pembantu dan subagen.
+
+    Sejak Claude Code 2.1.277, hasil sesi yang dilanjutkan (--resume) sudah memuat pemakaian sebelumnya. Jadi tiap sesi dihitung dari
+    hasil terakhirnya saja; menjumlahkan semuanya menghitung bagian awalnya dua kali."""
+    sesi = {}
     out = {**dict.fromkeys(JENIS, 0), 'usd': 0.0, 'putaran': 0, 'panggilan': 0, 'utuh': True, 'model': set()}
     for f in sorted(pathlib.Path(folder).glob('*.jsonl')):
-        hasil, pesan = None, {}
+        hasil, pesan, versi = None, {}, None
         for line in f.read_text().splitlines():
             try:
                 o = json.loads(line)
             except ValueError:
                 continue
+            if o.get('subtype') == 'init' and o.get('claude_code_version'):
+                versi = tuple(int(x) for x in re.findall(r'\d+', o['claude_code_version'])[:3])
             if o.get('type') == 'result':
                 hasil = o
             if o.get('type') == 'assistant':
@@ -51,16 +57,18 @@ def hitung(folder):
         out['panggilan'] += 1
         out['putaran'] += len(pesan)
         if hasil and hasil.get('modelUsage'):
-            for m, u in hasil['modelUsage'].items():
-                out['model'].add(m)
-                out['masuk'] += u.get('inputTokens', 0); out['keluar'] += u.get('outputTokens', 0)
-                out['tulis_cache'] += u.get('cacheCreationInputTokens', 0); out['baca_cache'] += u.get('cacheReadInputTokens', 0)
-            out['usd'] += hasil.get('total_cost_usd') or 0
+            sesi[f.name if versi and versi < (2, 1, 277) else hasil.get('session_id') or f.name] = hasil
         else:  # dihentikan di tengah jalan: angkanya kurang dari sebenarnya
             out['utuh'] = False
             for u in pesan.values():
                 for k, v in JENIS.items():
                     out[k] += u.get(v) or 0
+    for hasil in sesi.values():
+        for m, u in hasil['modelUsage'].items():
+            out['model'].add(m)
+            out['masuk'] += u.get('inputTokens', 0); out['keluar'] += u.get('outputTokens', 0)
+            out['tulis_cache'] += u.get('cacheCreationInputTokens', 0); out['baca_cache'] += u.get('cacheReadInputTokens', 0)
+        out['usd'] += hasil.get('total_cost_usd') or 0
     out['utuh'] = out['utuh'] and out['panggilan'] > 0
     out['model'] = sorted(out['model'])
     return out
