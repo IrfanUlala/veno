@@ -11,7 +11,8 @@ export const visible = text => text.replace(/<think(ing)?>[\s\S]*?(<\/think(ing)
 const parse = loose;
 
 // Pesan pengguna beserta jam pengirimannya. Jamnya tersimpan di pesan itu, jadi pesan lama selalu dikirim persis sama dan cache penyedianya tetap berlaku.
-export const stamped = m => m.jam ? `${m.text}\n\n[Jam pesan ini: ${m.jam}]` : m.text;
+// bekal: catatan aplikasi yang ikut terkirim, tetapi bukan kata-kata pengguna.
+export const stamped = m => [m.text, m.bekal, m.jam && `[Jam pesan ini: ${m.jam}]`].filter(Boolean).join('\n\n');
 
 export function toOpenAI(system, messages) {
     // Potret jendela dikirim sebagai pesan tersendiri, sesudah semua jawaban alat di giliran itu.

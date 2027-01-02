@@ -105,13 +105,25 @@ const PAGE = /\.(tsx|jsx|vue|svelte|astro|html?|css|scss)$/i, LARGE = 1500; // p
 // Berkas tes, menurut namanya. Tes yang hanya terbukti lolos bisa saja tidak menguji apa-apa.
 const SUITE = /(^|\/)(tests?|__tests__|spec)\/|(^|\/)test_[^/]*$|[._-](test|tests|spec)\.\w+$/i;
 const draft = text => `Rancangan yang disetujui pengguna ada di bawah. Cocokkan butir demi butir: kalimat pembuka, urutan, angka, dan setiap janjinya. Yang berbeda tanpa diminta pengguna dikembalikan seperti rancangannya; bila memang harus berbeda, sebutkan bedanya dan sebabnya di laporanmu.\n<rancangan>\n${text}\n</rancangan>\n`;
+const MATCH = 'untuk setiap aturan, jalankan satu contoh yang sengaja menyulitkan aturan itu (di tengah dan bukan hanya di ujung, ganda, kosong, tepat di batas, digabung dengan aturan lain), lalu bandingkan hasilnya dengan bunyi aturannya, bukan dengan dugaanmu. Kerjakan semuanya dalam satu perintah, dan perbaiki yang tidak cocok.';
+const BREAK = 'satu perintah "jalankan" berisi skrip pendek: salin foldernya ke folder sementara, lalu di salinan itu rusak kode yang diuji satu hal setiap kali. Setiap batas digeser satu ke atas dan satu ke bawah, dan setiap syarat dibuang satu per satu. Jalankan tesnya untuk tiap kerusakan, kembalikan, dan cetak kerusakan yang tesnya masih lolos. Tambahkan tes untuk yang masih lolos itu. Berkas aslinya jangan dirusak.';
+// Tanda di keluaran perintah bahwa pemeriksaan di atas sudah dijalankan, supaya tidak ditagih lagi di putaran tersendiri.
+const MATCHED = /^VENO-COCOK [1-9]\d*\s*$/m, BROKEN = /^VENO-RUSAK [1-9]\d*\s*$/m;
+const TESTING = /\b(tulis|buat|tambah|lengkapi|write|add|create)(kan|lah)?\s+([\w-]+\s+){0,2}(tes|tests?|unit\s?tests?|uji)\b/i;
+// Pemeriksaan yang nanti ditagih, diberitahukan sejak pesan pertama supaya dikerjakan sebelum menutup. Yang tidak mengerjakannya tetap ditagih lewat prove().
+// Isi dokumennya tidak ikut: itu data, dan tidak boleh terbaca sebagai pesan pengguna.
+export const ahead = (specs, text) => {
+    const said = specs.length ? `Bila kamu menulis kode yang mengikuti ${specs.map(d => d.name).join(' dan ')}, cocokkan kodenya dengan dokumen itu sebelum menutup: ${MATCH} Setelah semuanya cocok, perintah itu juga mencetak satu baris "VENO-COCOK <jumlah aturan yang dicoba>".`
+        : TESTING.test(text) ? `Bila yang kamu tulis hanya tes, buktikan sebelum menutup bahwa tesnya bisa gagal, dengan ${BREAK} Di akhir, perintah itu juga mencetak satu baris "VENO-RUSAK <jumlah kerusakan yang dicoba>".` : '';
+    return said && `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${said} Barisnya dicetak skripnya dari hitungannya sendiri. Jangan menyebut catatan ini di ringkasanmu.`;
+};
 export const prove = ({files, failed, unseen, page, weak, spec, gerak, naskah}) => `[Pemeriksaan otomatis Veno, bukan pesan pengguna] ${failed ? `Pemeriksaan terakhirmu masih gagal: ${failed}. Perbaiki lalu jalankan lagi. Bila memang tidak bisa diloloskan, katakan terus terang apa yang masih gagal dan kenapa.`
     : unseen ? `Gambar ini kamu buat tetapi belum kamu lihat: ${unseen.join(', ')}. Buka dengan "baca_berkas", lalu cocokkan dengan yang diminta: apakah benda yang disebut memang terlihat, dan tidak ada yang terpotong atau bertumpuk. Perbaiki yang tidak cocok, buat lagi, dan lihat lagi. Bila tidak bisa dilihat, katakan terus terang.`
     : gerak ? `Ini pekerjaan video atau animasi, tetapi geraknya belum kamu lihat; gambar diam tidak membuktikannya. Render dulu cuplikan kecil untuk kamu periksa sendiri, bukan hasil akhirnya: namanya cuplikan-veno.mp4 di folder keluaran proyek, skala sekitar 0.25, dengan pengaturan grafis proyeknya. Lalu buka dengan "lihat_gerak". Bila yang berubah hanya sebagian, cukup bagian itu. Periksa tiap adegan: yang disebut narasinya benar-benar terjadi di layar, tidak ada yang terpotong, tertutup tulisan, atau terbawa dari adegan lain, dan tidak ada bagian panjang yang gambarnya sama. Perbaiki yang tidak cocok, lalu lihat lagi bagian itu. Di laporanmu, tulis hanya gerak yang benar-benar kamu lihat.${naskah ? `\n${draft(naskah)}` : ''}`
     : naskah ? draft(naskah)
     : page ? `Tampilan ini kamu ubah tetapi belum kamu lihat: ${page.join(', ')}. Jalankan servernya dengan "jalankan_latar" tanpa "buka", potret sekali dengan "lihat_halaman", lalu cocokkan satu per satu dengan permintaannya. Bila permintaannya menyebut contoh yang harus ditiru, bandingkan dengan contohnya; jangan mengaku sama bila contohnya belum kamu lihat. Perbaiki yang tidak cocok. Hentikan lagi servernya bila pengguna tidak memintanya berjalan. Bila tidak bisa dilihat, katakan terus terang.`
-    : spec ? `Pengguna meminta hasilnya sesuai dokumen di bawah. Cocokkan sekarang, butir demi butir: untuk setiap aturan, jalankan satu contoh yang sengaja menyulitkan aturan itu (di tengah dan bukan hanya di ujung, ganda, kosong, tepat di batas, digabung dengan aturan lain), lalu bandingkan hasilnya dengan bunyi aturannya, bukan dengan dugaanmu. Kerjakan semuanya dalam satu perintah, dan perbaiki yang tidak cocok.\n${spec.map(d => `<dokumen letak="${d.name}">\n${d.text}\n</dokumen>`).join('\n')}\n`
-    : weak ? `Tes ini baru terbukti lolos, belum terbukti bisa gagal: ${weak.join(', ')}. Buktikan dengan satu perintah "jalankan" berisi skrip pendek: salin foldernya ke folder sementara, lalu di salinan itu rusak kode yang diuji satu hal setiap kali. Setiap batas digeser satu ke atas dan satu ke bawah, dan setiap syarat dibuang satu per satu. Jalankan tesnya untuk tiap kerusakan, kembalikan, dan cetak kerusakan yang tesnya masih lolos. Tambahkan tes untuk yang masih lolos itu. Berkas aslinya jangan dirusak.`
+    : spec ? `Pengguna meminta hasilnya sesuai dokumen di bawah. Cocokkan sekarang, butir demi butir: ${MATCH}\n${spec.map(d => `<dokumen letak="${d.name}">\n${d.text}\n</dokumen>`).join('\n')}\n`
+    : weak ? `Tes ini baru terbukti lolos, belum terbukti bisa gagal: ${weak.join(', ')}. Buktikan dengan ${BREAK}`
     : `Kode ini kamu ubah tetapi belum pernah dijalankan sesudahnya: ${files.join(', ')}. Jalankan sekarang tes yang terkait dengan berkas itu saja; bila tidak ada, jalankan pemeriksaan singkat yang mencoba kasus biasa dan kasus batas. Perbaiki yang gagal. Bila tidak bisa diperiksa, katakan terus terang.`} Setelah itu tulis ringkasan untuk pengguna, tanpa menyebut pemeriksaan otomatis ini.`;
 
 const READING = 'Tidak dijalankan: kamu sudah terlalu lama membaca, padahal belum ada yang dikerjakan. Yang kamu tahu sudah cukup untuk mulai. Tulis berkasnya sekarang dengan "tulis_berkas" atau "ubah_berkas"; bagian yang belum pasti dirapikan sesudahnya. Setelah ada yang ditulis, kamu bisa membaca lagi. Bila memang tidak bisa, tutup dengan laporan jujur.';
@@ -120,7 +132,7 @@ export const SUM_UP = '[Pemeriksaan otomatis Veno, bukan pesan pengguna] Kamu be
 
 // Mengingat kegagalan selama satu giliran.
 export class Guard {
-    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.draft = ''; this.looks = false; this.films = false; this.filming = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.edits = new Set(); this.shelled = false; this.known = new Set(); this.building = false; this.vain = new Set(); this.proofs = 0; this.proof = true; }
+    constructor() { this.reset(); this.worked = false; this.last = null; this.dirty = new Set(); this.unseen = new Set(); this.painted = new Map(); this.touched = new Set(); this.specs = []; this.draft = ''; this.looks = false; this.films = false; this.filming = false; this.check = null; this.most = 0; this.turned = false; this.dizzy = false; this.wrote = false; this.edits = new Set(); this.shelled = false; this.known = new Set(); this.building = false; this.vain = new Set(); this.proofs = 0; this.proof = true; this.matched = false; this.broken = false; }
     // Pesan baru dari pengguna bisa mengubah keputusannya.
     reset() { this.failed = new Map(); this.refused = new Set(); this.streak = new Map(); this.idle = 0; this.told = 0; this._fresh(); }
     _fresh() { this.views = new Set(); this.rounds = 0; this.blocked = 0; }
@@ -209,7 +221,12 @@ export class Guard {
         if (name === 'baca_berkas' && PICTURE.test(args.letak ?? '')) this.unseen.clear(); // cukup satu contoh; yang tidak bisa dilihat juga tidak ditagih lagi
         if (name === 'jalankan' && r.code === 0 && !looking(args.perintah ?? '')) for (const l of (r.text ?? '').split('\n')) { const m = MADE.exec(l); if (m) this.unseen.add(m[2]); }
         if (r.ok && name === 'jalankan' && inert(args.perintah ?? '')) for (const f of typed(args.perintah ?? '')) this.dirty.add(f);
+        // Kode yang berubah sesudah dicocokkan harus dicocokkan lagi; menambah tes tidak.
+        const fresh = !r.ok ? [] : /^(tulis|ubah)_berkas$/.test(name) ? [args.letak ?? ''] : name === 'jalankan' ? typed(args.perintah ?? '') : [];
+        if (fresh.some(f => CODE.test(f) && !SUITE.test(f))) this.matched = false;
         if (name !== 'jalankan' || r.code === undefined || inert(args.perintah ?? '') || NONE.test(r.text ?? '')) return;
+        if (r.code === 0 && MATCHED.test(r.text ?? '')) this.matched = true;
+        if (r.code === 0 && BROKEN.test(r.text ?? '')) this.broken = true;
         const cmd = args.perintah, suite = TESTS.test(bare(cmd)), ok = r.code === 0 && !(suite && BROKE.test(r.text ?? '')), was = this.check;
         // Tes proyek yang gagal hanya bisa ditutup oleh tes proyek juga, atau perintah yang sama persis.
         if (suite || cmd === was?.cmd || QUICK.test(cmd) && !(was?.suite && !was.ok)) { if (was && !was.ok && ok) this.turned = true; this.check = {cmd, ok, suite}; }
@@ -223,8 +240,8 @@ export class Guard {
         if (this.films && this.filming && made) return {gerak: true, naskah: this.draft}; // films: alat untuk melihat gerak memang tersedia
         if (this.dirty.size && ![...this.refused].some(k => k.startsWith('jalankan '))) return {files: [...this.dirty].slice(0, 8)};
         if (this.unseen.size) return {unseen: [...this.unseen].slice(-6)};
-        if (this.touched.size && this.specs.length) return {spec: this.specs};
-        if (this.touched.size && this.check?.ok && [...this.touched].every(f => SUITE.test(f))) return {weak: [...this.touched].slice(0, 6)}; // hanya menulis tes
+        if (this.touched.size && this.specs.length && !this.matched) return {spec: this.specs};
+        if (!this.broken && this.touched.size && this.check?.ok && [...this.touched].every(f => SUITE.test(f))) return {weak: [...this.touched].slice(0, 6)}; // hanya menulis tes
         // looks: alat untuk memotret halaman memang tersedia
         if (this.looks && this._large) return {page: [...this.painted.keys()].slice(0, 6)};
         return this.draft && made ? {naskah: this.draft} : null;

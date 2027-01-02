@@ -13,7 +13,7 @@ import {computerGuide, pathGuide} from './guide.js';
 import {follow, peeks, secrets, sleep} from './run.js';
 import {reason} from './health.js';
 import {Runner} from './hooks.js';
-import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, agreed, asks, building, doubt, nudge, open, planText, prove, short, stale, tick, trails} from './loop.js';
+import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, ahead, agreed, asks, building, doubt, nudge, open, planText, prove, short, stale, tick, trails} from './loop.js';
 import {PROMPT, corrects} from './lessons.js';
 import * as lore from './lore.js';
 import * as snap from './snap.js';
@@ -252,7 +252,8 @@ export class Agent {
         const work = {plan: chat.plan ?? null, before: chat.jejak?.length, touched: false, strict: false, nudged: false, rounds: 0, acted: 0, use: {}, guard: new Guard(), queue: []}, name = `${p.id} ${this._model(p, chat.mode, pick)}`, t0 = GLib.get_monotonic_time();
         const broken = this._broken(chat), {activity} = app;
         mend(chat.messages);
-        const turn = [{role: 'user', text, jam: clock(), ...spoken ? {lisan: true} : {}, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
+        const specs = chat.mode === 'work' ? named(text, chat.folder) : [], bekal = chat.mode === 'work' ? ahead(specs, text) : '';
+        const turn = [{role: 'user', text, jam: clock(), ...bekal ? {bekal} : {}, ...spoken ? {lisan: true} : {}, ...show ? {tampil: show} : {}, ...images.length ? {images} : {}}];
         this.runs.add(cancel); this.live.set(chat.id, Object.assign(work.queue, {folder: chat.mode === 'work' ? chat.folder : null})); // meringkas bisa lama, jadi tombol berhenti dan arahan sudah berlaku sejak sini
         let before;
         try { before = await this._before(p, chat, cancel, work); } catch (e) { this.runs.delete(cancel); this.live.delete(chat.id); throw e; }
@@ -270,7 +271,7 @@ export class Agent {
         work.guard.proof = chat.mode === 'work';
         work.guard.looks = tools.some(t => t.name === 'lihat_halaman');
         work.guard.films = tools.some(t => t.name === 'lihat_gerak') && !this.blind.has(name);
-        if (chat.mode === 'work') Object.assign(work.guard, {specs: named(text, chat.folder), draft: agreed(chat.messages.slice(0, -1), text)});
+        if (chat.mode === 'work') Object.assign(work.guard, {specs, draft: agreed(chat.messages.slice(0, -1), text)});
         // Potret folder kerja diambil sambil modelnya berpikir, dan ditunggu sebelum aksi pertama yang bisa mengubah sesuatu.
         const photo = chat.mode === 'work' && chat.folder && app.trail && snap.able() ? snap.take(app.trail, chat.folder).catch(e => { ui.note(`Perubahan di folder ini tidak bisa dikembalikan lewat /undo: ${e.message}.`, {ok: false}); return null; }) : null;
         let touched = false;
