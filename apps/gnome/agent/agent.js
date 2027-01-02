@@ -285,7 +285,7 @@ export class Agent {
             const stuck = why ?? work.guard.before(name, args);
             try {
                 cancel.set_error_if_cancelled();
-                if (photo && !stuck && !READ.test(name)) { ctx.undoable = !quiet && !!await photo; touched = true; }
+                if (photo && !stuck && (!READ.test(name) || args.klik?.length)) { ctx.undoable = !quiet && !!await photo; touched = true; }
                 if (!stuck && LOUD.has(name)) await this._hold(chat, cancel, () => ui.waiting?.('Menunggu tugas lain selesai memakai layar…'));
                 ctx.tetap = final(name, args);
                 if (!stuck && name !== 'rencana') ui.begin?.(name, describe(name, args));

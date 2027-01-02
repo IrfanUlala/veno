@@ -200,7 +200,8 @@ export class Guard {
         if (/^jalankan(_latar)?$/.test(name) && r.ok && !looking(args.perintah ?? '') && FILMING.test(`${args.perintah}\n${r.text ?? ''}`)) this.filming = true;
         // Dicoba dilihat tetapi gagal: tidak ditagih lagi, tetapi juga belum terbukti.
         const eyed = name === 'lihat_gerak' ? this.films && this.filming && 'gerak' : name === 'lihat_halaman' ? this._large && 'page' : name === 'baca_berkas' && PICTURE.test(args.letak ?? '') && this.unseen.size ? 'unseen' : '';
-        if (r.ok) this.vain.delete({lihat_gerak: 'gerak', lihat_halaman: 'page'}[name] ?? (name === 'baca_berkas' && PICTURE.test(args.letak ?? '') ? 'unseen' : '')); else if (eyed) this.vain.add(eyed);
+        const saw = !r.buta && (r.ok || name === 'lihat_halaman' && !!r.image); // buta: halamannya dibuka, tetapi otaknya tidak bisa melihat potretnya
+        if (saw) this.vain.delete({lihat_gerak: 'gerak', lihat_halaman: 'page'}[name] ?? (name === 'baca_berkas' && PICTURE.test(args.letak ?? '') ? 'unseen' : '')); else if (eyed) this.vain.add(eyed);
         if (name === 'lihat_halaman' && r.ok) for (const f of this.dirty) if (PAGE.test(f)) this.dirty.delete(f); // halamannya sudah terbuka dengan kode itu
         if (name === 'lihat_gerak') { this.films = false; this.unseen.clear(); } // sekali cukup; yang gagal dilihat juga tidak ditagih lagi
         if (name === 'lihat_halaman') this.painted.clear(); // sekali cukup; yang gagal dipotret juga tidak ditagih lagi
