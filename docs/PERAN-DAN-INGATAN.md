@@ -885,3 +885,13 @@ Halaman web yang jahat bisa menyuruh Veno membuka alamat seperti `https://jahat.
 - **Kolom alamat peramban** diperiksa dengan aturan yang sama, karena mengetik di sana sama dengan `buka_web`.
 - Nama situs dicocokkan utuh: "media.co" tidak lagi lolos karena pengguna menulis "multimedia.co".
 - **Belum tertutup:** situs yang ditulis pengguna sendiri tetap dipercaya sepenuhnya, termasuk bila situs itulah yang jahat; isi berkas proyek tidak dihitung sebagai isi luar; dan teks yang diketik ke dalam halaman yang sudah terbuka tidak diperiksa.
+
+## Pelajaran dari pekerjaan di layar (2027-01-02)
+
+Pelajaran otomatis dulu hanya berjalan di mode tugas, padahal sekitar separuh panggilan alat di log 29-30 Desember adalah alat layar. Sekarang pekerjaan di layar juga dipelajari, di mode obrolan maupun tugas (`agent/lore.js`).
+
+- **Disimpan per aplikasi**, atau per situs bila di peramban ("YouTube Studio", dari bagian akhir judul jendelanya). Berkasnya tetap `pelajaran.json`; `proyek`-nya berawalan `app:`. Batas 60 dihitung terpisah dari pelajaran proyek.
+- **Kapan belajar**: pengguna membetulkan dan layarnya dikerjakan lagi, ada langkah yang gagal atau tidak berpengaruh lalu cara lain berhasil, atau pekerjaan pertama dengan enam aksi atau lebih di aplikasi yang belum punya pelajaran. Paling banyak satu permintaan kecil per pesan, dan tidak ada bila pengguna menolak sesuatu di pesan itu.
+- **Kapan dipakai**: paling banyak tiga, disisipkan ke hasil `lihat_jendela` saat aplikasinya pertama terlihat di sebuah pesan. Petunjuk utamanya tidak berubah, jadi simpanan konteksnya tetap terpakai.
+- **Yang tidak disimpan**: teks yang diketik, nama butir daftar, judul halaman, surel, dan nomor panjang. Jendela pribadi, penyimpan sandi, dan perbankan yang dikenali dari nama atau judulnya dilewati. Nama orang hanya dilarang lewat petunjuk ke modelnya, tidak bisa disaring kode.
+- **Batasnya**: situs dikenali dari judul jendela, jadi situs yang menaruh namanya di depan tercatat sebagai perambannya saja. Belum dicoba dengan model sungguhan.

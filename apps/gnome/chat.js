@@ -13,6 +13,7 @@ import {KINDS, MOST, pack, picture, read, unpack} from './agent/attach.js';
 import {carried, fullness, newChat} from './agent/chats.js';
 import {cancelled} from './agent/http.js';
 import {short, useText} from './agent/loop.js';
+import {appName, isApp} from './agent/lore.js';
 import {describe, folderProblem} from './agent/tools.js';
 import {ROUTINE, photo} from './potret.js';
 import {preview} from './pratinjau.js';
@@ -485,7 +486,7 @@ export class ChatPage {
             saved: () => { save(); if (!away()) this._meter(); },
             move: this.mode === 'chat' ? root => { to = root; } : null, // dipindahkan setelah jawabannya selesai
             changes: at(d => { flush(); live = null; const step = chat.jejak?.at(-1); this._add(changed(d, this._back(t, step))); }),
-            learned: at(l => { this.note(`Dipelajari untuk proyek ini: ${l.teks}`, 'Buang', () => { app.lessons.remove(l.id); app.toast('Pelajarannya dibuang.'); }); save(); }),
+            learned: at(l => { this.note(`Dipelajari untuk ${isApp(l.proyek ?? '') ? appName(l.proyek) : 'proyek ini'}: ${l.teks}`, 'Buang', () => { app.lessons.remove(l.id); app.toast('Pelajarannya dibuang.'); }); save(); }),
             briefed: at(root => this.note('Proyek ini sudah dirangkum. Sesi berikutnya langsung memakai rangkumannya.', 'Lihat', () => app.showProject(root))),
             left: texts => { if (!away() && !this.text.buffer.text) this.text.buffer.text = texts.join('\n'); else this.on(t, () => this.note(`Belum sempat dibaca: ${texts.join(' / ')}`)); }, // jangan sampai hilang
             approve: async req => {
