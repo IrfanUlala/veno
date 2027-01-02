@@ -265,6 +265,7 @@ export class Agent {
             get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const hooks = ctx.hooks = new Runner(app.hooks, () => { const d = desk(ctx); return d ? {root: rootOf(d.root), cwd: d.root, hide: secrets(d.root)} : chat.mode === 'work' && chat.folder ? {root: rootOf(home), cwd: chat.folder} : null; }, ctx, ui);
         const system = systemPrompt(ctx, text), tools = shown(ctx);
+        work.guard.proof = chat.mode === 'work';
         work.guard.looks = tools.some(t => t.name === 'lihat_halaman');
         work.guard.films = tools.some(t => t.name === 'lihat_gerak') && !this.blind.has(name);
         if (chat.mode === 'work') Object.assign(work.guard, {specs: named(text, chat.folder), draft: agreed(chat.messages.slice(0, -1), text)});
@@ -317,9 +318,9 @@ export class Agent {
             if (work.queue.length) return this._take(work, push);
             const left = work.touched && open(work.plan).length;
             if (stop) return null;
-            const due = chat.mode === 'work' ? work.guard.owed(answer) : null, kind = due && Object.keys(due)[0], owed = kind && !(work.proved ??= new Set()).has(kind) ? due : null; // tiap jenis ditagih sekali
+            const due = chat.mode === 'work' ? work.guard.owed(answer) : null, kind = due && Object.keys(due)[0], proved = work.proved ??= new Map(), again = kind === 'files' && proved.get(kind) < work.guard.proofs && !proved.has('ulang'), owed = kind && (!proved.has(kind) || again) ? due : null; // tiap jenis ditagih sekali; kode yang sudah dijalankan lalu diubah lagi, sekali lagi
             if (!owed && (work.nudged || !left && !(work.guard.last && trails(answer) && !asks(answer)))) return closing(answer);
-            if (owed) work.proved.add(kind);
+            if (owed) { if (again) proved.set('ulang', 0); proved.set(kind, work.guard.proofs); }
             if (owed?.naskah) work.guard.draft = '';
             const both = owed && left && !work.nudged;
             if (!owed || both) work.nudged = true;
@@ -352,8 +353,8 @@ export class Agent {
             if (touched) await this._changes(chat, await photo, ui, turn[0], [...fixed]);
             if (work.plan && !open(work.plan).length) delete chat.plan;
             if (seen.size) chat.baca = [...new Set([...chat.baca ?? [], ...seen])].slice(-60); // bahan rangkuman proyek, juga bila tugasnya dihentikan
-            Object.assign(chat, {state, use: addUse(chat.use ?? {}, work.use), last: {rounds: work.rounds, use: work.use, macet: chat.mode === 'work' && state !== 'selesai' && work.guard.stuck}});
-            if (chat.mode === 'work' && lessons && app.settings.get_boolean('learn') && ['selesai', 'sebagian'].includes(state)) this._learn(p, chat, {taught, home, wrong, text, log, good: state !== 'sebagian', turned: work.guard.turned, answer: turn.at(-1).text, ui}).catch(e => console.warn(`Veno: tidak jadi belajar: ${e.message}`));
+            Object.assign(chat, {state, use: addUse(chat.use ?? {}, work.use), last: {rounds: work.rounds, use: work.use, kurang: state === 'sebagian' ? work.guard.lacks : [], macet: chat.mode === 'work' && state !== 'selesai' && work.guard.stuck}});
+            if (chat.mode === 'work' && lessons && app.settings.get_boolean('learn') && (state === 'selesai' || state === 'sebagian' && (work.guard.check?.ok === false || !work.guard.lacks.length))) this._learn(p, chat, {taught, home, wrong, text, log, good: state !== 'sebagian', turned: work.guard.turned, answer: turn.at(-1).text, ui}).catch(e => console.warn(`Veno: tidak jadi belajar: ${e.message}`));
             if (chat.mode === 'work' && home && app.briefs && app.settings.get_boolean('brief') && ['selesai', 'sebagian'].includes(state)) this._sum(home, chat, ui).catch(e => console.warn(`Veno: proyeknya tidak jadi dirangkum: ${e.message}`));
             activity?.add({tahap: 'tugas', tugas: chat.run, model: name, hasil: state, putaran: work.rounds, ...work.use, ...sebab ? {sebab} : {}, ms: Math.round((GLib.get_monotonic_time() - t0) / 1000)});
         }
@@ -575,7 +576,7 @@ export class Agent {
     _take(work, push) {
         const all = work.queue.splice(0);
         for (const q of all) { const m = {role: 'user', text: q.text, ...q.more}; push(m); q.sent?.(m); }
-        work.guard.reset(); Object.assign(work, {strict: false, nudged: false});
+        work.guard.reset(); Object.assign(work, {strict: false, nudged: false}); for (const k of ['files', 'failed', 'ulang']) work.proved?.delete(k);
         return all.map(q => q.text).join('\n\n');
     }
 
