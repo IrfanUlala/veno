@@ -5,6 +5,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import {textRow} from './row.js';
 import {KINDS} from './store.js';
+import {appName, isApp} from './agent/lore.js';
 import {folderProblem} from './agent/tools.js';
 import {bin, pressed} from './sheet.js';
 
@@ -33,7 +34,7 @@ export class MemoryPage {
         const pick = pressed('Tambah folder', () => this.pickFolder(), {start_icon_name: 'list-add-symbolic'}), g = new Adw.PreferencesGroup();
         g.add(pick); this.widget.add(this.docs); this.widget.add(g);
         app.settings.connect('changed::doc-folders', () => this._docs()); this._docs();
-        this.taught = new Adw.PreferencesGroup({title: 'Pelajaran dari pekerjaan', description: 'Dari koreksi Anda dan dari tes yang gagal lalu berhasil. Dipakai lagi di proyek yang sama, dan dibuang sendiri bila tidak membantu.'});
+        this.taught = new Adw.PreferencesGroup({title: 'Pelajaran dari pekerjaan', description: 'Dari koreksi Anda, dari tes yang gagal lalu berhasil, dan dari pekerjaan di layar. Dipakai lagi di proyek atau aplikasi yang sama, dan dibuang sendiri bila tidak membantu.'});
         const learn = new Adw.SwitchRow({title: 'Belajar dari pekerjaan', subtitle: 'Setiap pelajaran memakai satu permintaan kecil ke model yang sedang dipakai.'});
         app.settings.bind('learn', learn, 'active', Gio.SettingsBindFlags.DEFAULT);
         this.taught.add(learn); this.taughtRows = [];
@@ -69,7 +70,7 @@ export class MemoryPage {
         const {app} = this, day = i => GLib.DateTime.new_from_unix_local(Math.floor(i.at / 1000)).format('%d/%m/%Y');
         for (const r of this.taughtRows) this.taught.remove(r);
         this.taughtRows = [...app.lessons?.items ?? []].reverse().map(i => {
-            const row = textRow(Adw.ActionRow, {title: i.teks, subtitle: `${GLib.path_get_basename(i.proyek)} · ${day(i)} · ${i.asal === 'koreksi' ? 'dari koreksi Anda' : 'dari tes'}${i.dipakai ? ` · membantu ${i.baik} dari ${i.dipakai} kali` : ''}`, title_lines: 0});
+            const row = textRow(Adw.ActionRow, {title: i.teks, subtitle: `${isApp(i.proyek) ? appName(i.proyek) : GLib.path_get_basename(i.proyek)} · ${day(i)} · ${{koreksi: 'dari koreksi Anda', tes: 'dari tes'}[i.asal] ?? 'dari pekerjaan di layar'}${i.dipakai ? ` · membantu ${i.baik} dari ${i.dipakai} kali` : ''}`, title_lines: 0});
             row.add_suffix(bin('Buang pelajaran ini', () => { app.lessons.remove(i.id); this.lessons(); }));
             this.taught.add(row);
             return row;

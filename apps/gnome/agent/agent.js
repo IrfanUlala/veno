@@ -15,6 +15,7 @@ import {reason} from './health.js';
 import {Runner} from './hooks.js';
 import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, agreed, asks, building, doubt, nudge, open, planText, prove, short, stale, tick, trails} from './loop.js';
 import {PROMPT, corrects} from './lessons.js';
+import * as lore from './lore.js';
 import * as snap from './snap.js';
 import {LOUD, describe, prepare, shown, use} from './tools.js';
 
@@ -255,16 +256,17 @@ export class Agent {
         this.runs.add(cancel); this.live.set(chat.id, Object.assign(work.queue, {folder: chat.mode === 'work' ? chat.folder : null})); // meringkas bisa lama, jadi tombol berhenti dan arahan sudah berlaku sejak sini
         let before;
         try { before = await this._before(p, chat, cancel, work); } catch (e) { this.runs.delete(cancel); this.live.delete(chat.id); throw e; }
-        const {lessons} = app, home = chat.salinan?.asal ?? chat.folder, wrong = corrects(text, chat), taught = chat.mode === 'work' && lessons && app.settings.get_boolean('learn') ? lessons.pick(home, text) : [];
+        const {lessons} = app, home = chat.salinan?.asal ?? chat.folder, wrong = corrects(text, chat), learns = !!lessons && app.settings.get_boolean('learn'), taught = chat.mode === 'work' && learns ? lessons.pick(home, text) : [], hands = new lore.Lore(learns ? lessons : null, text);
         if (wrong && chat.pelajaran?.length) { lessons?.judge(chat.pelajaran, false); chat.pelajaran = null; } // hasil yang dibetulkan pengguna bukan keberhasilan
         Object.assign(chat, {state: 'berjalan', run: turn[0].giliran = GLib.uuid_string_random().slice(0, 8)}); // giliran: menghubungkan pesan dengan berkas yang diubahnya
         chat.messages.push(turn[0]); sent?.(turn[0]);
-        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, preview: ui.preview ?? null, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
+        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, lore: v => hands.tell(v), brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, preview: ui.preview ?? null, approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
             // Yang diucapkan bisa salah dengar atau datang dari orang lain, jadi tidak pernah dihitung sebagai izin.
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => m.text).join('\n'); },
             get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
         const hooks = ctx.hooks = new Runner(app.hooks, () => { const d = desk(ctx); return d ? {root: rootOf(d.root), cwd: d.root, hide: secrets(d.root)} : chat.mode === 'work' && chat.folder ? {root: rootOf(home), cwd: chat.folder} : null; }, ctx, ui);
         const system = systemPrompt(ctx, text), tools = shown(ctx);
+        work.guard.proof = chat.mode === 'work';
         work.guard.looks = tools.some(t => t.name === 'lihat_halaman');
         work.guard.films = tools.some(t => t.name === 'lihat_gerak') && !this.blind.has(name);
         if (chat.mode === 'work') Object.assign(work.guard, {specs: named(text, chat.folder), draft: agreed(chat.messages.slice(0, -1), text)});
@@ -276,6 +278,7 @@ export class Agent {
         const round = () => { work.rounds++; if (chat.mode === 'work') work.guard.turn(); ui.round(); };
         const runTool = async (name, args) => {
             let r, why;
+            const view = ctx.session.view;
             ({name, args, why} = prepare(name, args, ctx));
             work.guard.building = work.touched && building(work.plan);
             const stuck = why ?? work.guard.before(name, args);
@@ -287,7 +290,7 @@ export class Agent {
                 if (!stuck && name !== 'rencana') ui.begin?.(name, describe(name, args));
                 r = stuck ? {ok: false, text: stuck} : await use(name, args, ctx);
             } catch (e) { r = {ok: false, text: cancel.is_cancelled() || cancelled(e) ? 'Dihentikan pengguna.' : e.message}; }
-            if (!stuck) r = {...r, text: work.guard.after(name, args, r)};
+            if (!stuck) { hands.note(name, args, r, view, ctx.session.view); r = {...r, text: work.guard.after(name, args, r)}; }
             if (!stuck && !READ.test(name)) work.acted++;
             if (!stuck && name !== 'rencana' && work.touched) r = {...r, text: r.text + stale(work.plan, work.since = (work.since ?? 0) + 1)};
             if (name === 'rencana') { if (r.ok) { work.since = 0; chat.plan = work.plan; ui.plan?.(work.plan); } return r; }
@@ -317,9 +320,9 @@ export class Agent {
             if (work.queue.length) return this._take(work, push);
             const left = work.touched && open(work.plan).length;
             if (stop) return null;
-            const due = chat.mode === 'work' ? work.guard.owed(answer) : null, kind = due && Object.keys(due)[0], owed = kind && !(work.proved ??= new Set()).has(kind) ? due : null; // tiap jenis ditagih sekali
+            const due = chat.mode === 'work' ? work.guard.owed(answer) : null, kind = due && Object.keys(due)[0], proved = work.proved ??= new Map(), again = kind === 'files' && proved.get(kind) < work.guard.proofs && !proved.has('ulang'), owed = kind && (!proved.has(kind) || again) ? due : null; // tiap jenis ditagih sekali; kode yang sudah dijalankan lalu diubah lagi, sekali lagi
             if (!owed && (work.nudged || !left && !(work.guard.last && trails(answer) && !asks(answer)))) return closing(answer);
-            if (owed) work.proved.add(kind);
+            if (owed) { if (again) proved.set('ulang', 0); proved.set(kind, work.guard.proofs); }
             if (owed?.naskah) work.guard.draft = '';
             const both = owed && left && !work.nudged;
             if (!owed || both) work.nudged = true;
@@ -352,8 +355,8 @@ export class Agent {
             if (touched) await this._changes(chat, await photo, ui, turn[0], [...fixed]);
             if (work.plan && !open(work.plan).length) delete chat.plan;
             if (seen.size) chat.baca = [...new Set([...chat.baca ?? [], ...seen])].slice(-60); // bahan rangkuman proyek, juga bila tugasnya dihentikan
-            Object.assign(chat, {state, use: addUse(chat.use ?? {}, work.use), last: {rounds: work.rounds, use: work.use, macet: chat.mode === 'work' && state !== 'selesai' && work.guard.stuck}});
-            if (chat.mode === 'work' && lessons && app.settings.get_boolean('learn') && ['selesai', 'sebagian'].includes(state)) this._learn(p, chat, {taught, home, wrong, text, log, good: state !== 'sebagian', turned: work.guard.turned, answer: turn.at(-1).text, ui}).catch(e => console.warn(`Veno: tidak jadi belajar: ${e.message}`));
+            Object.assign(chat, {state, use: addUse(chat.use ?? {}, work.use), last: {rounds: work.rounds, use: work.use, kurang: state === 'sebagian' ? work.guard.lacks : [], macet: chat.mode === 'work' && state !== 'selesai' && work.guard.stuck}});
+            if (learns && (state === 'selesai' || state === 'sebagian' && (work.guard.check?.ok === false || !work.guard.lacks.length))) this._learn(p, chat, {taught, hands, home, wrong, text, log, good: state !== 'sebagian', turned: work.guard.turned, answer: turn.at(-1).text, ui}).catch(e => console.warn(`Veno: tidak jadi belajar: ${e.message}`));
             if (chat.mode === 'work' && home && app.briefs && app.settings.get_boolean('brief') && ['selesai', 'sebagian'].includes(state)) this._sum(home, chat, ui).catch(e => console.warn(`Veno: proyeknya tidak jadi dirangkum: ${e.message}`));
             activity?.add({tahap: 'tugas', tugas: chat.run, model: name, hasil: state, putaran: work.rounds, ...work.use, ...sebab ? {sebab} : {}, ms: Math.round((GLib.get_monotonic_time() - t0) / 1000)});
         }
@@ -378,15 +381,19 @@ export class Agent {
         addUse(chat.use ??= {}, use); ui.saved?.(); ui.briefed?.(rootOf(home));
     }
 
-    // Belajar hanya bila ada yang patut dipelajari: pengguna membetulkan, atau tes gagal lalu berhasil. Selain itu tidak ada token yang terpakai.
-    async _learn(p, chat, {taught, home, wrong, text, log, good, turned, answer, ui}) {
-        const {lessons} = this.app;
-        for (const l of lessons.judge(taught.map(t => t.id), good)) ui.note(`Pelajaran yang tidak membantu dibuang: ${l.teks}`, {ok: true});
-        chat.pelajaran = taught.map(t => t.id).filter(id => lessons.items.some(i => i.id === id)); ui.saved?.();
-        if (!wrong && !turned || !good) return;
-        const r = await this.quick(p, PROMPT, `${wrong ? 'Pengguna membetulkan hasil sebelumnya' : 'Tesnya sempat gagal lalu berhasil'}.\n\nPesan pengguna:\n${text.slice(0, 1500)}\n\nJalannya pekerjaan:\n${log.slice(-25).join('\n').slice(-5000)}\n\nLaporan akhir:\n${String(answer ?? '').slice(0, 1200)}`);
+    // Belajar hanya bila ada yang patut dipelajari: pengguna membetulkan, tes gagal lalu berhasil, atau pekerjaan di layar (lihat lore.js). Selain itu tidak ada token yang terpakai.
+    async _learn(p, chat, {taught, hands, home, wrong, text, log, good, turned, answer, ui}) {
+        const {lessons} = this.app, work = chat.mode === 'work', used = [...taught.map(t => t.id), ...hands.used];
+        for (const l of lessons.judge(used, good)) ui.note(`Pelajaran yang tidak membantu dibuang: ${l.teks}`, {ok: true});
+        if (used.length || chat.pelajaran?.length) { chat.pelajaran = used.filter(id => lessons.items.some(i => i.id === id)); ui.saved?.(); }
+        if (!good) return;
+        // Paling banyak satu permintaan per pesan: tes proyeknya lebih dulu, lalu layarnya, lalu koreksi tentang proyeknya.
+        const seen = work && turned ? null : hands.due(wrong);
+        if (!seen && !(work && (turned || wrong))) return;
+        const why = seen ? `${lore.WHY[seen.asal]}. Aplikasinya: ${lore.appName(seen.place)}` : wrong ? 'Pengguna membetulkan hasil sebelumnya' : 'Tesnya sempat gagal lalu berhasil';
+        const r = await this.quick(p, seen ? lore.PROMPT : PROMPT, `${why}.\n\nPesan pengguna:\n${text.slice(0, 1500)}\n\nJalannya pekerjaan:\n${(seen?.log ?? log).slice(-25).join('\n').slice(-5000)}\n\nLaporan akhir:\n${String(answer ?? '').slice(0, 1200)}`);
         addUse(chat.use ??= {}, r.use);
-        const l = lessons.add(r.text, home, wrong ? 'koreksi' : 'tes');
+        const l = !seen ? lessons.add(r.text, home, wrong ? 'koreksi' : 'tes') : hands.clean(r.text) ? lessons.add(r.text, seen.place, seen.asal, lore.unsafe) : null;
         if (l) ui.learned?.(l);
     }
 
@@ -575,7 +582,7 @@ export class Agent {
     _take(work, push) {
         const all = work.queue.splice(0);
         for (const q of all) { const m = {role: 'user', text: q.text, ...q.more}; push(m); q.sent?.(m); }
-        work.guard.reset(); Object.assign(work, {strict: false, nudged: false});
+        work.guard.reset(); Object.assign(work, {strict: false, nudged: false}); for (const k of ['files', 'failed', 'ulang']) work.proved?.delete(k);
         return all.map(q => q.text).join('\n\n');
     }
 

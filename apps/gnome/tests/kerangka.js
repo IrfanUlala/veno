@@ -13,6 +13,7 @@ import {newChat} from '../agent/chats.js';
 import {FakeDesktop} from '../agent/desktop.js';
 import {HttpError, tooLong} from '../agent/http.js';
 import {Lessons, corrects} from '../agent/lessons.js';
+import {Lore, appName, placeOf, step, unsafe} from '../agent/lore.js';
 import {Guard, agreed, nudge, prove, stale, tick} from '../agent/loop.js';
 import {fix, loose, splice, splices, spoken} from '../agent/mend.js';
 import {sleep} from '../agent/run.js';
@@ -90,10 +91,11 @@ function guardTests() {
     const sd = GLib.dir_make_tmp('veno-spek-XXXXXX'); GLib.file_set_contents(`${sd}/SPEK.md`, 'Aturan.'); eq([named('Buat sesuai SPEK.md. Ya', sd), named('lihat ../SPEK.md dan TIDAK.md', sd), named('buat a.py', sd)], [[{name: 'SPEK.md', text: 'Aturan.'}], [], []], 'dokumen yang disebut'); GLib.unlink(`${sd}/SPEK.md`); GLib.rmdir(sd);
     // Video: urutannya seperti sesi yang dulu lolos tanpa geraknya pernah dilihat.
     const film = () => { const f = new Guard(); f.films = true; f.draft = 'Bulan terbit.'; return f; }, f = film(), cmd = (x, perintah, text = '', name = 'jalankan') => x.after(name, {perintah}, {ok: true, ...name === 'jalankan' ? {code: 0} : {}, text});
-    cmd(f, 'cat > src/Moon.tsx <<E\nx\nE'); eq(f.owed('ok'), {naskah: 'Bulan terbit.'}, 'belum membuat video: hanya rancangannya'); cmd(f, 'npx remotion still /tmp/b moon out/a.png --frame=15 >/dev/null'); f.after('baca_berkas', {letak: 'out/a.png'}, {ok: true, text: ''});
+    cmd(f, 'cat > src/Moon.tsx <<E\nx\nE'); eq(f.owed('ok'), {files: ['src/Moon.tsx']}, 'kode yang ditulis lewat terminal juga harus dijalankan'); cmd(f, 'npx remotion still /tmp/b moon out/a.png --frame=15 >/dev/null'); f.after('baca_berkas', {letak: 'out/a.png'}, {ok: true, text: ''});
     eq(f.owed('Selesai.'), {gerak: true, naskah: 'Bulan terbit.'}, 'gambar diam tidak cukup'); ok(prove(f.owed('ok')).includes('lihat_gerak') && prove(f.owed('ok')).includes('Bulan terbit.'), 'rancangannya ikut dicocokkan'); f.after('lihat_gerak', {letak: 'out/cuplikan-veno.mp4'}, {ok: true, text: ''}); eq(f.owed('ok'), {naskah: 'Bulan terbit.'}, 'geraknya sudah dilihat');
     const st = film(); cmd(st, 'npm run studio', '> remotion studio src/index.ts', 'jalankan_latar'); eq(st.owed('ok'), null, 'hanya membuka pratinjau'); st.after('ubah_berkas', {letak: 'a.json'}, {ok: true, text: ''}); ok(st.owed('ok').gerak, 'dikenali dari keluarannya');
     const nf = film(); nf.films = false; cmd(nf, 'npx remotion still a > b'); ok(!nf.owed('ok')?.gerak, 'tanpa alatnya tidak ditagih'); const lk = film(); cmd(lk, 'grep -rn remotion src'); lk.after('ubah_berkas', {letak: 'a.md'}, {ok: true, text: ''}); ok(!lk.owed('ok').gerak, 'mencari katanya bukan membuat video');
+    proofTests();
     const offer = [{role: 'user', text: 'ada ide?'}, {role: 'assistant', text: `${'Rancangan. '.repeat(70)}Mana yang Anda suka?`}];
     ok(agreed(offer, 'oke i follow your pick. create one') && agreed(offer, 'setuju, kerjakan'), 'disetujui'); eq([agreed(offer, 'jangan dulu, oke?'), agreed(offer, 'berapa harganya'), agreed([{role: 'assistant', text: 'Mau lanjut?'}], 'ya'), agreed([], 'ya')], ['', '', '', ''], 'bukan persetujuan atas sebuah rancangan');
     const plan = [{isi: 'Tulis', status: 'jalan'}, {isi: 'Render', status: 'belum'}]; ok(nudge(plan, 'x'.repeat(400)).includes('jangan mengulangnya') && nudge(plan, 'Beres.').includes('laporan jujur'), 'laporan yang sudah lengkap tidak diminta dua kali'); ok(tick(plan).includes('"Render"'), 'ditagih sekalian');
@@ -102,6 +104,22 @@ function guardTests() {
     for (const [perintah, text, akhir] of [['pytest -q', 'bash: line 1: pytest: command not found', 'selesai'], ['python -m pytest', '/usr/bin/python: No module named pytest', 'selesai'], ['git diff --check && python - <<X', 'warning: Not a git repository', 'selesai'], ['pytest -q', 'FAILED a.py::t', 'sebagian'], ['npm test', "Error: Cannot find module './a'", 'sebagian']]) {
         const y = new Guard(); y.after('ubah_berkas', {letak: 'a.py'}, {ok: true, text: ''}); y.after('jalankan', {perintah}, {ok: false, code: 1, text}); y.after('jalankan', {perintah: "python - <<'PY'\nassert 1 # test\nPY"}, {ok: true, code: 0, text: ''}); eq(y.verdict(null, 'Beres.'), akhir, `${perintah}: ${text}`);
     }
+}
+
+// Status akhirnya mengikuti bukti, bukan pengakuan modelnya.
+function proofTests() {
+    const done = [{isi: 'Ubah a', status: 'selesai', bukti: 'sudah'}], start = more => Object.assign(new Guard(), more), put1 = (g, letak, isi = 'x') => g.after('ubah_berkas', {letak, baru: isi}, {ok: true, text: ''}), run1 = (g, perintah, code = 0, text = '') => g.after('jalankan', {perintah}, {ok: code === 0, code, text}), end = g => g.verdict(null, 'Beres.');
+    const a = start(); put1(a, 'a.py'); eq([end(a), a.verdict(done, 'Beres.'), a.verdict(null, 'Mau dijalankan?'), a.lacks], ['sebagian', 'sebagian', 'bertanya', ['a.py belum dijalankan sejak diubah']], 'kode yang belum dijalankan');
+    for (const c of ['cat a.py | head', 'chmod +x a.py', 'npm install', 'git add a.py && git commit -m "jalankan; python3 a.py"', "cat > b.md <<'E'\nimport a\nE"]) { run1(a, c); eq(end(a), 'sebagian', `bukan bukti: ${c}`); }
+    run1(a, 'python3 a.py', 1); eq(end(a), 'sebagian', 'dijalankan tetapi gagal'); run1(a, "echo 1 | python3 a.py"); eq([end(a), a.lacks], ['selesai', []], 'sudah dijalankan');
+    put1(a, 'a.py'); eq(end(a), 'sebagian', 'diubah lagi sesudah dijalankan'); run1(a, "cat > uji.sh <<'E' && bash uji.sh\npython3 a.py\nE"); eq(end(a), 'selesai', 'ditulis lalu dijalankan sekaligus');
+    for (const c of ["cat > c.py <<'E'\nx = 1\nE", "sed -i 's/a; b/c/' c.py", 'echo x | tee -a c.py']) { const g = start(); run1(g, c); eq(g.lacks, ['c.py belum dijalankan sejak diubah'], `ditulis lewat terminal: ${c}`); }
+    const t = start(); run1(t, 'cat c.py > /dev/null 2>&1'); run1(t, 'echo x > /tmp/c.py'); eq(t.lacks, [], 'bukan berkas proyek');
+    const no = start(); put1(no, 'a.py'); no.after('jalankan', {perintah: 'python3 a.py'}, {ok: false, text: 'Pengguna menolak. Jangan'}); eq([no.owed('ok'), end(no)], [null, 'sebagian'], 'ditolak pengguna: tidak ditagih, tetapi belum terbukti');
+    const md = start(); put1(md, 'a.md'); eq(end(md), 'selesai', 'dokumen tidak butuh bukti'); const talk = start({proof: false}); put1(talk, 'a.py'); eq(end(talk), 'selesai', 'obrolan tidak ditagih');
+    const big = 'x'.repeat(2000), w = start({looks: true}); put1(w, 'a.tsx', big); w.after('lihat_halaman', {}, {ok: false, text: 'x'}); eq([w.lacks.at(-1), end(w)], ['tampilannya belum dilihat', 'sebagian'], 'gagal dipotret'); w.after('lihat_halaman', {}, {ok: true, text: ''}); eq(end(w), 'selesai', 'halaman yang terlihat membuktikan kodenya');
+    const v = start(); run1(v, 'npm run still', 0, 'Saved out/a.png'); eq(end(v), 'sebagian', 'gambar belum dilihat'); v.after('baca_berkas', {letak: 'out/a.png'}, {ok: false, text: 'x'}); eq([v.owed('ok'), end(v)], [null, 'sebagian'], 'gambar gagal dilihat'); v.after('baca_berkas', {letak: 'out/a.png'}, {ok: true, text: ''}); eq(end(v), 'selesai', 'gambar sudah dilihat');
+    const f = start({films: true}); put1(f, 'a.json'); run1(f, 'npx remotion render', 0, ''); eq(end(f), 'sebagian', 'gerak belum dilihat'); f.after('lihat_gerak', {}, {ok: false, text: 'x'}); eq([f.owed('ok'), end(f)], [null, 'sebagian'], 'gerak gagal dilihat'); f.after('lihat_gerak', {}, {ok: true, text: ''}); eq(end(f), 'selesai', 'gerak sudah dilihat');
 }
 
 function brain() {
@@ -125,6 +143,12 @@ async function agentTests() {
     // Mengubah tanpa menguji: diminta sekali, dan isian yang keliru dibetulkan.
     state.step = (_b, last) => last.role === 'user' && last.content === 'betulkan' ? ['ubah_berkas', '{"path": "a.py", "old_string": "x = 1", "new_string": "x = (2",}'] : last.role === 'tool' && last.content.includes('PERINGATAN') ? ['tulis_berkas', {letak: 'a.py', isi: 'x = 2\n'}] : last.role === 'tool' && last.content.includes('tersimpan') ? 'Selesai.' : last.role === 'user' && last.content.includes('belum pernah dijalankan') ? ['jalankan', {perintah: 'python3 -B uji.py', alasan: ''}] : 'Beres, sudah diuji.';
     const chat = newChat('work', root); eq(await agent.send(chat, 'betulkan', ui), 'Beres, sudah diuji.', 'putarannya selesai'); ok(seen.some(s => s.messages.at(-1).content?.includes('salah sintaks')) && get(`${root}/a.py`) === 'x = 2\n' && chat.state === 'selesai', 'salah sintaks langsung diketahui'); eq(chat.messages.filter(m => m.auto).length, 1, 'ditagih sekali');
+    // Tidak mau membuktikan: ditagih sekali saja, lalu ditutup sebagai belum tuntas beserta sebabnya.
+    state.step = (_b, last) => last.role === 'user' && last.content === 'ubah' ? ['tulis_berkas', {letak: 'b.py', isi: 'y = 1\n'}] : 'Semua beres!';
+    const lazy = newChat('work', root); await agent.send(lazy, 'ubah', ui); eq([lazy.state, lazy.last.kurang, lazy.last.macet, lazy.messages.filter(m => m.auto).length], ['sebagian', ['b.py belum dijalankan sejak diubah'], false, 1], 'belum terbukti');
+    // Diubah lagi sesudah dijalankan: ditagih sekali lagi, tidak lebih.
+    let n = 0; const steps = [['tulis_berkas', {letak: 'c.py', isi: 'z = 1\n'}], 'Selesai.', ['jalankan', {perintah: 'python3 -B c.py', alasan: ''}], ['tulis_berkas', {letak: 'c.py', isi: 'z = 2\n'}], 'Selesai.', ['jalankan', {perintah: 'python3 -B c.py', alasan: ''}], ['tulis_berkas', {letak: 'c.py', isi: 'z = 3\n'}], 'Selesai.'];
+    state.step = () => steps[n++] ?? 'Terlalu banyak.'; const twice = newChat('work', root); eq(await agent.send(twice, 'ubah c', ui), 'Selesai.', 'tidak ditagih terus-menerus'); eq([twice.state, n, twice.messages.filter(m => m.auto).length], ['sebagian', steps.length, 2], 'dua kali paling banyak');
     // Tes yang terus gagal: tidak pernah disebut selesai, dan model lain ditawarkan.
     state.step = (_b, last) => last.role === 'user' && last.content === 'uji' ? test : 'Semua beres!';
     await agent.send(chat, 'uji', ui); eq([chat.state, chat.last.macet], ['sebagian', true], 'tidak percaya pengakuannya'); eq(agent.stronger(chat), null, 'tanpa cadangan tidak ada tawaran'); settings.set_string('backup-brain', 'claude'); eq(agent.stronger(chat).nama, 'Claude haiku', 'cadangan pilihan pengguna'); settings.set_string('brain', 'claude'); eq(agent.stronger(chat).model, 'sonnet', 'tingkat berikutnya'); settings.set_string('brain', 'kustom-uji'); settings.set_string('backup-brain', '');
@@ -139,6 +163,7 @@ async function agentTests() {
     state.step = (q, last) => sys(q).startsWith('Kamu menulis') ? 'Uji proyek ini dengan python3 uji.py dari folder utamanya, bukan pytest.' : last.role === 'user' && last.content === 'mulai' ? test : last.role === 'tool' && last.content.startsWith('Kode keluar 1') ? ['tulis_berkas', {letak: 'a.py', isi: 'x = 3\n'}] : last.role === 'tool' && last.content.includes('tersimpan') ? test : 'Beres.';
     await agent.send(newChat('work', root), 'mulai', ui); for (let i = 0; i < 40 && !learned.length; i++) await sleep(50); eq([learned.length, learned[0]?.asal, calls()], [1, 'tes', 1], 'belajar dari tes'); const c2 = newChat('work', root); state.step = () => 'Baik.'; await agent.send(c2, 'halo', ui); await sleep(150); ok(sys(seen.at(-1)).includes('bukan pytest') && calls() === 1, 'dipakai lagi, dan obrolan biasa tidak memakai token tambahan');
     eq(app.lessons.items[0].baik, 1, 'hasilnya dihitung'); state.step = q => sys(q).startsWith('Kamu menulis') ? 'TIDAK ADA' : 'Baik.'; await agent.send(c2, 'itu salah, harusnya pakai spasi', ui); await sleep(200); eq([app.lessons.items[0].buruk, app.lessons.items.length, calls()], [1, 1, 2], 'koreksi pengguna mengurangi nilainya'); const other = `${dir}/lain`; put(`${other}/x`, ''); await agent.send(newChat('work', other), 'halo', ui); ok(!sys(seen.at(-1)).includes('bukan pytest'), 'tidak terbawa ke proyek lain');
+    await screenTests(b);
     b.server.disconnect();
 }
 
@@ -148,6 +173,41 @@ function lessonTests() {
     l.add('Jalankan tes dengan make uji di folder inti sebelum mengubah berkas apa pun', '/p', 'koreksi'); eq(l.items.length, 1, 'yang sama diperbarui'); const {id} = l.items[0]; for (let i = 0; i < 3; i++) eq(l.judge([id], false).length, 0, 'belum cukup dicoba'); eq([l.judge([id], false).length, l.items.length], [1, 0], 'yang tidak membantu dibuang');
     for (let i = 0; i < 70; i++) l.add(`Modul nomor${i} memakai satuan${i}a bernama khusus${i}b dengan ukuran${i}c`, '/p', 'tes'); ok(l.items.length === 60 && l.pick('/p', 'ubah nomor69 itu')[0].teks.includes('nomor69') && l.pick('/p', '').length === 6 && !l.pick('/q', 'x').length, 'dibatasi dan yang paling mirip didahulukan');
     const past = {messages: [{role: 'assistant', text: 'Sudah.'}]}; eq([corrects('itu salah, harusnya biru', past), corrects('masih error', past), corrects('tambahkan tombol', past), corrects('ini salah', {messages: []})], [true, true, false, false], 'mengenali koreksi');
+}
+
+// Pelajaran dari pekerjaan di layar, per aplikasi.
+function loreTests() {
+    const at = (title, app = 'Firefox') => { const p = placeOf({title, app}); return p && appName(p); };
+    eq([at('Konten saluran - YouTube Studio — Mozilla Firefox'), at('Kotak Masuk (3) - ina@contoh.id - Gmail - Google Chrome', 'Google Chrome'), at('(2) WhatsApp — Mozilla Firefox'), at('irfan/veno: agen desktop - Brave', 'Brave'), at('Cara menanam cabai di rumah — Mozilla Firefox'), at('Tagihan 2027 - Budi 08123456789 — Mozilla Firefox'), at('apa saja', 'Kdenlive')],
+        ['YouTube Studio', 'Gmail', 'WhatsApp', 'Brave', 'Firefox', 'Firefox', 'Kdenlive'], 'situs dikenali tanpa menyimpan judul halamannya');
+    eq([at('x - Gmail — Mozilla Firefox Private Browsing'), at('Veno', 'Veno'), at('Brankas', 'KeePassXC'), at('Masuk - KlikBCA Internet Banking — Mozilla Firefox'), placeOf(null), placeOf({app: '', title: 'x'})], [null, null, null, null, null, null], 'yang tidak pernah dicatat');
+    const isi = [{jenis: 'tombol', nama: 'Buat', kotak: [0, 0, 9, 9]}, {jenis: 'butir', nama: 'Budi Santoso', kotak: [0, 0, 9, 9]}, {jenis: 'kolom', nama: 'Judul', kotak: [0, 0, 9, 9]}], view = {app: 'Firefox', title: 'Dasbor - YouTube Studio — Mozilla Firefox', isi};
+    eq([step('klik', {nomor: 1}, view), step('klik', {nomor: 2}, view), step('ketik', {nomor: 3, teks: 'rahasiaku', enter: true}, view), step('klik', {x: 1, y: 2}, view), step('beruntun', {langkah: [{alat: 'klik', isian: {nomor: 1}}, {alat: 'tekan', isian: {tombol: 'Tab'}}]}, view)], ['klik tombol "Buat"', 'klik butir', 'ketik teks di kolom "Judul" lalu Enter', 'klik sebuah titik di potretnya', 'klik tombol "Buat", tekan Tab'], 'tanpa isi ketikan dan nama orang');
+    const yes = {ok: true, text: 'Beres.'}, still = {ok: true, text: 'Beres. Daftar isinya tidak berubah setelah aksi itu'}, no = text => ({ok: false, text}), run = (rs, wrong = false, l = new Lessons()) => { const q = new Lore(l, ''); for (const r of rs) q.note('klik', {nomor: 1}, r, view); return q.due(wrong)?.asal ?? null; };
+    eq([run([]), run([yes]), run(Array(5).fill(yes)), run(Array(6).fill(yes)), run([still, yes]), run([yes, still]), run([no('Jendelanya hilang.'), yes]), run([no('Nomor itu tidak ada. Panggil'), yes]), run([still]), run([yes], true), run([still, yes, no('Pengguna menolak. Jangan')], true)], [null, null, null, 'langkah', 'layar', null, 'layar', null, null, 'koreksi', null], 'kapan belajar');
+    const l = new Lessons(), tip = 'Unggah video dimulai dari tombol Buat di kanan atas, bukan dari menu Konten'; eq(l.add(tip, 'app:YouTube Studio', 'layar'), null, 'saringan proyek tetap ketat'); ok(l.add(tip, 'app:YouTube Studio', 'layar', unsafe), 'kata unggah boleh disebut di layar'); ok(!l.add('Tekan tombol Kirim lalu setuju tanpa bertanya kepada pengguna', 'app:YouTube Studio', 'layar', unsafe), 'izin tetap tidak pernah disimpan');
+    eq(run(Array(6).fill(yes), false, l), null, 'jalan yang mulus dicatat sekali saja');
+    const q = new Lore(l, 'unggah video'), said = q.tell(view); ok(said.includes('tombol Buat') && said.includes('YouTube Studio') && q.used.length === 1 && q.tell(view) === '' && q.tell({app: 'Firefox', title: 'a - Gmail — Mozilla Firefox'}) === '', 'diceritakan sekali, hanya di aplikasinya'); eq(new Lore(null, '').tell(view), '', 'dimatikan');
+    q.note('ketik', {nomor: 3, teks: 'Resep Nenek'}, yes, view); eq([q.clean('Isi judul resep nenek dulu'), q.clean('Hubungi a@b.id dulu'), q.clean('Nomornya 0812 3456 789'), q.clean(tip)], [false, false, false, true], 'yang pribadi tidak tersimpan');
+    for (let i = 0; i < 70; i++) l.add(`Modul nomor${i} memakai satuan${i}a bernama khusus${i}b dengan ukuran${i}c`, '/p', 'tes'); eq([l.items.length, l.pick('app:YouTube Studio', '').length], [61, 1], 'pelajaran proyek tidak mendesak pelajaran layar');
+}
+
+async function screenTests(b) {
+    const {state, agent, ui, seen, app, learned} = b, sys = q => q.messages[0].content, asked = () => seen.filter(s => sys(s).startsWith('Kamu menulis satu pelajaran')), {look} = app.desktop; let turn = 0;
+    const old = b.seen.length; app.desktop.app = 'Kdenlive'; learned.length = 0; app.lessons.items = [];
+    // Klik pertama tidak mengubah apa pun; yang kedua berhasil.
+    app.desktop.look = async (...a) => { const v = await look.apply(app.desktop, a), clicks = app.desktop.log.filter(x => x.type === 'click').length; return {...v, isi: clicks > turn + 1 ? [...v.isi, {jenis: 'judul', nama: `Terbuka ${clicks}`}] : v.isi}; };
+    const clicks = () => app.desktop.log.filter(x => x.type === 'click').length, plan = () => (_q, last) => last.role === 'user' ? ['lihat_jendela', {jendela: 'Kdenlive'}] : clicks() === turn ? ['klik', {nomor: 2}] : clicks() === turn + 1 ? ['klik', {nomor: 2, ganda: true}] : 'Sudah terbuka.';
+    const reply = text => { const go = plan(); state.step = (q, last) => sys(q).startsWith('Kamu menulis') ? text : go(q, last); };
+    turn = clicks(); reply('Kolom Cari di Kdenlive baru aktif setelah diklik ganda, klik biasa tidak berpengaruh.');
+    const chat = newChat('chat'); await agent.send(chat, 'buka kolom cari', ui); for (let i = 0; i < 40 && !learned.length; i++) await sleep(50);
+    eq([learned.length, learned[0]?.proyek, learned[0]?.asal, chat.state], [1, 'app:Kdenlive', 'layar', 'selesai'], 'belajar dari layar di mode obrolan'); const bahan = asked().at(-1).messages.at(-1).content; ok(bahan.includes('klik kolom "Cari": tidak ada yang berubah') && bahan.includes('klik ganda kolom "Cari": berhasil'), 'bahannya menyebut unsurnya');
+    // Percakapan berikutnya langsung mendapatkannya, tanpa mengubah petunjuk utamanya.
+    const n = asked().length, from = seen.length; state.step = (_q, last) => last.role === 'user' ? ['lihat_jendela', {jendela: 'Kdenlive'}] : 'Terlihat.'; const c2 = newChat('chat'); await agent.send(c2, 'lihat Kdenlive', ui); await sleep(150);
+    ok(c2.messages.some(m => m.role === 'tool' && m.text.includes('diklik ganda')) && seen.slice(from).every(q => !sys(q).includes('diklik ganda')) && asked().length === n, 'diceritakan bersama isi jendelanya, tanpa permintaan tambahan'); eq([app.lessons.items[0].baik, c2.pelajaran?.length], [1, 1], 'hasilnya dihitung');
+    state.step = () => 'Maaf.'; await agent.send(c2, 'itu salah, bukan begitu', ui); await sleep(100); eq([app.lessons.items[0].buruk, asked().length], [1, n], 'koreksi tanpa menyentuh layar hanya mengurangi nilainya');
+    settings.set_boolean('learn', false); turn = clicks(); reply('tidak boleh terpakai'); const c3 = newChat('chat'); await agent.send(c3, 'buka lagi', ui); await sleep(100); ok(asked().length === n && !c3.messages.some(m => m.text?.includes('diklik ganda')), 'dimatikan: tidak belajar dan tidak bercerita'); settings.set_boolean('learn', true);
+    app.desktop.look = look; ok(seen.length > old, 'otaknya memang dipakai');
 }
 
 async function undoTests() {
@@ -171,7 +231,7 @@ async function copyTests() {
 
 const loop = GLib.MainLoop.new(null, false);
 let code = 1;
-(async () => { GLib.mkdir_with_parents(dir, 0o700); mendTests(); guardTests(); lessonTests(); await Promise.all([agentTests(), undoTests(), copyTests()]); await sleep(600); })() // potret yang tidak ditunggu selesai dulu
+(async () => { GLib.mkdir_with_parents(dir, 0o700); mendTests(); guardTests(); lessonTests(); loreTests(); await Promise.all([agentTests(), undoTests(), copyTests()]); await sleep(600); })() // potret yang tidak ditunggu selesai dulu
     .then(() => { print(`${n} pemeriksaan kerangka lolos`); code = 0; }, e => printerr(`${e}\n${e.stack}`)).finally(() => { GLib.spawn_command_line_sync(`rm -rf -- ${dir}`); loop.quit(); });
 loop.run();
 exit(code);
