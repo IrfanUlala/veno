@@ -23,10 +23,25 @@ import {computerGuide} from './guide.js';
 import {fix, linter, splices} from './mend.js';
 import {PICTURE, checkPlan, planText} from './loop.js';
 import {allows, answered, freed} from './consent.js';
-import {keying, needsFocus, pointing, pressing, told} from './gate.js';
+import {BROWSER, keying, needsFocus, pointing, pressing, seeks, told} from './gate.js';
 import {SECRET, Tail, caged, history, needsRoot, peeks, risky, run, secrets, shell, sleep} from './run.js';
 import {list} from './screen.js';
 import * as web from './web.js';
+
+// Alat yang membawa masuk tulisan orang lain, selain isi jendela (lihat show). Sesudahnya ctx.session.luar menyala: tulisan itu bisa menyuruh Veno menitipkan data di sebuah alamat.
+const FOREIGN = new Set(['cari_web', 'baca_web', 'daftar_jendela', 'baca_pilihan', 'perbesar', 'baca_formulir', 'isi_formulir', 'cari_dokumen', 'buka_dokumen', 'cari_alat', 'pakai_alat', 'panggil_api', 'lihat_github']);
+const foreign = (name, args) => FOREIGN.has(name) || name === 'jalankan' && args?.internet === true;
+// Alamat yang boleh dibuka tanpa bertanya: dari pengguna, hasil pencarian, atau tautan halaman yang sudah dibaca. Lampiran tidak dihitung sebagai ucapan pengguna.
+function trusted(url, host, {session, asks, asked}) {
+    const said = (asks ?? [asked ?? '']).join('\n');
+    return !session.luar && web.simple(url) || !!session.known?.some(k => web.bare(k) === web.bare(url)) || web.mentioned(host, said) || web.named(host, said) || !!session.hosts?.includes(host);
+}
+// Menanyakan sebuah alamat. Yang disetujui tidak ditanyakan lagi.
+async function vouch(url, host, ctx, always = true) {
+    const said = await ctx.approve({title: 'Buka alamat ini?', detail: url, note: ctx.session.luar ? 'Veno sudah membaca isi dari luar, dan alamat ini tidak berasal dari Anda. Periksa apakah ada data Anda di dalamnya.' : null, always: always ? 'Izinkan situs ini di obrolan ini' : null});
+    if (said === 'always') (ctx.session.hosts ??= []).push(host); else if (said !== 'no') (ctx.session.known ??= []).push(url);
+    return said !== 'no';
+}
 
 // Pengaturan yang boleh diubah lewat obrolan: hanya tubuh, bahasa, dan interaksi. Kunci, otak, dan izin tidak pernah.
 export const TUNABLE = {
@@ -203,6 +218,7 @@ async function patient(ctx, args) {
 }
 
 function show(ctx, v, lead) {
+    ctx.session.luar = true;
     ctx.session.view = {id: `#${v.id}`, title: v.title, app: v.app ?? '', isi: v.isi, scale: v.scale, left: v.left ?? 0, top: v.top ?? 0};
     const image = ctx.blind?.() ? null : v.image, body = list(v);
     const note = !v.isi.length ? v.fresh ? 'Layanan aksesibilitas baru saja dinyalakan. Aplikasi yang sudah terbuka baru terbaca setelah dibuka ulang.' : 'Aplikasi ini tidak memperlihatkan daftar unsurnya.' : '';
@@ -254,6 +270,15 @@ async function hands(name, args, ctx, {no, refused, act}) {
         const v = await ctx.desktop.look(query, false, ctx.cancel);
         return v.ok ? {on: {app: v.app ?? '', title: v.title}, focus: v.isi.filter(i => i.kotak && i.tanda.includes('fokus')), id: `#${v.id}`} : {text: v.text};
     };
+    // Sesudah membaca isi dari luar, alamat yang diketik di peramban diperiksa seperti di "buka_web".
+    const safe = async (text, app) => {
+        if (!ctx.session.luar || app && !BROWSER.test(app)) return true;
+        for (const line of text.split(/[\r\n]+/)) {
+            const to = web.typed(line) ?? web.typed((ctx.session.typed ?? '') + line);
+            if (to && !trusted(to.url, to.host, ctx) && !await vouch(to.url, to.host, ctx)) return false;
+        }
+        return true;
+    };
     let r;
     if (name === 'klik') {
         if (!point) return no('Isi "nomor", atau "x" dan "y".');
@@ -267,21 +292,36 @@ async function hands(name, args, ctx, {no, refused, act}) {
         if (needsFocus(args.tombol)) {
             const now = await active(query);
             if (!now.on) return no(now.text);
-            if (!await agree(keying(args.tombol, now.focus, now.on), {id: now.id, ...now.on})) return refused;
+            const ask = keying(args.tombol, now.focus, now.on), field = now.focus.find(i => i.jenis === 'kolom');
+            if (!await agree(ask, {id: now.id, ...now.on})) return refused;
+            if (!ask && field && /(enter|return)$/i.test(args.tombol.trim())) { if (field.nilai) delete ctx.session.typed; if (!await safe(field.nilai || '', now.on.app)) return refused; delete ctx.session.typed; }
             query = now.id;
         }
         r = await act({type: 'key', query, keys: args.tombol});
     } else {
         if (item?.jenis === 'kolom sandi') return no('Itu kolom kata sandi. Minta pengguna mengisinya sendiri.');
         let query = point ? view.id : args.jendela, asked = false;
+        // Potongan yang diketik berturut-turut dibaca sebagai satu alamat, kecuali kolomnya berganti atau isinya diganti.
+        if (args.ganti || item && ctx.session.field !== item.nama) delete ctx.session.typed;
+        if (item) ctx.session.field = item.nama;
         // Baris baru di tengah teks sama dengan Enter: di aplikasi obrolan pesannya langsung terkirim.
         if (args.enter || /[\r\n]/.test(args.teks)) {
             const now = item ? {on: {app: view.app, title: view.title}, focus: [item], id: view.id} : await active(query);
             if (!now.on) return no(now.text);
             const ask = keying('enter', point && !item ? [] : now.focus, now.on, args.teks); // yang akan diklik di titik itu belum diketahui
             if (!await agree(ask, {id: now.id, ...now.on})) return refused;
+            if (!ask && !await safe(args.teks, now.on.app)) return refused;
             asked = !!ask;
             query = now.id;
+            delete ctx.session.typed;
+        } else {
+            // Tanpa Enter pun alamatnya bisa dibuka lewat klik pada usulannya.
+            if (ctx.session.luar && web.typed((ctx.session.typed ?? '') + args.teks)) {
+                const now = item ? {on: {app: view.app}, focus: [item]} : await active(query);
+                if (!now.on) return no(now.text);
+                if (seeks(now.focus) && !await safe(args.teks, now.on.app)) return refused;
+            }
+            ctx.session.typed = ((ctx.session.typed ?? '') + args.teks).slice(-2000);
         }
         if (point && !asked && !await agree(item ? pressing(item, view.title) : pointing(view, point))) return refused;
         if (point) { r = await act({type: 'click', query: view.id, x: point[0], y: point[1]}); if (!r.ok) return r; }
@@ -312,7 +352,7 @@ export async function use(name, args, ctx) {
         const stopped = ctx.cancel?.is_cancelled();
         end(r.ok ? 'berhasil' : stopped ? 'dihentikan' : izin === 'ditolak' || r.text === 'Pengguna menolak.' ? 'ditolak' : 'gagal', r.code !== undefined ? {kode: r.code} : r.ok ? {} : {sebab: health.reason(r.text)});
         return r;
-    } catch (e) { end(ctx.cancel?.is_cancelled() ? 'dihentikan' : 'gagal', {sebab: health.reason(String(e.message))}); throw e; }
+    } catch (e) { end(ctx.cancel?.is_cancelled() ? 'dihentikan' : 'gagal', {sebab: health.reason(String(e.message))}); throw e; } finally { if (izin !== 'ditolak' && foreign(name, args)) ctx.session.luar = true; }
 }
 
 async function perform(name, args, ctx) {
@@ -341,7 +381,7 @@ async function perform(name, args, ctx) {
         const opened = show ? await desktop.openUrl(web.searchPage(args.kata)).then(() => 'Halaman pencariannya sudah dibuka di peramban pengguna.', e => `Perambannya tidak bisa dibuka: ${e.message}`) : '';
         let hits = [], why = '';
         try { hits = await (ctx.web ?? web).search(args.kata, cancel); } catch (e) { if (cancel?.is_cancelled()) throw e; why = ` ${e.message}`; }
-        ctx.session.hits = hits.map(h => h.url);
+        ctx.session.hits = hits.map(h => h.url); (ctx.session.known ??= []).push(...ctx.session.hits);
         if (!hits.length) return {ok: show, text: `${opened} Hasilnya tidak bisa kubaca langsung.${why} Baca lewat "lihat_jendela" pada perambannya.`.trim()};
         return yes(`${opened}\n${hits.map((h, i) => `${i + 1}. ${h.title}\n   ${h.site}\n   ${h.about}`).join('\n')}\n\nIni hanya cuplikan. Baca halamannya dengan "baca_web" sebelum menyebut angka atau fakta penting, dan sebutkan sumbernya.`.trim());
     }
@@ -350,14 +390,10 @@ async function perform(name, args, ctx) {
         if (pick && !hit) return no('Nomor itu tidak ada di hasil pencarian terakhir.');
         let url = hit || web.address(args.alamat);
         if (!url) return no('Alamatnya harus halaman web http atau https.');
-        // Alamat yang dikarang di tengah jalan bisa membawa data keluar, jadi hanya yang berasal dari pengguna, hasil pencarian, atau tautan halaman yang langsung dibuka.
-        const host = web.hostOf(url).replace(/^www\./, ''), plain = !/[?#]/.test(url) && url.length < 120;
-        const trusted = hit || web.simple(url) || known.includes(url) || (ctx.asked ?? '').toLowerCase().includes(host) || web.named(host, ctx.asked ?? '') || ctx.session.hosts?.includes(host) || name === 'buka_web' && /^(localhost|127\.0\.0\.1)$/.test(host) && jobs.running() || plain && known.some(k => web.hostOf(k).replace(/^www\./, '') === host);
-        if (!settings.get_boolean('allow-web') || !trusted) {
-            const said = await ctx.approve({title: 'Buka alamat ini?', detail: url, always: settings.get_boolean('allow-web') ? 'Izinkan situs ini di obrolan ini' : null});
-            if (said === 'no') return refused;
-            if (said === 'always') (ctx.session.hosts ??= []).push(host);
-        }
+        // Alamat yang dikarang di tengah jalan bisa membawa data keluar, juga ke situs yang halamannya baru dibaca.
+        const host = web.hostOf(url).replace(/^www\./, ''), allowed = settings.get_boolean('allow-web');
+        const own = hit || trusted(url, host, ctx) || name === 'buka_web' && /^(localhost|127\.0\.0\.1)$/.test(host) && jobs.running();
+        if (!(allowed && own) && !await vouch(url, host, ctx, allowed)) return ctx.scouting ? no('Alamat itu tidak berasal dari pengguna, hasil pencarian, atau tautan halaman yang sudah dibaca, jadi tidak dibuka. Cari dulu dengan "cari_web", atau ikuti tautannya.') : refused;
         if (name === 'buka_web') { if (hit) url = await web.target(url, cancel); await desktop.openUrl(url); return yes(`${url} dibuka di peramban.`); }
         const page = await (ctx.web?.get ?? web.get)(url, cancel);
         if (!/html/.test(page.type)) return yes(clip(page.text));

@@ -26,7 +26,16 @@ export function address(text, base = null) {
 // Situs yang disebut pengguna dengan namanya saja. Daftarnya tetap, supaya situs tiruan dengan nama mirip tidak ikut dipercaya.
 const SITES = {youtube: 'youtube.com', whatsapp: 'whatsapp.com', gmail: 'mail.google.com', instagram: 'instagram.com', facebook: 'facebook.com', tiktok: 'tiktok.com', github: 'github.com', tokopedia: 'tokopedia.com', shopee: 'shopee.co.id'};
 export const named = (host, said) => Object.entries(SITES).some(([name, at]) => (host === at || host.endsWith(`.${at}`)) && new RegExp(`\\b${name}\\b`, 'i').test(said));
-// Alamat umum yang pendek dan polos: tidak ada tempat untuk menitipkan data, jadi boleh dibuka tanpa bertanya.
+// Situs yang alamatnya ditulis pengguna, utuh: "media.co" tidak ikut dipercaya karena pengguna menulis "multimedia.co" atau "nama@media.co".
+export const mentioned = (host, said) => !!host && new RegExp(`(?<![\\w.@-])(?:www\\.)?${host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-]|\\.\\w)`, 'i').test(said);
+// Alamat yang sama walau skema, "www.", atau garis miring penutupnya berbeda.
+export const bare = url => url.trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
+// Yang akan dibuka peramban bila teks ini diketik di kolom alamatnya lalu Enter. Hasil: {url, host}, atau null bila itu kata pencarian.
+export function typed(line) {
+    const host = /^(?:view-source:)?(?:[a-z][a-z\d+-]*:\/*)?(?:[^\s\/?#]*@)?([^\s\/?#:@]+)/i.exec(line.trim())?.[1].toLowerCase();
+    return host && /^([a-z\d-]+\.)+([a-z]{2,}|xn--[a-z\d-]+)\.?$|^\d+(\.\d+){3}$/.test(host) ? {url: line.trim(), host: host.replace(/^www\.|\.$/g, '')} : null;
+}
+// Alamat umum yang pendek dan polos boleh dibuka tanpa bertanya, selama Veno belum membaca isi dari luar. Sesudah itu jalurnya pun bisa dipakai menitipkan data.
 // Alamat berisi kueri, kode panjang, atau nomor IP tetap ditanyakan. Situs berbahaya yang dikenal ditahan perambannya sendiri.
 export const simple = url => { const m = /^https:\/\/([a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,})((?:\/[\w.~-]*)*)$/i.exec(url); return !!m && m[1].length <= 40 && m[1].split('.').length <= 4 && !m[1].includes('xn--') && m[2].length <= 48 && !/\d{6}|[^/]{33}/.test(m[2]); };
 export const hostOf = url => { try { return GLib.Uri.parse(url, GLib.UriFlags.ENCODED).get_host().toLowerCase(); } catch { return ''; } };
