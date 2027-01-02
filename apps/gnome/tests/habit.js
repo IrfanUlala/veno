@@ -57,9 +57,11 @@ async function main() {
     await call('simpan_skill', {...good, nama: '../../jahat'}); ok(there(`${own}/jahat/SKILL.md`), 'namanya tidak bisa keluar folder');
 
     // Jadwal lewat obrolan
-    r = await call('jadwalkan', {isi: 'Ringkas berita', jam: '06:00', ulang: 'harian'}); ok(r.ok && r.text.includes('selama Veno terbuka') && (await call('lihat_jadwal', {})).text.startsWith('1. Setiap hari'), 'dijadwalkan');
-    r = await call('hapus_jadwal', {nomor: '1'}); ok(r.ok && !plan.items.length, 'dihapus'); r.undo(); eq(plan.items.length, 1, 'dikembalikan'); ok(!(await call('hapus_jadwal', {nomor: '9'})).ok, 'nomor keliru');
-    const loud = toolsFor({...ctx, quiet: true}).map(t => t.name); ok(!['klik', 'ketik', 'buka_web', 'jadwalkan', 'simpan_skill'].some(t => loud.includes(t)) && loud.includes('cari_web') && loud.includes('cari_riwayat') === false, 'tanpa ditonton: tidak menyentuh layar dan tidak membuat jadwal baru');
+    r = await call('jadwal', {aksi: 'buat', isi: 'Ringkas berita', jam: '06:00', ulang: 'harian'}); ok(r.ok && r.text.includes('selama Veno terbuka') && (await call('jadwal', {aksi: 'lihat'})).text.startsWith('1. Setiap hari'), 'dijadwalkan');
+    r = await call('jadwal', {aksi: 'hapus', nomor: '1'}); ok(r.ok && !plan.items.length, 'dihapus'); r.undo(); eq(plan.items.length, 1, 'dikembalikan'); ok(!(await call('jadwal', {aksi: 'hapus', nomor: '9'})).ok, 'nomor keliru');
+    const before = asked.length; for (const [args, why] of [[{aksi: 'buat', isi: 'Tanpa jam', ulang: 'harian'}, 'jam'], [{aksi: 'hapus'}, 'nomor'], [{aksi: 'ubah'}, 'aksi'], [{}, 'aksi']]) { r = await call('jadwal', args); ok(!r.ok && r.text.includes(why), `isian kurang: ${r.text}`); } eq([asked.length, plan.items.length], [before, 1], 'yang kurang lengkap tidak ditanyakan dan tidak mengubah apa pun');
+    ctx.said = 'no'; ok(!(await call('jadwal', {aksi: 'buat', isi: 'Ditolak', jam: '06:00', ulang: 'harian'})).ok && plan.items.length === 1, 'jadwal yang ditolak pengguna tidak dibuat'); ctx.said = 'yes';
+    const loud = toolsFor({...ctx, quiet: true}).map(t => t.name); ok(!['klik', 'ketik', 'buka_web', 'jadwal', 'simpan_skill'].some(t => loud.includes(t)) && loud.includes('cari_web') && loud.includes('cari_riwayat') === false, 'tanpa ditonton: tidak menyentuh layar dan tidak membuat jadwal baru');
 
     // Berjalan di latar
     settings.set_string('brain', 'a');
