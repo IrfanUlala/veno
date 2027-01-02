@@ -12,6 +12,8 @@ const PULL = new Set(['lontar', 'tangkap', 'ronta', 'seize', 'carry', 'tahan']);
 const LOOSE = new Set(['under', 'carry', 'usil', 'cover', 'ronta']); // yang dilepas bila pangkalnya membelakangi sasaran
 const FINGERS = 5, ORDER = [2, 0, 3, 1, 4]; // jari yang mengetuk bergantian, tidak berurutan seperti roda
 const PRESS = .055, LIFT = .17; // detik turun dan naiknya satu jari
+// Lama tentakel sampai di tempat kerjanya, dalam detik sungguhan. Desktop menunggu sentuhannya paling lama setengah detik (WAIT di extension.js), jadi yang jauh harus lebih laju.
+export const dash = d => Math.min(.3, .14 + d / 3000);
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10);
 
 // Seberapa turun sebuah jari, 0 sampai 1, menurut lama sejak ketukannya.
@@ -68,7 +70,7 @@ export function outward(spine, [i, , , along, across]) { const [tx, ty] = facing
 
 export class Reach {
     constructor(rand = Math.random) {
-        Object.assign(this, {rand, t: 0, arms: [], line: null, lastKey: -9, rate: 0, lastTap: -9, finger: 0, tease: 1.6 + 1.2 * rand(), pranks: 0, trick: null});
+        Object.assign(this, {rand, t: 0, arms: [], line: null, lastKey: -9, rate: 0, lastTap: -9, finger: 0, pace: 1, tease: 1.6 + 1.2 * rand(), pranks: 0, trick: null});
     }
 
     // Ada ujung yang sedang bergerak walau semua tentakelnya menempel.
@@ -97,13 +99,14 @@ export class Reach {
     // Digulung masuk ke badan dari sejauh mana pun ia sedang terjulur.
     _recall(q) { q.hold = 0; q.on = null; q.fast = Math.max(q.fast ?? 1, 2.6); if (q.phase === 'go') { q.phase = 'back'; q.full = (q.chain?.long ?? 1) / Math.max(.02, q.f); } }
 
-    strike(x, y, on = null) { this.shoot({at: () => [x, y], hold: .3, on, tag: 'strike', splay: 17}); }
+    // work: Veno sedang mengerjakan sesuatu di sana, jadi aksinya menunggu sentuhan ini.
+    strike(x, y, on = null, work = false, hold = .3, until = null) { this.shoot({at: () => [x, y], hold, on, until, tag: 'strike', splay: 17, more: {work}}); }
 
     // Memegang kursor dan membawanya. at adalah letak kursor; genggaman yang masih menempel dipakai lagi.
     get carrying() { return this.arms.some(q => q.tag === 'carry' && !q.rest && q.phase !== 'back'); }
-    carry(at, on = null) {
+    carry(at, on = null, work = false) {
         const q = this.arms.find(a => a.tag === 'carry' && a.phase !== 'back');
-        if (!q) { this.shoot({at, hold: Infinity, fat: .8, on, tag: 'carry', splay: 11, root: 1}); return; }
+        if (!q) { this.shoot({at, hold: Infinity, fat: .8, on, tag: 'carry', splay: 11, root: 1, more: {work}}); return; }
         Object.assign(q, {at, hold: Infinity, rest: null});
         if (q.phase === 'hold') on?.(); else q.on = on;
     }
@@ -111,10 +114,10 @@ export class Reach {
     drop(after = 4) { for (const q of this.arms) if (q.tag === 'carry') { q.rest = [...q.at()]; q.hold = after; } }
 
     // Mencengkeram tepi sebuah kotak dari dua sisi; `on` dipanggil saat keduanya menempel.
-    seize(rect, on, hold = .8) {
+    seize(rect, on, hold = .8, work = false) {
         let left = 2;
-        [.18, .82].forEach((u, i) => this.shoot({at: () => [rect.x + rect.width * u, rect.y + 4], hold, fat: .85, delay: i * .09, bend: i ? 1 : -1,
-            tag: 'seize', splay: 22, on: () => { if (--left === 0) on?.(); }}));
+        [.18, .82].forEach((u, i) => this.shoot({at: () => [rect.x + rect.width * u, rect.y + 4], hold, fat: .85, delay: i * (work ? .03 * this.pace : .09), bend: i ? 1 : -1,
+            tag: 'seize', splay: 22, more: {work}, on: () => { if (--left === 0) on?.(); }}));
     }
 
     // line: {x, y, w, h} kotak tulisan yang sudah diketik; kursor teks ada di ujung kanannya.
@@ -135,6 +138,16 @@ export class Reach {
             this.shoot({at: () => [this.line.x + this.line.w + (side ? 1 : 12), side < 0 ? this.line.y - 17 : this.line.y + this.line.h + (side ? 21 : 7)], hold: Infinity, fat: .6, tag: 'under', root: 3, more: {side, tips: Array(FINGERS).fill(9), waves: [], bob: 0, push: 0}});
         this.tap();
         if (from && side && close && this.tease <= 0 && line.w > 40) { this.tease = 3.5 + 3 * this.rand(); this.prank(side); }
+    }
+
+    // Veno akan mengetik di baris ini: tentakel pengetiknya menjulur dulu, dan `on` dipanggil saat ia menyentuh. Yang sudah menempel di dekat sana dipakai lagi.
+    ready(line, on) {
+        const old = this.arms.find(q => q.tag === 'under' && q.phase !== 'back'), near = old && !old.side && old.aim && Math.hypot(old.aim[0] - line.x - line.w - 12, old.aim[1] - line.y - line.h - 7) < 60;
+        if (old && !near) { this._recall(old); if (old.phase === 'hold') Object.assign(old, {phase: 'back', k: 1, left: [...old.aim]}); }
+        this.typed(line);
+        const q = this.arms.find(a => a.tag === 'under' && a.phase !== 'back');
+        q.work = true;
+        if (q.phase === 'hold') on(); else q.on = () => { this.lastKey = this.t; on(); };
     }
 
     // Sisi baris tempat badannya berada: 1 di bawah, -1 di atas, 0 bila badannya sedang menimpa tulisannya.
@@ -269,7 +282,7 @@ export class Reach {
             }
         }
         if (q.phase === 'go') { // mengumpul pelan, melesat, lalu mengerem sebelum menyentuh
-            q.k = Math.min(1, q.k + dt * (q.fast ?? 1) / (.36 + d / 1150)); q.f = smooth(q.k);
+            q.k = Math.min(1, q.k + dt * (q.fast ?? 1) / (q.work ? dash(d) * this.pace : .36 + d / 1150)); q.f = smooth(q.k);
             if (q.k >= 1) { q.jolt = q.lost ? .35 : 1; q.phase = 'hold'; q.on?.(); q.on = null; }
         } else if (q.phase === 'hold') {
             q.held += dt; q.hold -= dt;

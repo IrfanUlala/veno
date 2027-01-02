@@ -2,16 +2,17 @@
 // Giliran baru berpindah bila ada yang menunggu. Selama tidak ada, pemakai terakhir bisa meneruskannya tanpa melihat ulang jendelanya.
 export const AWAY = 2;          // langkah lain berturut-turut: bagian layarnya dianggap selesai
 export const LONG = 10000;      // satu langkah lain yang berjalan selama ini (ms), misalnya tes yang lama
+export const KEEP = 1800000;    // paling lama layar ditahan selama satu unggahan (ms)
 export const PATIENCE = 60000;  // pertanyaan izin yang belum dijawab selama ini (ms)
 
 export class Line {
-    constructor(nap, now = Date.now) { Object.assign(this, {nap, now, holder: null, waiting: [], turn: 0}); }
+    constructor(nap, now = Date.now) { Object.assign(this, {nap, now, holder: null, waiting: [], turn: 0, kept: new Map()}); }
 
     // Boleh berpindah. Model yang sedang berpikir di antara dua langkah layar tetap memegangnya, selambat apa pun modelnya.
     get free() {
         const h = this.holder, past = (from, ms) => from > 0 && this.now() - from > ms;
         if (!h) return true;
-        return h.using ? past(h.asked, PATIENCE) : h.off >= AWAY || past(h.since, LONG);
+        return h.using ? past(h.asked, PATIENCE) : this.kept.has(h.id) && !past(this.kept.get(h.id), KEEP) ? false : h.off >= AWAY || past(h.since, LONG);
     }
     // Percakapan yang benar-benar sedang memakai layar, atau null.
     get user() { return this.free ? null : this.holder.id; }
@@ -58,5 +59,7 @@ export class Line {
         this._give(id, '', {off: AWAY});
         return true;
     }
-    leave(id) { if (this.holder?.id === id) this.holder = null; }
+    // Selama satu unggahan berjalan layarnya tidak berpindah di sela langkah, supaya percakapan lain tidak mengganti kanal di tengahnya. Pertanyaan izin yang lama dibiarkan tetap melepasnya.
+    keep(id, on = true) { if (on) this.kept.set(id, this.now()); else this.kept.delete(id); }
+    leave(id) { this.kept.delete(id); if (this.holder?.id === id) this.holder = null; }
 }

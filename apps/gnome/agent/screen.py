@@ -1,9 +1,10 @@
 """Membaca isi jendela lewat layanan aksesibilitas (AT-SPI). Hanya membaca; mengklik dan mengetik dilakukan desktop.
 
 Masukan (stdin): {"pid": int, "judul": str}. Keluaran: {"ada": bool, "isi": [...], "sisa": bool, "dok": bool, "web": int, "muat": bool}
-dok: ada halaman web di jendela ini; web: banyaknya isi halaman yang terbaca; muat: halamannya masih dimuat; bawah: nama isian halaman web yang ada tetapi belum tergulir ke layar.
+dok: ada halaman web di jendela ini; web: banyaknya isi halaman yang terbaca; muat: halamannya masih dimuat; bawah: nama isian halaman web yang ada tetapi belum tergulir ke layar; kanal: ID kanal dari alamat YouTube Studio yang sedang terbuka. Alamat lain tidak dilaporkan.
 """
 import json
+import re
 import sys
 import time
 
@@ -44,6 +45,18 @@ def deep_name(a, depth=3):
     return ""
 
 
+def channel_of(doc):
+    """ID kanal di alamat YouTube Studio, atau kosong. Firefox dan Chrome memakai nama atribut yang berbeda."""
+    for key in ("DocURL", "URI"):
+        try:
+            m = re.match(r"https://studio\.youtube\.com/channel/(UC[\w-]{22})(?![\w-])", Atspi.Document.get_document_attribute_value(doc, key) or "")
+        except gi.repository.GLib.Error:
+            continue
+        if m:
+            return m[1]
+    return ""
+
+
 def is_window(a):
     return a.get_role() in (R.FRAME, R.DIALOG, R.WINDOW, R.ALERT, R.FILE_CHOOSER)
 
@@ -79,7 +92,7 @@ def main():
     except gi.repository.GLib.Error:
         left = top = 0
     out, seen, more = [], 0, False
-    page = {"dok": False, "web": 0, "muat": False, "bawah": []}
+    page = {"dok": False, "web": 0, "muat": False, "bawah": [], "kanal": ""}
     stack = [(win, False, False)]
     while stack:
         a, inside, web = stack.pop()
@@ -94,6 +107,7 @@ def main():
                 continue
             if role == R.DOCUMENT_WEB and shown:
                 page["dok"] = True
+                page["kanal"] = page["kanal"] or channel_of(a)
                 page["muat"] = page["muat"] or states.contains(S.BUSY)
             web = web or role == R.DOCUMENT_WEB
             many = len(out)

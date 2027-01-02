@@ -11,6 +11,7 @@ import {Touch, gaps} from './touch.js';
 const TAU = Math.PI * 2;
 const STEP = .02;
 const CLEAR = 78;        // sejauh ini badannya menjauh dari tulisan yang sedang diketik, dalam piksel
+const ASIDE = 130;       // jarak badannya dari titik yang sedang dikerjakan
 const SETTLE = 3;        // detik di satu jendela sebelum Veno menganggap Anda menetap di sana
 const GRAVITY = 900;
 const STRENGTH = 710;    // percepatan yang sanggup diberikan satu cengkeraman
@@ -42,7 +43,7 @@ export class Symbiote {
             rect: null, s: 0, dir: 1, dwell: 0, fear: 0, flinch: 0, rage: 0, pause: 0, walk: 2, pulse: 0, lastPointer: null,
             mode: 'roam', left: 7, nest: null, corner: null, full: 0, ruin: null, ghost: null, news: null, work: 0, mood: new Mood(rand), pace: 0, phase: 0, bend: 0, heading: 0, hold: 1, trail: null, mid: null, quick: false,
             act: null, lastAct: null, next: 1.5, trips: 2, cast: [], carried: [0, 0],
-            focus: null, since: -9, seat: null, typing: -9, caret: null, wrote: 0, dodge: null, began: -9, under: 1, curious: false, tugs: [], called: null, weave: 0, waver: 0, world: null, watching: false, plan: null,
+            focus: null, since: -9, seat: null, typing: -9, caret: null, wrote: 0, dodge: null, began: -9, under: 1, curious: false, tugs: [], called: null, weave: 0, waver: 0, world: null, watching: false, plan: null, post: null,
             gait: new Gait(rand), bond: new Bond(rand), touch: new Touch(rand), gaze: [0, 0], tug: 0, lean: 0, tilt: 0, beat: 1, thrown: 0, fight: 0, clings: [], slit: null, afloat: 0, fling: null, impact: null});
         this.spine = Array.from({length: 6}, (_, i) => ({
             x: x - Math.cos(this.face) * GAP * (i - 2), y: y - Math.sin(this.face) * GAP * (i - 2), vx: 0, vy: 0}));
@@ -92,6 +93,15 @@ export class Symbiote {
         const {nest} = this;
         if (this.mode === 'roam') this.left = Math.max(this.left, 4);
         else if ((this.mode === 'nest' || this.mode === 'home') && !this.quiet && this.ghost === null && nest?.grow >= 1 && !nest.eaten && !nest.torn) { this.mode = 'roam'; this.left = 4; this.next = .4; this.rect = null; }
+    }
+    // Tempat Veno bekerja di layar. Badannya mendekat ke sana selagi modelnya berpikir, di samping titiknya dan tidak di atasnya, supaya aksi berikutnya tidak menunggu tentakel dari jauh.
+    near(x, y, b, secs = 20) {
+        const c = this.spine[2], dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy) || 1, far = d < ASIDE || d > 2 * ASIDE;
+        let at = far ? [x + dx / d * ASIDE, y + dy / d * ASIDE] : [c.x, c.y];
+        const fit = ([p, q]) => [clamp(p, b.x + 60, b.x + b.width - 60), clamp(q, b.y + 60, b.y + b.height - 60)];
+        at = fit(at);
+        if (Math.hypot(at[0] - x, at[1] - y) < ASIDE * .7) at = fit([x + (x > b.x + b.width / 2 ? -ASIDE : ASIDE), at[1]]); // terjepit di tepi layar: pindah ke sisi yang lapang
+        this.post = {at, until: this.t + secs}; this.sleeping = false; this.attend();
     }
     // Menelan sarangnya sendiri; massanya dibawa untuk menganyam sarang baru di pojok lain.
     eat() { if (this.nest && this.nest.grow >= 1) { this.mode = 'eat'; this.sleeping = false; } }
@@ -324,7 +334,7 @@ export class Symbiote {
         // Selama di luar ia sesekali mendatangi jendela yang sedang dipakai; waktu pulangnya menunggu ia selesai.
         const able = this.mode === 'roam' && !this.dodge && idle && !this.sleeping && this.flinch <= 0 && this.rage <= 0;
         if (this.act && (!able || this.act.over)) this._leave(!able ? 4 : this.plan ? .2 + .5 * rand() : 1.5 + 2.5 * rand());
-        else if (able && !this.act && (this.next -= dt) <= 0 && (this.settled || this.plan)) {
+        else if (able && !this.act && !this.post && (this.next -= dt) <= 0 && (this.settled || this.plan)) {
             const own = this.plan?.(world); // kegiatan yang ditentukan dari luar, misalnya bermain di jendela Veno
             if (own) { this.act = own; return this._feel(dt); }
             const {id} = focused(world), wall = !this.quiet && id !== 'screen' && this.called === id && rand() < .28; // batas layar baru dituju setelah jendela yang dipakai didatangi
@@ -420,6 +430,12 @@ export class Symbiote {
                 const [x, y, line] = this.dodge, tight = this.under ? Math.max(0, 1.7 * CLEAR - (core.y - line) * this.under) : 0; // terlalu dekat ke barisnya: menjauh dulu, baru menyamping
                 if (!tight && Math.hypot(x - core.x, y - core.y) < 150) drift = this.dodge; // sudah dekat: bergeser halus bersama tulisannya, tidak berputar-putar
                 else { goal = [x, clamp(y + tight * this.under, world.bounds.y + 24, world.bounds.y + world.bounds.height - 24)]; top = 190; }
+            }
+            else if (this.post && !this.food) { // bekerja di layar: makin jauh makin laju
+                if (this.act) this._leave(2);
+                const {at} = this.post, d = Math.hypot(at[0] - core.x, at[1] - core.y);
+                this.pause = 0;
+                if (d > 45) { goal = at; top = clamp(d * 1.6, 130, 560); this.quick = d > 160; }
             }
             else if (this.act) { const q = this.act.step(dt, this); this.pause = 0; if (this.act.swing) return this._hang(dt); if (q) { goal = q; top = q[2]; } }
             else {

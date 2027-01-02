@@ -40,7 +40,7 @@ export class Gait {
     // Hasil: [x, y, laju] sasaran yang sebenarnya dituju saat ini.
     step(dt, v, goal, top) {
         const {rand} = this, now = v.mood.now, lead = v.trail?.[0] ?? v.spine[0], d = Math.hypot(goal[0] - lead.x, goal[1] - lead.y);
-        const hurry = v.fear > 0, keen = !!v.food || v.bond.play > 0;
+        const hurry = v.fear > 0, keen = !!v.food || !!v.post || v.bond.play > 0;
         const calm = v.quiet && !(v.curious && v.dodge) || hurry || v.mode === 'weave' || v.mode === 'eat' || !!v.touch.slot || v.mood.name === 'meregang' || !!v.act?.attached;
         this.left -= dt; this.boost = Math.max(0, this.boost - dt);
         if (this.phase === 'diam') {

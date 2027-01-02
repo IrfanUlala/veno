@@ -122,10 +122,11 @@ export class Bridge {
             else if (c.type === 'sleep' || c.type === 'wake') ext.dispatch({type: c.type}, done);
             else if (c.type === 'nest') { ext._do('nest'); done(true, 'Veno menuju sarangnya.'); }
             else if (c.type === 'feel' && MOODS.includes(c.name)) { ext._do('feel', c.name, 6); done(true, 'Suasana hati berubah.'); }
-            else if ((c.type === 'open' || c.type === 'focus') && q) ext.dispatch({type: c.type, query: q, fresh: c.fresh === true}, done);
+            else if ((c.type === 'open' || c.type === 'focus') && q) ext.dispatch({type: c.type, query: q, also: Array.isArray(c.also) ? c.also.filter(n => typeof n === 'string' && n.trim()).slice(0, 8).map(n => n.trim().toLowerCase()) : [], fresh: c.fresh === true}, done);
             else if (c.type === 'url' && typeof c.url === 'string' && c.url.length < 4000 && /^https?:\/\/\S+$/i.test(c.url)) ext.dispatch({type: 'url', url: c.url}, done);
             else if (c.type === 'close' && q) ext.dispatch({type: 'close', query: q}, done);
             else if (c.type === 'workspace' && (Number.isInteger(c.index) || ['next', 'prev'].includes(c.dir))) ext.dispatch({type: 'workspace', index: Number.isInteger(c.index) ? c.index : undefined, dir: c.dir}, done);
+            else if (c.type === 'lean' && q && Number.isFinite(c.x) && Number.isFinite(c.y)) done(this._lean(c, q), '');
             else if (c.type === 'control') this._allowed(done, () => done(true, 'Boleh.'));
             else if (['look', 'click', 'key', 'scroll', 'type'].includes(c.type) && q) this._use(c, q, done);
             else done(false, 'Aksi itu tidak ada dalam daftar.');
@@ -140,6 +141,16 @@ export class Bridge {
         this._ask({title: 'Izinkan Veno memakai komputer?', yes: 'Izinkan', text: 'Veno akan melihat isi jendela, mengklik, dan mengetik. Selama ia memegang kursornya, mouse dan trackpad Anda dikunci; papan ketik tidak. Isi jendela yang ia lihat dikirim ke otak yang aktif. Izinnya habis setelah 30 menit tidak dipakai. Super+Alt+Esc menghentikannya kapan saja. "Selalu izinkan" bisa diubah lagi di halaman Izin.',
             always: () => this.ext._prefs.set_string('control', 'bebas')},
             () => { this.until = GLib.get_monotonic_time() / 1e6 + IDLE; run(); }, done);
+    }
+
+    // Hanya gerak tubuh: mendekat ke tombol yang mungkin ditekan berikutnya. Tidak meminta dan tidak memperpanjang izin.
+    _lean({x, y}, q) {
+        const {ext} = this, mode = ext._prefs.get_string('control'), win = mode === 'mati' || mode !== 'bebas' && GLib.get_monotonic_time() / 1e6 >= this.until ? null : ext._findWindow(q);
+        if (!win || ext._names(win).join(' ').includes('veno')) return false;
+        const r = win.get_frame_rect();
+        if (x < 0 || y < 0 || x >= r.width || y >= r.height) return false;
+        ext.near(win, r.x + x, r.y + y);
+        return true;
     }
 
     _ask({title, text = '', code = '', yes: label, always = null}, run, done) {
@@ -160,8 +171,10 @@ export class Bridge {
     }
 
     // Jendela sasaran. Jendela Veno sendiri ditolak, supaya ia tidak bisa menyetujui permintaannya sendiri.
-    _use(c, q, done) {
+    _use(c, q, end) {
         const win = this.ext._findWindow(q);
+        // Sesudah tiap aksi badannya menunggu di dekat tempat kerjanya, selagi modelnya berpikir.
+        const done = (ok, text) => { if (ok) { const l = this._caretIn(win), f = win?.get_frame_rect(); if (['click', 'scroll'].includes(c.type) && Number.isFinite(c.x) && Number.isFinite(c.y)) this.ext.near(win, f.x + c.x, f.y + c.y); else if (c.type === 'type' && l) this.ext.near(win, l.x + l.w, l.y); else this.ext.near(win); } end(ok, text); };
         if (!win) return done(false, 'Jendela itu tidak ada. Lihat lagi daftar jendelanya.');
         const names = this.ext._names(win).join(' ');
         if (names.includes('veno')) return done(false, 'Itu jendela Veno sendiri.');
@@ -183,7 +196,8 @@ export class Bridge {
     }
 
     // Menunggu jendelanya benar-benar di depan, lalu memanggil act berulang sampai hasilnya true. Fokus berpindah = berhenti.
-    _hands(win, done, act, said) {
+    // ahead: dipanggil begitu jendelanya di depan, sebelum jeda tenangnya habis.
+    _hands(win, done, act, said, ahead = null) {
         if (this.typing) return done(false, 'Masih ada aksi lain yang berjalan.');
         let begun = false, waited = 0, calm = 0, pulled = true;
         void this._keys; void this._pointer; // dibuat sebelum jeda tenang: tombol pertama dari perangkat yang baru lahir hilang
@@ -198,6 +212,7 @@ export class Bridge {
                 this.typing = 0; this._endTyping(begun ? `Berhenti di tengah: fokus berpindah${Main.modalCount ? ' ke dialog desktop' : ` ke "${global.display.focus_window?.get_title() ?? 'desktop'}"`}.` : 'Jendelanya tidak mau menerima fokus.');
                 return GLib.SOURCE_REMOVE;
             }
+            if (!calm) ahead?.();
             if (calm++ < 18) return GLib.SOURCE_CONTINUE; // jendelanya butuh sesaat setelah dialog tertutup; tanpa ini huruf pertama hilang
             begun = true;
             let r;
@@ -210,6 +225,24 @@ export class Bridge {
         });
         // Berpindah jendela selalu lewat tentakelnya: ditarik ke depan dulu, baru dipakai.
         if (!front()) { pulled = false; this.ext.pull(win, () => { if (this.typing === mine) pulled = true; }); }
+    }
+
+    // Letak kursor teks di jendela ini, atau null bila tidak diketahui.
+    _caretIn(win) {
+        const l = this.ext._line, r = win?.get_frame_rect();
+        return l && r && l.win === win.get_id() && l.at >= r.x && l.at <= r.x + r.width && l.y >= r.y && l.y <= r.y + r.height ? {x: l.x, y: l.y, w: l.at - l.x, h: Math.max(8, l.h)} : null;
+    }
+    // Tentakel pengetik menyentuh tempatnya dulu. Hasil: fungsi yang menjawab apakah ia sudah menyentuh; panggilan pertamanya memberangkatkannya.
+    _poise(win) {
+        let touched = null;
+        return () => {
+            if (touched === null) {
+                touched = false;
+                const r = win.get_frame_rect(), l = this._caretIn(win);
+                this.ext._task('ready', [{x: r.x, y: r.y, width: r.width, height: r.height}, ...l ? [l] : []], () => { touched = true; });
+            }
+            return touched;
+        };
     }
 
     get _keys() { return this.keyboard ??= global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE); }
@@ -342,8 +375,13 @@ export class Bridge {
 
     _press(win, {mods, key}, done) {
         const sym = key.length > 1 && Clutter[`KEY_${key}`] || Clutter.unicode_to_keysym(key.codePointAt(0)), hold = mods.map(m => Clutter[`KEY_${m}`]);
-        const next = this._chord(hold, sym);
-        this._hands(win, done, () => this._secret && key.length === 1 && !mods.length ? 'Itu kolom kata sandi. Veno tidak mengisinya.' : next(), 'Sudah ditekan.');
+        const next = this._chord(hold, sym), poise = this._poise(win), r = win.get_frame_rect(), area = this.ext._in({x: r.x, y: r.y, width: r.width, height: r.height});
+        this._hands(win, done, () => {
+            if (this._secret && key.length === 1 && !mods.length) return 'Itu kolom kata sandi. Veno tidak mengisinya.';
+            if (!poise() || !next()) return false;
+            this.ext._do('tap', area);
+            return true;
+        }, 'Sudah ditekan.', poise);
     }
 
     // Mengetik ke aplikasi lain. Ke terminal, teks lengkapnya diperlihatkan dulu, kecuali perintah satu baris dari pengguna sendiri.
@@ -354,9 +392,11 @@ export class Bridge {
         let i = 0, rest = 0, was = false, first = replace ? this._chord([Clutter.KEY_Control_L], Clutter.KEY_a) : null;
         const go = () => {
             const r = win.get_frame_rect(), area = this.ext._in({x: r.x, y: r.y, width: r.width, height: r.height});
+            const poise = this._poise(win);
             this.ext._tell('ketik');
             this._hands(win, done, () => {
                 if (this._secret) return 'Itu kolom kata sandi. Veno tidak mengisinya.';
+                if (!poise()) return false; // mengetik dimulai saat tentakelnya menyentuh
                 if (first) { if (!first()) return false; first = null; rest = 5; } // isi lamanya dipilih, lalu tertimpa
                 // Huruf di luar papan ketik lewat jalur lain yang lebih cepat; tunggu tombol sebelumnya sampai dulu supaya urutannya benar.
                 const odd = chars[i].codePointAt(0) > 126 && !!Main.inputMethod.currentFocus;
@@ -367,7 +407,7 @@ export class Bridge {
                 if (odd) Main.inputMethod.commit(c);
                 else { this._tap(key, Clutter.KeyState.PRESSED); this._tap(key, Clutter.KeyState.RELEASED); }
                 return i >= chars.length;
-            }, 'Selesai diketik.');
+            }, 'Selesai diketik.', poise);
         };
         if (SHELLS.test(names) && !(wanted === true && !clean.includes('\n')) || EDITORS.test(names) && all.includes('\n')) this._ask({title: 'Ketik ini?', text: `Ke jendela: ${win.get_title() ?? 'Tanpa judul'}`, code: all.replaceAll('\n', '⏎\n').trimEnd(), yes: 'Ketik'}, go, done);
         else go();

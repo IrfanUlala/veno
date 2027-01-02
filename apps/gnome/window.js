@@ -29,6 +29,7 @@ import {relabel} from './agent/import.js';
 import {keep, stopAll} from './agent/jobs.js';
 import {Hooks} from './agent/hooks.js';
 import {Lessons} from './agent/lessons.js';
+import {Peta} from './agent/peta.js';
 import {Links} from './agent/links.js';
 import {Wants} from './agent/wants.js';
 import {Recall} from './agent/recall.js';
@@ -72,6 +73,7 @@ export class VenoWindow {
         if (data) keep(`${data}/latar.json`);
         this.links = new Links(this);
         this.lessons = new Lessons(data ? `${data}/pelajaran.json` : null);
+        this.peta = new Peta(data ? `${data}/peta.json` : null);
         this.hooks = new Hooks(data ? `${data}/hook.json` : null);
         this.briefs = new Briefs(data ? `${data}/proyek` : null, chats);
         this.telegram = new Telegram(this);
@@ -246,7 +248,7 @@ export class VenoWindow {
         this.fresh.visible = this.past.visible = !!this._talk;
         this.fresh.tooltip_text = id === 'work' ? 'Sesi baru di proyek ini' : 'Obrolan baru';
         this.split.show_content = true;
-        if (id === 'memory') this.memory.lessons();
+        if (id === 'memory') { this.memory.lessons(); this.memory.map(); }
         this._talk?.focus();
     }
 

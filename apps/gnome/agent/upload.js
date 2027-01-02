@@ -2,6 +2,7 @@
 // Memilih berkas berarti menyerahkannya ke situs itu, jadi selalu ditanyakan dengan nama lengkapnya.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import {nameOf, rootOf} from '../projects.js';
 import {S, T} from './def.js';
 import {desk} from './project.js';
 import {run as command, sleep} from './run.js';
@@ -104,7 +105,36 @@ export async function fillIn(nilai, ctx, x) {
     if (!p[key]) return {bad: x.no(`${key} tidak ada di meta.txt paket itu.`)};
     const holes = p.holes.filter(h => p[key].includes(h));
     if (holes.length && !p.asIs) { if (await ctx.approve({title: 'Tetap pakai teks yang belum diganti?', detail: holes.join('\n'), note: `Teks itu masih ada di ${key}. Sebaiknya perbaiki meta.txt dulu.`}) === 'no') return {bad: x.refused}; p.asIs = true; }
+    if (key === 'judul') ctx.peta?.typed().push(p[key]); // judulnya tidak boleh ikut tercatat sebagai nama tombol
     return {nilai: p[key], key};
+}
+
+// Kanal YouTube milik proyeknya. Dicocokkan oleh kode menurut ID-nya, bukan namanya, sebelum video dipilih dan sebelum diterbitkan, karena kanal di peramban bisa diganti kapan saja.
+const STUDIO = /youtube studio/i, OUT = /^(publikasikan|publish|terbitkan|jadwalkan|schedule|simpan|save)$/i, YOURS = /^(your channel|channel anda|kanal anda|saluran anda)$/i;
+const called = view => { const i = view.isi.findIndex(q => YOURS.test(q.nama?.trim() ?? '')); return i < 0 ? '' : view.isi.slice(i + 1, i + 3).find(q => q.nama?.trim())?.nama.trim().slice(0, 80) ?? ''; };
+const own = ctx => { const root = ctx.proyek ? rootOf(ctx.proyek) : ''; return {root, kanal: root ? ctx.peta?.store.kanal[root] ?? null : null}; };
+// Hasil: null bila boleh lanjut, atau jawaban untuk modelnya.
+async function channel(view, ctx, {no, refused}) {
+    const {root, kanal} = own(ctx), store = ctx.peta?.store;
+    if (!root || !store || !STUDIO.test(view.title)) return null; // di luar proyek tidak ada kanal yang harus dicocokkan
+    if (kanal) {
+        if (view.kanal === kanal.id) return null;
+        if (view.kanal) return no(`Belum dijalankan: kanal yang aktif (${view.kanal}) bukan kanal proyek ini, "${kanal.nama || kanal.id}" (${kanal.id}). Ganti lewat foto profil, lalu "Ganti akun"/"Switch account", pilih kanal yang benar, buka lagi YouTube Studio, dan "lihat_jendela". Bila sesudah satu kali diganti masih berbeda, berhenti dan tanyakan ke pengguna.`);
+        return await ctx.approve({title: 'Lanjut tanpa memastikan kanalnya?', detail: `Seharusnya: ${kanal.nama || kanal.id}\n${kanal.id}`, note: 'Alamat halamannya tidak terbaca, jadi Veno tidak bisa memastikan kanal yang sedang aktif. Periksa foto profil di YouTube Studio.'}) === 'no' ? refused : null;
+    }
+    if (!view.kanal) return null; // belum ada yang dicatat dan tidak terbaca: sama seperti sebelumnya
+    const nama = called(view);
+    if (await ctx.approve({title: `Pakai kanal ini untuk proyek ${nameOf(root)}?`, detail: `${nama || '(namanya tidak terbaca)'}\nhttps://www.youtube.com/channel/${view.kanal}`, note: 'Cukup sekali. Sesudah ini Veno menolak mengunggah ke kanal lain dari proyek ini. Catatannya bisa dihapus di halaman Ingatan.'}) === 'no') return refused;
+    store.bind(root, view.kanal, nama);
+    return null;
+}
+// Sebelum menekan tombol yang menerbitkan video.
+export const guard = (item, view, ctx, x) => item.jenis === 'tombol' && OUT.test(item.nama.trim()) && ctx.session.due?.window === view.id ? channel(view, ctx, x) : null;
+// Pertanyaan izinnya menyebut kanal dan judul videonya.
+export function detail(ask, view, ctx) {
+    if (!ask?.name || !STUDIO.test(view.title) || !OUT.test(ask.name.trim()) || ctx.session.due?.window !== view.id) return ask;
+    const {kanal} = own(ctx), title = ctx.session.pack?.judul, more = [kanal && `Kanal: ${kanal.nama || kanal.id}`, title && `Video: ${title}`].filter(Boolean);
+    return more.length ? {...ask, detail: `${ask.detail}\n${more.join('\n')}`} : ask;
 }
 
 export const run = {
@@ -152,6 +182,8 @@ export const run = {
         if (!GLib.file_test(path, GLib.FileTest.IS_REGULAR)) return no(`Berkasnya tidak ada: ${path}`);
         const bytes = file(path).query_info('standard::size', 0, null).get_size();
         if (!bytes) return no('Berkasnya kosong.');
+        const wrong = key === 'video' ? await channel(view, ctx, x) : null;
+        if (wrong) return wrong;
         // Satu persetujuan untuk seluruh paket di jendela itu. Tiap berkas hanya sekali; mengunggahnya lagi ditanyakan lagi.
         const agreed = session.handed?.window === view.id ? session.handed.files : [];
         if (!agreed.includes(path)) {
@@ -186,7 +218,7 @@ export const run = {
             return no(`"${name}" tidak diterima dialognya, jadi dialognya ditutup lagi. Mungkin jenis berkasnya tidak cocok dengan yang diminta situsnya.`);
         }
         session.handed.files = session.handed.files.filter(p => p !== path);
-        if (key === 'video' && /youtube studio/i.test(view.title)) session.due = {window: view.id, taps: 0}; // hanya video ini yang boleh diterbitkan tanpa ditanya lagi
+        if (key === 'video' && STUDIO.test(view.title)) { session.due = {window: view.id, taps: 0}; ctx.keep?.(true); } // hanya video ini yang boleh diterbitkan tanpa ditanya lagi
         return settled(ctx, view.id, view, `"${name}" sudah dipilih dan dialognya tertutup. Periksa di bawah bahwa situsnya menerimanya. Isinya sekarang:\n`);
     },
 };

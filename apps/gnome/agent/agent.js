@@ -1,7 +1,7 @@
 // Putaran kerja agent: kirim riwayat ke otak, jalankan alat yang diminta, ulangi sampai selesai.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {rootOf} from '../projects.js';
+import {homeOf, rootOf} from '../projects.js';
 import {modelOf} from '../providers.js';
 import {ask, stamped} from './brains.js';
 import {can as canMove, desk} from './project.js';
@@ -17,6 +17,7 @@ import {Runner} from './hooks.js';
 import {Guard, PUSH_ON, READ, SUM_UP, addUse, again, ahead, agreed, asks, building, doubt, nudge, open, planText, prove, short, stale, tick, trails} from './loop.js';
 import {PROMPT, corrects} from './lessons.js';
 import * as lore from './lore.js';
+import {Pemandu} from './peta.js';
 import * as snap from './snap.js';
 import {SCREEN, describe, outdated, prepare, shown, use} from './tools.js';
 
@@ -260,11 +261,11 @@ export class Agent {
         this.runs.add(cancel); this.live.set(chat.id, Object.assign(work.queue, {folder: chat.mode === 'work' ? chat.folder : null})); // meringkas bisa lama, jadi tombol berhenti dan arahan sudah berlaku sejak sini
         let before;
         try { before = await this._before(p, chat, cancel, work); } catch (e) { this.runs.delete(cancel); this.live.delete(chat.id); throw e; }
-        const {lessons} = app, home = chat.salinan?.asal ?? chat.folder, wrong = corrects(text, chat), learns = !!lessons && app.settings.get_boolean('learn'), taught = chat.mode === 'work' && learns ? lessons.pick(home, text) : [], hands = new lore.Lore(learns ? lessons : null, text);
+        const {lessons} = app, home = chat.salinan?.asal ?? chat.folder, wrong = corrects(text, chat), learns = !!lessons && app.settings.get_boolean('learn'), taught = chat.mode === 'work' && learns ? lessons.pick(home, text) : [], hands = new lore.Lore(learns ? lessons : null, text), peta = app.peta ? new Pemandu(app.peta, app.settings.get_boolean('learn'), text, () => hands.typed) : null;
         if (wrong && chat.pelajaran?.length) { lessons?.judge(chat.pelajaran, false); chat.pelajaran = null; } // hasil yang dibetulkan pengguna bukan keberhasilan
         Object.assign(chat, {state: 'berjalan', run: turn[0].giliran = GLib.uuid_string_random().slice(0, 8)}); // giliran: menghubungkan pesan dengan berkas yang diubahnya
         chat.messages.push(turn[0]); sent?.(turn[0]);
-        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, lore: v => hands.tell(v), brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, preview: ui.preview ?? null, once: () => this.line.once(chat.id), approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
+        const ctx = {mode: chat.mode, folder: chat.folder, copied: chat.salinan, lessons: taught, lore: v => hands.tell(v), peta, proyek: homeOf(chat), keep: on => this.line.keep(chat.id, on), brief: this._brief(chat), settings: app.settings, store: app.store, skills: app.skills, desktop: app.desktop, cancel, session: chat.session ??= {}, live: ui.live, shows: !!ui.shows, preview: ui.preview ?? null, once: () => this.line.once(chat.id), approve: req => ui.approve(ctx.tetap ? {...req, tetap: true} : req), activity, backups: app.backups, run: chat.run, model: name, undone: chat.undone, alive: app.desktop.alive, work, broken, condensed: chat.ringkas?.text, app, quiet, chatId: chat.id, clip: app.clip, web: app.web, move: ui.move ?? null,
             // Yang diucapkan bisa salah dengar atau datang dari orang lain, jadi tidak pernah dihitung sebagai izin.
             get asked() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => m.text).join('\n'); },
             get asks() { return chat.messages.filter(m => m.role === 'user' && !m.auto && !m.lisan).map(m => (m.tampil ?? m.text).split('\n\nLampiran: ')[0]); }, blind: () => this.blind.has(name), scout: q => this._scout(p, ctx, q, work)};
