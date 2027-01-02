@@ -79,6 +79,7 @@ Tempat Anda berbicara dengan Veno dan mengatur segalanya. Tekan `Super+Alt+V` at
 - **Obrolan**: mencari di web, memakai aplikasi seperti Firefox untuk Anda, membuka aplikasi, berpindah jendela dan workspace, mengingat hal tentang Anda, mencari di obrolan lama dan dokumen
 - **Tugas**: otaknya bekerja di satu folder pilihan Anda, membaca dan mengubah berkas serta menjalankan perintah, sementara Veno menonton dan makin bosan. Mati sejak awal
 - **Otak**: 9router, Anthropic, Claude (login Claude Code), Gemini, GPT, Ollama, atau penyedia lain dengan alamat dan token sendiri. Yang sudah ada di laptop bisa diimpor
+- **Hook proyek**: perintah Anda sendiri, misalnya lint, yang selalu dijalankan setelah Veno mengubah berkas atau sebelum tugas ditutup. Ditambahkan di halaman proyek. Berjalan di pengurung yang sama seperti perintah Veno, tanpa internet; tanpa `bubblewrap` perintahnya berjalan dengan semua hak Anda. Keluarannya dikirim ke otak yang aktif
 - **Kemampuan**: skill dan plugin dari Claude Code, Codex, dan lainnya. Hanya skill di dalam plugin yang didukung, bukan server MCP atau hook-nya
 - **Sambungan**: server MCP dan layanan API yang Anda daftarkan sendiri
 - **Aktivitas**: keadaan Veno, masalah yang berulang, jadwal, dan log

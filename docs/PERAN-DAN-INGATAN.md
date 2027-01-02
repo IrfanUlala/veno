@@ -435,7 +435,7 @@ Batas yang masih ada:
 **Kalah dari Claude Code**
 - [x] Beberapa tugas sekaligus (bagian 20).
 - Sambungan ke editor (ekstensi VS Code atau JetBrains): tidak dibuat, atas keputusan pengguna.
-- [ ] Hook: perintah milik pengguna yang selalu dijalankan pada kejadian tertentu. Dicatat, belum dijadwalkan.
+- [x] Hook: perintah milik pengguna yang selalu dijalankan pada kejadian tertentu (`agent/hooks.js`, `tests/hook.js`, 2027-01-02). Dua kejadian: `ubah` (setelah `tulis_berkas` atau `ubah_berkas`) dan `tutup` (sebelum tugas yang mengubah berkas ditutup, dijalankan aplikasinya di `closing`, `agent.js`). Daftarnya di data Veno, bukan di repo, supaya repo atau model tidak bisa menitipkan perintah. Selalu lewat pengurung tanpa internet, karena kode yang dijalankannya bisa baru ditulis model. Yang gagal ditagih paling banyak dua kali, lalu statusnya "sebagian". Tugas yang dihentikan atau kena batas langkah tidak menjalankan `tutup`.
 - [ ] Versi terminal. Dilewati dulu atas keputusan pengguna.
 
 **Kalah dari Hermes Agent.** Pengguna memutuskan ini cukup untuk sekarang.
