@@ -27,6 +27,7 @@ Diperbarui 2026-12-31. Centang setiap yang selesai. Rinciannya di `PERAN-DAN-ING
 - [x] Perbaikan diri salah arah (chat Veno 2026-12-31 06.40: "tidak tersambung" dikerjakan sebagai "berputar", hanya menambah tes, lalu dilaporkan beres). Sekarang: tugas dihitung pulih setelah otak yang sama berhasil tiga kali; tombol Perbaiki memeriksa servernya dulu; langkah "Perbaiki" dan hasil bengkel ditolak bila yang berubah hanya tes. Belum dicoba dengan model sungguhan
 
 - [x] Tombol lampiran membuka pilihan gambar atau dokumen; tombol suara berisi dua sakelar; tombol speaker, salin, ubah, dan buat ulang di bawah setiap pesan; perbincangan lewat suara bila kedua sakelar menyala (`suara.js`, `agent/ucapan.js`, bagian 46). Diuji dengan suara buatan, belum dengan suara pengguna
+- [x] Status "selesai" mengikuti bukti (`lacks` di `apps/gnome/agent/loop.js`): kode yang belum dijalankan sejak diubah, serta gambar, halaman, dan gerak yang belum dilihat, menutup tugas sebagai "belum tuntas" beserta sebabnya. Perintah yang hanya menulis berkas atau memasang paket bukan bukti. Diuji dengan model tiruan. Pemeriksa dengan percakapan terpisah sengaja tidak dibuat karena menambah token
 
 ## Belum dikerjakan
 
