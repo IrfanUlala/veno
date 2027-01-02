@@ -3,9 +3,10 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
+import {WHEN} from './agent/hooks.js';
 import {homeOf, nameOf, robot, rootOf, tilde} from './projects.js';
 import {textRow} from './row.js';
-import {bin, pressed, small} from './sheet.js';
+import {bin, boxed, padded, pressed, sheet, small} from './sheet.js';
 
 const RULES = ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'], MANY = 15;
 const day = ms => GLib.DateTime.new_from_unix_local(Math.floor(ms / 1000)).format('%d/%m/%Y %H:%M');
@@ -64,6 +65,13 @@ export class DetailPage {
         });
         put('Petunjuk proyek', 'Berkas di folder proyek yang dibaca Veno apa adanya.', ...rules.length ? rules : [new Adw.ActionRow({title: 'Tidak ada AGENTS.md atau CLAUDE.md', css_classes: ['dimmed']})]);
 
+        // Hook
+        put('Hook', 'Perintah Anda yang selalu dijalankan Veno di proyek ini, tanpa bertanya. Bila gagal, Veno diminta memperbaikinya dulu.', ...app.hooks.of(root).map(h => {
+            const row = textRow(Adw.SwitchRow, {title: h.perintah, subtitle: `${WHEN[h.kapan]}${h.pola ? ` · ${h.pola}` : ''}`, title_lines: 0, active: h.aktif});
+            row.connect('notify::active', () => app.hooks.toggle(h.id, row.active));
+            row.add_prefix(bin('Buang hook ini', () => this._try(() => { const undo = app.hooks.remove(h.id); this.refresh(); app.toast('Hooknya dibuang.', 'Urungkan', () => this._try(() => { undo(); this.refresh(); })); }))); return row;
+        }), pressed('Tambah hook…', () => this.addHook(), {start_icon_name: 'list-add-symbolic'}));
+
         // Ingatan dan pelajaran
         const known = [...app.store.items.filter(i => mine(i.scope)).map(i => {
             const row = textRow(Adw.ActionRow, {title: i.text, subtitle: `Ingatan · ${day(i.at * 1000)}`, title_lines: 0});
@@ -82,6 +90,21 @@ export class DetailPage {
             row.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'})); row.connect('activated', () => app.openChat(c.id)); return row;
         }) : [new Adw.ActionRow({title: 'Belum ada sesi', css_classes: ['dimmed']})]);
         this.groups.at(-1).add(small(tilde(root)));
+    }
+
+    addHook() {
+        const {app, root} = this, keys = Object.keys(WHEN).reverse();
+        const when = new Adw.ComboRow({title: 'Kapan', model: Gtk.StringList.new(keys.map(k => WHEN[k]))}), command = new Adw.EntryRow({title: 'Perintah, misalnya npm run lint'}), only = new Adw.EntryRow({title: 'Hanya berkas ini, misalnya *.js, *.ts (boleh kosong)', visible: false});
+        const about = small(''), tell = () => {
+            const edit = keys[when.selected] === 'ubah';
+            only.visible = edit;
+            about.label = `${edit ? 'Dijalankan setiap kali Veno menulis berkas, paling lama 1 menit. Letak berkasnya ada di "$VENO_BERKAS".' : 'Dijalankan sekali saat tugas yang mengubah berkas hampir ditutup, paling lama 10 menit. Bila tetap gagal, tugasnya ditandai belum tuntas.'} Berjalan di folder kerja tugasnya, dengan pengurung yang sama seperti perintah Veno: tanpa internet, dan hanya folder itu yang bisa diubah. Tanpa bubblewrap, atau bila pengurungnya dimatikan, perintahnya berjalan dengan semua hak Anda. Keluarannya dikirim ke otak yang aktif.`;
+        };
+        when.connect('notify::selected', tell); tell();
+        const save = () => this._try(() => { app.hooks.add(root, keys[when.selected], command.text, only.text); s.close(); this.refresh(); }), s = sheet('Tambah hook', padded(boxed(when, command, only), about), 'Simpan', save);
+        for (const e of [command, only]) e.connect('entry-activated', save);
+        this.adding = {when, command, only, save};
+        s.dialog.present(app.win);
     }
 
     // Hasil: janji yang selesai setelah rangkumannya jadi atau gagal.

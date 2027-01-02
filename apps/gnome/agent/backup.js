@@ -40,8 +40,11 @@ export function write(path, text, dir = null) {
     if (had && dir) try { store(dir, path, old); } catch (e) { throw new Error(`Isi lamanya tidak bisa disalin, jadi berkasnya tidak diubah: ${e.message}`); }
     GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o755);
     file.replace_contents(fresh, null, false, Gio.FileCreateFlags.NONE, null);
-    return () => {
-        if (!GLib.file_test(path, GLib.FileTest.EXISTS) || !same(readAll(path), fresh)) throw new Error('Berkasnya sudah berubah lagi setelah itu, jadi tidak diurungkan.');
+    let now = fresh;
+    const undo = () => {
+        if (!GLib.file_test(path, GLib.FileTest.EXISTS) || !same(readAll(path), now)) throw new Error('Berkasnya sudah berubah lagi setelah itu, jadi tidak diurungkan.');
         if (had) file.replace_contents(old, null, false, Gio.FileCreateFlags.NONE, null); else file.delete(null);
     };
+    undo.accept = () => { if (GLib.file_test(path, GLib.FileTest.EXISTS)) now = readAll(path); }; // isinya dirapikan hook pengguna, bukan diubah orang lain
+    return undo;
 }

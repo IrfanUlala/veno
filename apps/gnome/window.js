@@ -27,6 +27,7 @@ import {Desktop} from './agent/desktop.js';
 import {checkup} from './agent/health.js';
 import {relabel} from './agent/import.js';
 import {keep, stopAll} from './agent/jobs.js';
+import {Hooks} from './agent/hooks.js';
 import {Lessons} from './agent/lessons.js';
 import {Links} from './agent/links.js';
 import {Wants} from './agent/wants.js';
@@ -71,6 +72,7 @@ export class VenoWindow {
         if (data) keep(`${data}/latar.json`);
         this.links = new Links(this);
         this.lessons = new Lessons(data ? `${data}/pelajaran.json` : null);
+        this.hooks = new Hooks(data ? `${data}/hook.json` : null);
         this.briefs = new Briefs(data ? `${data}/proyek` : null, chats);
         this.telegram = new Telegram(this);
         this.background = new Background(this);
