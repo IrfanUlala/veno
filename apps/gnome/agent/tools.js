@@ -570,5 +570,5 @@ async function perform(name, args, ctx) {
     const lint = SECRET.test(path) ? null : linter(path, GLib.shell_quote, p => !!GLib.find_program_in_path(p));
     let wrong = '';
     if (lint) try { const r = await shell(lint, root, {cancel, inside: caged(), secs: 10}); if (r.code > 0 && r.code < 124 && !/Cannot use import statement|Unexpected token 'export'/.test(r.text)) wrong = `\nPERINGATAN: berkasnya sekarang salah sintaks. Perbaiki dulu:\n${r.text.trim().split('\n').filter(l => !/^\s*(File "<string>"|at |Node\.js|Traceback)/.test(l)).slice(-8).join('\n').slice(0, 800)}`; } catch (e) { if (cancel?.is_cancelled()) throw e; }
-    return {ok: true, text: `${short(path)} tersimpan.${wrong}`, undo};
+    return {ok: true, text: `${short(path)} tersimpan.${wrong}${await ctx.hooks?.edited(path, short(path), undo) ?? ''}`, undo};
 }
