@@ -48,6 +48,7 @@ jobs:
             apps/gnome/tests/needs.js \
             apps/gnome/tests/upload.js \
             apps/gnome/tests/koding.js \
+            apps/gnome/tests/halaman.js \
             apps/gnome/tests/setara.js \
             apps/gnome/tests/kerangka.js \
             apps/gnome/tests/suara.js \
