@@ -33,7 +33,7 @@ export function spoken(text, names) {
 
 const ALIAS = {
     letak: ['path', 'file', 'file_path', 'filepath', 'filename', 'berkas', 'nama_berkas'], folder: ['path', 'dir', 'directory', 'letak'], isi: ['content', 'contents', 'text', 'teks'],
-    lama: ['old', 'old_string', 'old_text', 'old_str', 'dari'], baru: ['new', 'new_string', 'new_text', 'new_str', 'ke'], perintah: ['command', 'cmd', 'script'], pola: ['pattern', 'query', 'regex', 'kata'], kata: ['query', 'q', 'pola'], alamat: ['url', 'link'],
+    lama: ['old', 'old_string', 'old_text', 'old_str', 'dari'], baru: ['new', 'new_string', 'new_text', 'new_str', 'ke'], potongan: ['edits', 'changes', 'replacements'], perintah: ['command', 'cmd', 'script'], pola: ['pattern', 'query', 'regex', 'kata'], kata: ['query', 'q', 'pola'], alamat: ['url', 'link'],
 };
 function distance(a, b) {
     let row = Array.from({length: b.length + 1}, (_, i) => i);
@@ -42,6 +42,18 @@ function distance(a, b) {
 }
 const plain = s => String(s).toLowerCase().replace(/^.*(functions|veno)[._:]+/, '').replace(/[^a-z0-9]+/g, '_');
 const sign = t => `${t.name}(${Object.keys(t.parameters.properties).map(k => t.parameters.required.includes(k) ? k : `${k}?`).join(', ')})`;
+
+// Isian "ubah_berkas" yang boleh salah satu saja, jadi tidak tercatat wajib walau namanya tetap perlu dibetulkan.
+const EITHER = ['lama', 'baru', 'potongan'];
+function rename(args, keys, props) {
+    const out = {...args};
+    for (const k of new Set(keys)) {
+        if (out[k] !== undefined && out[k] !== null) continue;
+        const from = (ALIAS[k] ?? []).filter(a => out[a] !== undefined && !Object.hasOwn(props, a));
+        if (from.length === 1) { out[k] = out[from[0]]; delete out[from[0]]; }
+    }
+    return out;
+}
 
 // defs: alat yang boleh dipakai. Hasil: {name, args} yang sudah dibetulkan, atau {name, args, why} bila alatnya tidak dikenal.
 export function fix(name, args, defs) {
@@ -52,19 +64,15 @@ export function fix(name, args, defs) {
         else return {name, args, why: `Alat "${name}" tidak ada atau sedang dimatikan pengguna. Yang mirip: ${near.slice(0, 3).map(n => sign(n[1])).join('; ')}.`};
     }
     if (!args) return {name: def.name, args};
-    const props = def.parameters.properties, out = {...args};
-    for (const k of def.parameters.required) {
-        if (out[k] !== undefined && out[k] !== null) continue;
-        const from = (ALIAS[k] ?? []).filter(a => out[a] !== undefined && !Object.hasOwn(props, a));
-        if (from.length === 1) { out[k] = out[from[0]]; delete out[from[0]]; }
-    }
+    const props = def.parameters.properties, out = rename(args, [...def.parameters.required, ...EITHER.filter(k => Object.hasOwn(props, k))], props);
     for (const [k, p] of Object.entries(props)) if (['array', 'object'].includes(p.type) && typeof out[k] === 'string') { const v = parse(out[k]) ?? parse(tidy(out[k])); if (v && typeof v === 'object') out[k] = v; }
+    if (Array.isArray(out.potongan) && props.potongan) out.potongan = out.potongan.map(p => p && typeof p === 'object' ? rename(p, ['lama', 'baru'], props.potongan.items.properties) : p);
     return {name: def.name, args: out};
 }
 
 const lineOf = (text, at) => text.slice(0, at).split('\n').length;
 const indent = l => /^[ \t]*/.exec(l)[0];
-// Mengganti satu potongan teks. all: semua kemunculannya. Hasil: {body, old, fresh} (potongan yang benar-benar diganti), atau {why}.
+// Mengganti satu potongan teks. all: semua kemunculannya. Hasil: {body, old, fresh, count, cuts} (potongan yang benar-benar diganti; cuts: [dari, sampai, gantinya] di teks asalnya), atau {why}.
 export function splice(text, old, fresh, all = false) {
     if (!old) return {why: 'Isi "lama" dengan teks yang akan diganti.'};
     const spots = s => { const out = []; for (let i = text.indexOf(s); i >= 0; i = text.indexOf(s, i + s.length)) out.push(i); return out; };
@@ -72,7 +80,7 @@ export function splice(text, old, fresh, all = false) {
         const at = spots(a);
         if (!at.length) return null;
         if (at.length > 1 && !all) return {why: `Teks lamanya muncul lebih dari sekali, di baris ${at.slice(0, 8).map(i => lineOf(text, i)).join(', ')}. Sertakan lebih banyak konteks, atau isi "semua": true untuk mengganti semuanya.`};
-        return {body: text.split(a).join(b), old: a, fresh: b, count: at.length};
+        return {body: text.split(a).join(b), old: a, fresh: b, count: at.length, cuts: at.map(i => [i, i + a.length, b])};
     };
     const crlf = s => text.includes('\r\n') ? s.replace(/\r?\n/g, '\r\n') : s.replace(/\r\n/g, '\n');
     const numbered = s => s.split('\n').every(l => !l || /^\s*\d+\t/.test(l)), bare = s => s.replace(/^\s*\d+\t/gm, ''); // nomor baris dari baca_berkas ikut tersalin
@@ -86,7 +94,8 @@ export function splice(text, old, fresh, all = false) {
     }
     if (found.length === 1) {
         const [i, part, was, now] = found[0], put = b.map(l => l.trim() && l.startsWith(was) ? now + l.slice(was.length) : l), end = text.includes('\r\n') ? '\r\n' : '\n';
-        return {body: [...lines.slice(0, i), ...put, ...lines.slice(i + a.length)].join(end), old: part.join('\n'), fresh: put.join('\n'), count: 1};
+        const starts = [0, ...[...text.matchAll(/\r?\n/g)].map(m => m.index + m[0].length)], last = i + part.length - 1;
+        return {body: [...lines.slice(0, i), ...put, ...lines.slice(i + a.length)].join(end), old: part.join('\n'), fresh: put.join('\n'), count: 1, cuts: [[starts[i], starts[last] + lines[last].length, put.join(end)]]};
     }
     if (found.length) return {why: `Teks lamanya muncul lebih dari sekali, di baris ${found.slice(0, 8).map(f => f[0] + 1).join(', ')}. Sertakan lebih banyak konteks.`};
     // Dibandingkan sepotong penuh, bukan baris pertamanya saja, supaya fungsi yang mirip tidak tertukar.
@@ -94,6 +103,25 @@ export function splice(text, old, fresh, all = false) {
     const best = lines.map((_, i) => [keys.slice(0, 40).reduce((t, k, n) => t + (i + n < lines.length ? like(lines[i + n], k) : 0) * (n === first ? 1.5 : 1), 0), i]).sort((x, y) => y[0] - x[0] || x[1] - y[1])[0];
     const near = best?.[0] > .5 ? ` Yang paling mirip ada di sekitar baris ${best[1] + 1}; salin persis dari sini tanpa nomor barisnya:\n${lines.slice(Math.max(0, best[1] - 2), best[1] + a.length + 2).slice(0, 40).map((l, i) => `${Math.max(0, best[1] - 2) + i + 1}\t${l}`).join('\n')}` : '';
     return {why: `Teks lamanya tidak ditemukan. Baca dulu berkasnya.${near}`};
+}
+
+// Beberapa potongan sekaligus, [{lama, baru, semua}]. Semuanya dicocokkan dengan teks asalnya, jadi urutannya tidak berpengaruh dan hasil satu potongan tidak pernah tertimpa potongan lain.
+// Semua atau tidak sama sekali. Hasil: {body, parts: [{old, fresh, count}]}, atau {why}.
+export function splices(text, list) {
+    const parts = [], cuts = [];
+    for (const [n, p] of list.entries()) {
+        const r = splice(text, p.lama, p.baru, p.semua);
+        if (r.why) return {why: list.length > 1 ? `Potongan ${n + 1} dari ${list.length} gagal, jadi tidak ada yang diubah. ${r.why}` : r.why};
+        if (list.length === 1) return {body: r.body, parts: [r]};
+        parts.push(r); cuts.push(...r.cuts.map(c => [...c, n + 1]));
+    }
+    cuts.sort((a, b) => a[0] - b[0]);
+    let body = '', at = 0;
+    for (const [i, [from, to, fresh, n]] of cuts.entries()) {
+        if (from < at) return {why: `Potongan ${cuts[i - 1][3]} dan ${n} menyentuh teks yang sama, jadi tidak ada yang diubah. Gabungkan keduanya menjadi satu potongan.`};
+        body += text.slice(at, from) + fresh; at = to;
+    }
+    return {body: body + text.slice(at), parts};
 }
 
 // Perintah untuk memeriksa sintaks sebuah berkas tanpa menjalankannya, atau null.

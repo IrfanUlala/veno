@@ -455,7 +455,8 @@ Batas yang masih ada:
 **Kerangka untuk semua model** (`mend.js`, `loop.js`, `agent.js`, `guide.js`)
 - Panggilan alat yang nyaris benar dibetulkan: JSON yang sedikit rusak, nama alat atau isian yang meleset, panggilan yang ditulis sebagai teks. JSON yang terpotong tidak pernah dilengkapi, dan yang tidak dikenal dijelaskan, bukan ditebak.
 - `ubah_berkas` memaafkan spasi di ujung baris, pergeseran menjorok, akhir baris Windows, dan nomor baris yang ikut tersalin. Bila tidak cocok, potongan yang paling mirip ditunjukkan. Salah sintaks langsung dilaporkan.
-- Mode tugas hanya memperlihatkan alat kode. Alat layar ada di balik `alat_lain` dan tetap lewat gerbang izin yang sama.
+- `ubah_berkas` menerima beberapa perubahan sekaligus lewat `potongan` (2027-01-02). Semuanya dicocokkan dengan isi awal berkas, semua atau tidak sama sekali, dengan satu persetujuan dan satu undo.
+- Mode tugas hanya memperlihatkan alat kode. Alat layar ada di balik `alat_lain` dan tetap lewat gerbang izin yang sama. Di obrolan umum yang disembunyikan hanya yang jarang dipakai: formulir, unggah video, dan jadwal (`RARE` di `tools.js`, 2027-01-02).
 - Kode yang berubah harus dijalankan sebelum tugasnya boleh disebut selesai; ditagih satu kali. Tes yang masih gagal selalu berstatus "sebagian".
 - Jendela model yang kecil: hasil lama dipendekkan, dan batasnya diingat per model.
 - Model yang lebih kuat hanya ditawarkan saat macet, untuk satu pesan, dan tidak pernah dipakai tanpa ditekan.

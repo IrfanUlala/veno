@@ -189,7 +189,7 @@ export class Guard {
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name)) this.edits.add(args.letak ?? '');
         if (r.ok && name === 'jalankan' && WRITES.test(plain(args.perintah ?? ''))) this.shelled = true;
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.dirty.add(args.letak);
-        if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && PAGE.test(args.letak ?? '')) this.painted.set(args.letak, (this.painted.get(args.letak) ?? 0) + (args.isi ?? args.baru ?? '').length);
+        if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && PAGE.test(args.letak ?? '')) this.painted.set(args.letak, (this.painted.get(args.letak) ?? 0) + (args.isi ?? [args, ...args.potongan ?? []].map(p => p.baru ?? '').join('')).length);
         if (r.ok && /^(tulis|ubah)_berkas$/.test(name) && CODE.test(args.letak ?? '')) this.touched.add(args.letak);
         if (/^jalankan(_latar)?$/.test(name) && r.ok && !looking(args.perintah ?? '') && FILMING.test(`${args.perintah}\n${r.text ?? ''}`)) this.filming = true;
         if (name === 'lihat_gerak') { this.films = false; this.unseen.clear(); } // sekali cukup; yang gagal dilihat juga tidak ditagih lagi

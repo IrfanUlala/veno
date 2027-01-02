@@ -14,11 +14,11 @@ import {FakeDesktop} from '../agent/desktop.js';
 import {HttpError, tooLong} from '../agent/http.js';
 import {Lessons, corrects} from '../agent/lessons.js';
 import {Guard, agreed, nudge, prove, stale, tick} from '../agent/loop.js';
-import {fix, loose, splice, spoken} from '../agent/mend.js';
+import {fix, loose, splice, splices, spoken} from '../agent/mend.js';
 import {sleep} from '../agent/run.js';
 import {Skills} from '../agent/skills.js';
 import * as snap from '../agent/snap.js';
-import {prepare, shown, toolsFor} from '../agent/tools.js';
+import {describe, prepare, shown, toolsFor, use} from '../agent/tools.js';
 
 let n = 0;
 const eq = (a, b, m) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); };
@@ -44,9 +44,19 @@ function mendTests() {
     eq(splice(t, '    x = 1\n    return x\n\ndef b', '    x = 9\n    return x\n\ndef b').why?.length > 0, true, 'baris yang hanya sebagian cocok ditolak'); eq(splice(t, 'def a():\n    x = 1\n    return x', 'def a():\n    x = 9\n    return x').body.split('\n')[1], '    x = 9', 'spasi di ujung baris'); eq(splice(t, '5\tdef b():\n6\t    x = 1', '5\tdef b():\n6\t    x = 7').body.split('\n')[5], '    x = 7', 'nomor baris yang ikut tersalin');
     eq(splice('class A:\n    def f(self):\n        return 1\n', 'def f(self):\n    return 1\n', 'def f(self):\n    if x:\n        return 2\n').body, 'class A:\n    def f(self):\n        if x:\n            return 2\n', 'menjoroknya bergeser'); eq(splice('a\r\nb\r\n', 'a\nb', 'a\nc').body, 'a\r\nc\r\n', 'akhir baris Windows'); eq(splice('a$&b', 'a', '$&$1').body, '$&$1$&b', 'tanda khusus');
     ok(splice(t, 'def b(x):\n    y = 1', 'z').why.includes('5\tdef b():'), 'yang paling mirip ditunjukkan'); ok(splice('if a:\n    b\n', 'if a:\n        b\n        c', 'z').why, 'yang tidak cocok tetap ditolak');
-    const work = shown(ctx).map(q => q.name), chat = shown({...ctx, mode: 'chat'}).map(q => q.name); ok(work.includes('alat_lain') && !work.includes('klik') && work.includes('ubah_berkas') && work.length < defs.length - 10 && chat.includes('klik') && !chat.includes('alat_lain'), 'daftar alat yang ramping hanya di mode tugas');
+    const work = shown(ctx).map(q => q.name), chat = shown({...ctx, mode: 'chat'}).map(q => q.name); ok(work.includes('alat_lain') && !work.includes('klik') && work.includes('ubah_berkas') && work.length < defs.length - 10 && chat.includes('klik') && chat.includes('alat_lain') && !chat.some(n => /formulir|paket_video|pilih_berkas/.test(n)), 'mode tugas ramping; obrolan hanya menyembunyikan yang jarang');
     eq(prepare('alat_lain', {nama: 'klik', isian: '{"nomor": 2}'}, ctx), {name: 'klik', args: {nomor: 2}}, 'bungkusnya dibuka sebelum gerbang izin'); ok(prepare('alat_lain', {nama: 'klik', isian: {}}, {...ctx, scouting: true}).why && prepare('alat_lain', {nama: 'klik', isian: {}}, {...ctx, quiet: true}).why, 'penyelidik dan tugas terjadwal tetap tidak bisa menyentuh layar');
     ok(!systemPrompt(ctx, 'x').includes('baca_paket_video') && systemPrompt({...ctx, mode: 'chat'}, 'x').includes('baca_paket_video'), 'petunjuk layar menyusul bila dibutuhkan');
+    const talk = {...ctx, mode: 'chat', app: {schedule: {items: []}}}, listed = use('alat_lain', {}, talk); ok(!shown(talk).some(q => /jadwal/.test(q.name)) && shown(talk).find(q => q.name === 'alat_lain').description.includes('hapus_jadwal'), 'jadwal disebut namanya saja');
+    listed.then(r => ok(r.text.includes('"isi_formulir"') && r.text.includes('"jadwalkan"') && !r.text.includes('"klik"') && !r.text.includes('Memakai komputer'), 'obrolan: hanya alat yang tersembunyi yang dijelaskan'));
+    eq(prepare('alat_lain', {nama: 'jadwalkan', isian: {isi: 'a'}}, talk), {name: 'jadwalkan', args: {isi: 'a'}}, 'dibuka di obrolan'); ok(prepare('alat_lain', {nama: 'tulis_berkas', isian: {}}, talk).why, 'alat kerja tidak bisa dipanggil dari obrolan'); ok(!shown({...talk, quiet: true}).some(q => q.name === 'alat_lain'), 'tugas terjadwal: tidak ada yang tersembunyi');
+    eq(describe('alat_lain', {nama: 'lihat_jadwal'}), 'Melihat jadwal', 'pengguna melihat alat yang sebenarnya dipakai');
+    // Beberapa potongan sekaligus
+    const many = list => splices(t, list.map(([lama, baru, semua]) => ({lama, baru, semua})));
+    eq(many([['def b', 'def c'], ['def a', 'def b']]).body, t.replace('def b', 'def c').replace('def a', 'def b'), 'dicocokkan dengan teks asalnya, urutannya bebas'); eq(splices('a b', [{lama: 'a', baru: 'b', semua: true}, {lama: 'b', baru: 'a', semua: true}]).body, 'b a', 'bertukar nama');
+    ok(many([['def a', 'def z'], ['tidak ada', 'x']]).why.startsWith('Potongan 2 dari 2') && !many([['def a', 'def z'], ['tidak ada', 'x']]).body, 'semua atau tidak sama sekali'); ok(many([['def a():', 'x'], ['a():\n', 'y']]).why.includes('1 dan 2'), 'yang bertumpuk ditolak'); ok(many([['def a', 'def z'], ['def z', 'x']]).why, 'hasil potongan lain bukan sasaran');
+    eq(splices('a\r\n  b\r\n    c\r\nd', [{lama: 'b \nc', baru: 'x'}, {lama: 'd', baru: 'e'}]).why?.startsWith('Potongan 1'), true, 'menjorok yang berbeda tetap ditolak'); eq(splices('a\r\n  b\r\n  c\r\nd', [{lama: 'd', baru: 'e'}, {lama: 'b  \nc', baru: 'x\ny'}]).body, 'a\r\n  x\r\n  y\r\ne', 'pencocokan yang longgar di tengah berkas Windows');
+    eq(fix('ubah_berkas', {path: 'a', edits: [{old_string: 'x', new_string: ''}]}, defs).args, {letak: 'a', potongan: [{lama: 'x', baru: ''}]}, 'nama isian di dalam potongan');
     const heavy = [{role: 'user', text: 'a'}, ...Array.from({length: 12}, (_, i) => [{role: 'assistant', text: '', calls: [{id: `p${i}`, name: 'baca_berkas', args: {}}]}, {role: 'tool', id: `p${i}`, name: 'baca_berkas', text: `${i}`.repeat(1000).padEnd(5000, 'x')}]).flat()], cut = new Set(); let told = 0;
     eq(compact(heavy, cut, () => told++, 90000, 45000) === heavy && !told, true, 'yang masih muat tidak disentuh'); const slim = compact(heavy, cut, () => told++, 50000, 25000), tool = slim.filter(m => m.role === 'tool');
     ok(cut.size === 6 && told === 1 && tool.slice(-6).every(m => m.text.length === 5000) && tool[0].text.length < 700 && tool[0].text.includes('dipadatkan') && slim.length === heavy.length, 'yang lama dipadatkan sekaligus, enam terakhir utuh');

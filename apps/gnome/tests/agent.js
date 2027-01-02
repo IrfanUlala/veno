@@ -179,6 +179,10 @@ async function main() {
     ok(!(await call('ubah_berkas', {letak: 'a.txt', lama: 'dua', baru: 'x'})).ok, 'potongan ganda');
     t.ui.said = 'always';
     ok((await call('ubah_berkas', {letak: 'a.txt', lama: 'satu', baru: '$& baru'})).ok && read(`${work}/a.txt`).startsWith('$& baru\n'), 'mengubah apa adanya');
+    { const was = read(`${work}/a.txt`), at = `${work}/banyak.txt`; put(at, 'satu\ndua\ntiga\n'); const many = potongan => call('ubah_berkas', {letak: 'banyak.txt', lama: '', baru: '', potongan});
+        const r = await many([{lama: 'satu', baru: '1'}, {lama: 'tiga', baru: ''}]); ok(r.ok && read(at) === '1\ndua\n\n', 'beberapa potongan sekaligus'); r.undo(); eq(read(at), 'satu\ndua\ntiga\n', 'satu undo untuk semuanya');
+        for (const bad of [[{lama: 'satu', baru: '1'}, {lama: 'hilang', baru: ''}], [{lama: 'satu'}], [null], 'x', []]) ok(!(await many(bad)).ok && read(at) === 'satu\ndua\ntiga\n', `potongan keliru: ${JSON.stringify(bad)}`);
+        ok(!(await call('ubah_berkas', {letak: 'banyak.txt'})).ok && !(await call('ubah_berkas', {letak: 'banyak.txt', lama: 'satu'})).ok, 'isian kurang'); ok((await call('ubah_berkas', {letak: 'banyak.txt', lama: 'satu', baru: '1', potongan: [{lama: 'dua', baru: '2'}]})).ok && read(at) === '1\n2\ntiga\n', 'dua bentuk digabung'); Gio.File.new_for_path(at).delete(null); eq(read(`${work}/a.txt`), was, 'berkas lain utuh'); }
     t.log.length = 0;
     ok((await call('tulis_berkas', {letak: 'sub/b.txt', isi: 'cari aku'})).ok && !t.log.length, 'izin untuk satu tugas');
     ok((await call('cari_teks', {pola: 'cari'})).text.includes('sub/b.txt:1:cari aku') && !(await call('cari_teks', {pola: 'KUNCI'})).text.includes('.env'), 'mencari');
