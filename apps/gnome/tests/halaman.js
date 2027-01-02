@@ -45,7 +45,7 @@ async function main() {
     ok(r.ok && r.image?.data && r.image.width === 1280 && /1280x3\d{3}\), potongan 1 dari 3/.test(r.text), `potret seutuhnya: ${r.text}`); ok(r.text.includes('gagal memuat 42') && r.text.includes('meledak') && !r.text.includes('hanya peringatan'), `galatnya dibaca: ${r.text}`);
     r = await see({klik: ['hapus akun'], layar: 'ponsel'}); ok(r.ok && asked.length === 1 && asked[0].title.includes('Hapus Akun') && r.image.width === 390, `yang menghapus ditanyakan: ${r.text}`);
     ctx.said = 'no'; r = await see({klik: ['Hapus Akun', 'Diam']}); ok(!r.ok && r.text.includes('menolak') && r.text.includes('Belum dicoba: "Diam"'), `ditolak: berhenti di situ: ${r.text}`);
-    ctx.blind = () => true; r = await see({klik: ['Kotak polos']}); ok(r.ok && !r.image && !asked.length && r.text.includes('sudah ditekan') && r.text.includes('belum diperiksa'), `otak tanpa mata tetap mendapat konsol dan tulisannya: ${r.text}`); delete ctx.blind;
+    ctx.blind = () => true; r = await see({klik: ['Kotak polos']}); ok(r.ok && r.buta && !r.image && !asked.length && r.text.includes('sudah ditekan') && r.text.includes('belum diperiksa'), `otak tanpa mata tetap mendapat konsol dan tulisannya: ${r.text}`); delete ctx.blind;
     ok(!(await see({klik: Array(7).fill('Diam')})).ok && !(await see({layar: 'tablet'})).ok, 'batas klik dan layar');
 
     // Setiap mesin peramban. Yang berhenti di tengah dicoba sendiri-sendiri, dua sekaligus.
